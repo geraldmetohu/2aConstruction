@@ -137,7 +137,7 @@ function programme(c: CustomerTakeoff, start: string, sat = false) {
   const setup = /Site · (Preliminaries|Health & safety)/;
   const first = c.sections.filter(s => setup.test(s.stage));
   const services = c.sections.filter(s => /Site · Water services/.test(s.stage));
-  const last = c.sections.filter(s => /Electrical testing/.test(s.stage));
+  const last = c.sections.filter(s => /electrical testing/i.test(s.stage));
   const middle = c.sections.filter(s => !first.includes(s) && !last.includes(s) && !services.includes(s));
   const rows: ProgrammeRow[] = [];
   let day = 0;
@@ -180,7 +180,7 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
   const t = input.terms, gross = c.gross;
   const deposit = r2(gross * t.depositPercent / 100), final = r2(gross * t.finalPercent / 100);
   const middle = r2(gross - deposit - final);
-  const work = rows.filter(r => r.days > 0 && !/Electrical testing/.test(r.stage));
+  const work = rows.filter(r => r.days > 0 && !/electrical testing/i.test(r.stage));
   const netOf = (r: ProgrammeRow) => c.sections.find(s => s.stage === r.stage)?.net ?? 0;
   const totalNet = work.reduce((s, r) => s + netOf(r), 0) || 1;
   const n = Math.max(1, Math.min(t.stagePayments, work.length || 1));

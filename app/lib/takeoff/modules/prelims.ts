@@ -71,7 +71,7 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   if (pr.finalClean && !outdoorOnly && !serviceOnly) ctx.material(S, "final_clean", 1, "On completion");
 
   // Electrics for the whole job: one board (optional) and one certificate, never per room.
-  const E = "Electrical testing";
+  const E = "Fuse board & electrical testing";
   const board = newConsumerUnit(ctx.input);
   if (board) {
     const rcbos = 6 + Math.ceil(elec.sockets / 12) + elec.cookers;
@@ -79,7 +79,7 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     ctx.material(E, "rcbo", rcbos, `6 base circuits (lights × 2, sockets × 2, smoke alarms, immersion/boiler) + ⌈${elec.sockets} sockets ÷ 12⌉ + ${elec.cookers} cooker`);
     ctx.material(E, "main_bonding", 1, "gas & water bonding");
     ctx.labour(E, "consumer_unit_fit", 1, "1 board");
-    ctx.scope(`Install a new 18th edition consumer unit with ${rcbos} RCBOs and main earth bonding.`, E);
+    ctx.scope(`Install a new 18th edition consumer unit (fuse board) with ${rcbos} RCBOs, spare ways for future circuits and main earth bonding; test and certify.`, E);
   }
   // Water services
   const Wt = "Water services";

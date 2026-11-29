@@ -79,6 +79,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     let current = "";
     // Lines priced since the last scope sentence, by stage: a sentence describes the block of work just before it.
     let block = new Map<string, number>();
+    // The same material twice in one stage (e.g. plasterboard for ceilings, walls and party walls) is one line on the order.
+    const merged = new Map<string, { line: TakeoffLine; parts: string[] }>();
+    const mergedLabour = new Map<string, { line: TakeoffLine; formulas: string[] }>();
     const touch = (stage: string, weight: number) => { current = stage; block.set(stage, (block.get(stage) ?? 0) + weight); };
     return {
       input, rates,
@@ -95,6 +98,19 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
         const r = resolve(useKey, rate.price, rate.confirmed);
         const buyable = rate.kind === "MATERIAL" || rate.kind === "SUPPORTING";
         const clientSupplied = buyable && (input.labourOnly || (input.clientSupply[materialKey] ?? (opts?.byClient ?? (input.finishesByClient && isClientFinish(useKey)))));
+        const mergeKey = `${st(stage)}::${useKey}::${clientSupplied ? "client" : "us"}`;
+        const prev = merged.get(mergeKey);
+        if (prev && !prev.line.excluded) {
+          const L = prev.line, d0 = description ?? rate.name;
+          const part = d0 === rate.name ? "" : d0.startsWith(rate.name) ? d0.slice(rate.name.length).replace(/^\s*[–-]\s*/, "") : d0;
+          if (part && !prev.parts.includes(part)) prev.parts.push(part);
+          L.quantity = Math.round((L.quantity + quantity) * 100) / 100;
+          const value = money(L.quantity * L.unitPrice);
+          L.total = L.clientSupplied ? 0 : value;
+          L.formula = `${L.formula.replace(/ · supplied by client \(≈ £[^)]*\)$/, "")} + ${formula}${L.clientSupplied ? ` · supplied by client (≈ £${fmt(value)})` : ""}`;
+          L.description = prev.parts.length ? `${rate.name} (${prev.parts.join("; ")})` : rate.name;
+          return;
+        }
         const lineId = lineIdFor(area, stage, rateKey);
         const excluded = input.excluded[lineId] === true;
         const desc = useKey !== rateKey ? rate.name + (description && description !== rates.materials[rateKey].name ? ` – ${description.split(" – ").slice(1).join(" – ") || description}` : "") : description ?? rate.name;
@@ -103,6 +119,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
           description: desc, quantity, unit: rate.unit, unitPrice: r.unitPrice, total: clientSupplied || excluded ? 0 : value,
           formula: excluded ? `${formula} · removed from this quote` : clientSupplied ? `${formula} · supplied by client (≈ £${fmt(value)})` : formula,
           source: r.source, sourceLabel: r.label, confirmed: r.confirmed, clientSupplied: clientSupplied && !excluded, excluded, imageUrl: prices[useKey]?.imageUrl });
+        const d0 = description ?? rate.name;
+        const part0 = d0 === rate.name ? "" : d0.startsWith(rate.name) ? d0.slice(rate.name.length).replace(/^\s*[–-]\s*/, "") : d0;
+        merged.set(mergeKey, { line: lines[lines.length - 1], parts: part0 ? [part0] : [] });
       },
       labour(stage, key, quantity, formula, description) {
         const item = rates.labour[key];
@@ -110,24 +129,42 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
         if (!(quantity > 0)) return 0;
         touch(st(stage), 2); // the job itself counts more than its materials
         const r = resolve(`labour:${key}`, item.price, item.confirmed);
-        let days: number, charged = quantity, working: string;
-        if (item.perDay) {
-          // Raw days per line; the programme rounds each stage up to half days.
-          const minDays = item.minDays ?? 0;
-          days = Math.max(minDays, Math.round(quantity / item.perDay * 100) / 100);
-          const minQty = minDays * item.perDay;
-          if (quantity < minQty) charged = minQty;
-          working = `${fmt(quantity)} ${item.unit} × £${fmt(r.unitPrice)}${charged > quantity ? ` (minimum ${fmt(minDays, 1)} day = ${fmt(minQty)} ${item.unit})` : ""} · ${fmt(days, 1)} day${days === 1 ? "" : "s"} at ${fmt(item.perDay)} ${item.unit}/day · ${gangText(item.gang)}`;
-        } else {
-          days = Math.round((item.daysPerUnit ?? 0) * quantity * 100) / 100;
-          working = `${fmt(quantity)} ${item.unit} × £${fmt(r.unitPrice)} · ${fmt(days, 1)} day${days === 1 ? "" : "s"} · ${gangText(item.gang)}`;
+        const work = (q: number) => {
+          let days: number, charged = q, working: string;
+          if (item.perDay) {
+            // Raw days per line; the programme rounds each stage up to half days.
+            const minDays = item.minDays ?? 0;
+            days = Math.max(minDays, Math.round(q / item.perDay * 100) / 100);
+            const minQty = minDays * item.perDay;
+            if (q < minQty) charged = minQty;
+            working = `${fmt(q)} ${item.unit} × £${fmt(r.unitPrice)}${charged > q ? ` (minimum ${fmt(minDays, 1)} day = ${fmt(minQty)} ${item.unit})` : ""} · ${fmt(days, 1)} day${days === 1 ? "" : "s"} at ${fmt(item.perDay)} ${item.unit}/day · ${gangText(item.gang)}`;
+          } else {
+            days = Math.round((item.daysPerUnit ?? 0) * q * 100) / 100;
+            working = `${fmt(q)} ${item.unit} × £${fmt(r.unitPrice)} · ${fmt(days, 1)} day${days === 1 ? "" : "s"} · ${gangText(item.gang)}`;
+          }
+          return { days, charged, working };
+        };
+        // The same job twice in one stage (e.g. board & skim for ceilings, walls and party walls) is one line.
+        const labKey = `${st(stage)}::labour:${key}::${description ?? ""}`;
+        const prevLab = mergedLabour.get(labKey);
+        if (prevLab && !prevLab.line.excluded) {
+          const L = prevLab.line, before = L.days ?? 0;
+          L.quantity = Math.round((L.quantity + quantity) * 100) / 100;
+          prevLab.formulas.push(formula);
+          const w = work(L.quantity);
+          L.total = money(w.charged * L.unitPrice);
+          L.days = w.days;
+          L.formula = `${prevLab.formulas.filter(Boolean).join(" + ")} → ${w.working}`;
+          return w.days - before;
         }
+        const { days, working } = work(quantity), charged = work(quantity).charged;
         const lineId = lineIdFor(area, stage, `labour:${key}`);
         const excluded = input.excluded[lineId] === true;
         lines.push({ key: `labour:${key}#${++n}`, lineId, area, package: area, stage: st(stage), phase: phaseOf(st(stage)), kind: "LABOUR", rateKey: `labour:${key}`,
           description: description ?? item.name, quantity, unit: item.unit, unitPrice: r.unitPrice, total: excluded ? 0 : money(charged * r.unitPrice),
           formula: (formula ? `${formula} → ${working}` : working) + (excluded ? " · removed from this quote" : ""), source: r.source, sourceLabel: r.label, confirmed: r.confirmed,
           days: excluded ? 0 : days, crew: item.gang.reduce((s, m) => s + m.n, 0), gang: item.gang, excluded });
+        mergedLabour.set(labKey, { line: lines[lines.length - 1], formulas: [formula] });
         return excluded ? 0 : days;
       },
       scope: (t, stage) => {

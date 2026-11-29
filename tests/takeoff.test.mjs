@@ -73,12 +73,32 @@ test('hip to gable: tile-hung timber gable, front slope re-tiled where needed, s
   assert.ok(re.scope.some(x => /Front roof/.test(x)));
 });
 
-test('steel beams: cut, holes, cleats & bolts, anchors, packers and primer are priced', () => {
+test('the same material or job twice in one stage is one line (order list), quantities added', () => {
+  const r = loft({ loftType: 'REAR_DORMER', fitOut: true, ensuite: false });
+  const pb = lines(r, l => l.rateKey === 'plasterboard_125' && l.stage.endsWith('Plastering'));
+  assert.equal(pb.length, 1, 'one plasterboard line'); assert.match(pb[0].formula, / \+ /);
+  assert.equal(lines(r, l => l.rateKey === 'multifinish' && l.stage.endsWith('Plastering')).length, 1, 'one plaster line');
+  const skim = lines(r, l => l.rateKey === 'labour:skim' && l.stage.endsWith('Plastering'));
+  assert.equal(skim.length, 1, 'one skim labour line');
+  near(skim[0].total, skim[0].quantity * skim[0].unitPrice, 'skim total', 0.02);
+  for (const l of r.lines) assert.ok(Number.isFinite(l.total) && l.total >= 0, l.description);
+});
+
+test('radiators and towel rails: every common size can be chosen, at retail prices', () => {
+  const { materialVariants: mv } = { materialVariants };
+  const rad = variantGroupOf('radiator'), rail = variantGroupOf('towel_rail');
+  assert.ok(rad.keys.length > 60 && rad.keys.includes('rad_t22_600x1600') && rad.keys.includes('rad_t11_600x600') && rad.keys.includes('rad_t21_500x1000'));
+  assert.ok(rail.keys.length > 20 && rail.keys.includes('towel_rail_black_500x1200'));
+  const rb = defaultRateBook;
+  assert.ok(rb.materials.radiator.price > 100, 'type 22 600 × 1000 at the retail price');
+});
+
+test('steel beams: cut, holes, one cleat per joint, anchors, packers and primer are priced', () => {
   const v = { beams: true, beamCount: 2, beam1Size: '203x203', beam1Length: 6, beam1EndA: 'PADSTONE_PLATE', beam1EndB: 'PADSTONE_PLATE', beam2Size: '152x152', beam2Length: 4, beam2EndA: 'PLATE', beam2EndB: 'STEEL' };
   const r = loft(v);
   assert.equal(key(r, 'steel_cut').quantity, 2);
   assert.equal(key(r, 'steel_hole').quantity, Math.ceil(6 / 0.6) + Math.ceil(4 / 0.6) + 4, 'plate bolt holes + 4 per steel joint');
-  assert.equal(key(r, 'steel_cleat').quantity, 1); assert.equal(key(r, 'bolt_m16').quantity, 4); assert.equal(key(r, 'labour:steel_connection').quantity, 1);
+  assert.equal(lines(r, l => l.rateKey === 'steel_cleat').length, 1, 'cleat priced once'); assert.equal(key(r, 'steel_cleat').quantity, 1); assert.equal(lines(r, l => l.rateKey === 'labour:steel_connection').length, 1, 'joint bolted once');
   assert.equal(key(r, 'resin_stud_m12').quantity, Math.ceil(3 * 2 / 5), '3 plate ends × 2 studs');
   for (const k of ['steel_packers', 'steel_primer', 'chemical_anchor_300']) assert.ok(key(r, k), k);
   assert.equal(key(r, 'beam_203x203').unitPrice, 94.5, 'stockist price per metre');
@@ -201,7 +221,8 @@ test('extension rooflights: each with its own size, trimmers, kerb and fitting',
   const r = only('extension', { rooflightCount: 2, rooflight1: 'rooflight_1000x2000', rooflight2: 'lantern_3000x1000' });
   assert.ok(key(r, 'rooflight_1000x2000') && key(r, 'lantern_3000x1000'));
   assert.equal(key(r, 'labour:rooflight_fit').quantity, 2);
-  assert.equal(lines(r, l => l.rateKey === 'upstand_kerb').length, 2);
+  assert.equal(lines(r, l => l.rateKey === 'upstand_kerb').length, 1, 'the same material in one stage is one line');
+  assert.match(key(r, 'upstand_kerb').formula, / \+ /, 'both rooflights counted');
 });
 
 test('extension custom steels: each steel has its own size and length', () => {
@@ -349,7 +370,7 @@ test('electrical certificate once per job; consumer unit with RCBOs when chosen'
   assert.equal(lines(r, l => l.rateKey === 'labour:elec_certificate').length, 1);
   assert.equal(lines(r, l => l.rateKey === 'consumer_unit').length, 1);
   const sockets = sum(lines(r, l => l.rateKey === 'socket_double'), l => l.quantity);
-  assert.equal(key(r, 'rcbo', 'Electrical testing').quantity, 6 + Math.ceil(sockets / 12) + 1);
+  assert.equal(key(r, 'rcbo', 'electrical testing').quantity, 6 + Math.ceil(sockets / 12) + 1);
   assert.ok(key(r, 'labour:elec_strip_old') && key(r, 'labour:make_good_chases'), 'rewire strips old wiring and fills chases');
 });
 
@@ -394,7 +415,8 @@ test('extension types: rear, side return, wraparound, double storey', () => {
   const rear = e('REAR'), side = e('SIDE_RETURN', { width: 2, depth: 5 }), wrap = e('WRAPAROUND', { sideWidth: 2, sideLength: 4 }), dbl = e('DOUBLE');
   assert.ok(key(side, 'labour:excavate_foundations').formula.includes('= 7 m'), 'side return: boundary wall + end wall');
   assert.ok(key(wrap, 'labour:excavate_foundations').formula.includes(`= ${2 * 3 + 4 + 4 + 2} m`));
-  assert.equal(lines(wrap, l => /Flat roof joists/.test(l.description)).length, 2, 'rear and side roofs');
+  const fj = lines(wrap, l => /Flat roof joists/.test(l.description));
+  assert.ok(fj.length === 1 && / \+ /.test(fj[0].formula), 'rear and side roofs on one line');
   assert.ok(key(dbl, 'labour:floor_joists_new') && dbl.scaffolding.included);
   assert.ok(dbl.totals.net > rear.totals.net && wrap.totals.net > rear.totals.net);
   for (const r of [rear, side, wrap, dbl]) assert.deepEqual(r.warnings, []);
@@ -477,7 +499,7 @@ test('programme: 10% extra time at the end by default, or a fixed number of week
 test('documents: scope in programme order, client supplies specified, H&S pack from the activities', () => {
   const { d } = docsFor({ terms: { startDate: '2027-01-11' } });
   assert.equal(d.scope[0].heading, '1. Before work starts');
-  assert.ok(/Completion|Electrical testing/.test(d.scope.at(-1).heading));
+  assert.ok(/Completion|electrical testing/i.test(d.scope.at(-1).heading));
   const tile = d.supplies.find(s => /Bathroom wall/.test(s.item));
   assert.ok(tile && /Warm grey/.test(tile.spec) && /^by /.test(tile.neededBy));
   for (const id of ['DEMOLITION', 'STRUCTURAL_STEEL', 'ROOFING', 'ELECTRICAL', 'PLUMBING', 'TILING']) assert.ok(d.methods.some(m => m.id === id), `method ${id}`);

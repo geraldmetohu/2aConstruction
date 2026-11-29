@@ -254,7 +254,7 @@ export async function saveRateSet(db: Db, expectedVersion: number, overrides: un
 
 // ---------------------------------------------------------------- Supplier prices
 
-export type SupplierCode = "SELCO" | "BUILDER_DEPOT" | "TOOLSTATION" | "SCREWFIX" | "TRAVIS_PERKINS" | "WICKES" | "JEWSON" | "B_AND_Q" | "MKM" | "CITY_PLUMBING" | "CEF" | "TOPPS_TILES" | "JJ_ROOFING" | "FH_BRUNDLE";
+export type SupplierCode = "SELCO" | "BUILDER_DEPOT" | "TOOLSTATION" | "SCREWFIX" | "TRAVIS_PERKINS" | "WICKES" | "JEWSON" | "B_AND_Q" | "MKM" | "CITY_PLUMBING" | "CEF" | "TOPPS_TILES" | "JJ_ROOFING" | "FH_BRUNDLE" | "VICTORIAN_PLUMBING";
 export interface LinkRow { id: string; rateKey: string; supplier: SupplierCode; url: string; packQuantity: number; vatIncluded: boolean; active: boolean }
 
 export async function listLinks(db: Sql, activeOnly = false) {

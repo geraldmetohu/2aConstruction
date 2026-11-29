@@ -224,7 +224,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     }
     const S2 = "Steel beams";
     for (const b of beamList)
-      ctx.material(S2, b.size.key, qty2(b.length), b.auto ? `house width ${fmt(W)} m + 0.20 m = ${fmt(b.length)} m` : `${fmt(b.length)} m as specified`, `Beam ${b.n} – ${b.size.label}`);
+      ctx.material(S2, b.size.key, qty2(b.length), b.auto ? `house width ${fmt(W)} m + 0.20 m = ${fmt(b.length)} m` : `${fmt(b.length)} m as specified`, `${ctx.rates.materials[b.size.key]?.name ?? b.size.label} – beam ${b.n}`);
     ctx.material(S2, "beam_transport", beams, `${beams} beams × £100`);
     const deliveries = Math.max(1, num(v, "beamDeliveries"));
     ctx.material(S2, "beam_site_entry", deliveries, `${deliveries} deliver${deliveries > 1 ? "ies" : "y"} into site`);
@@ -234,11 +234,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     const holes = plateBolts + steelEnds * 4;
     ctx.material(S2, "steel_cut", beams, `${beams} beam${beams > 1 ? "s" : ""} cut to length`);
     if (holes) ctx.material(S2, "steel_hole", holes, `${plateBolts} holes for the timber plate bolts${steelEnds ? ` + ${steelEnds} steel-to-steel joint${steelEnds > 1 ? "s" : ""} × 4 holes` : ""}`);
-    if (steelEnds) {
-      ctx.material(S2, "steel_cleat", steelEnds, `${steelEnds} steel-to-steel joint${steelEnds > 1 ? "s" : ""}`);
-      ctx.material(S2, "bolt_m16", steelEnds * 4, `${steelEnds} joint${steelEnds > 1 ? "s" : ""} × 4 bolts`);
-      ctx.labour(S2, "steel_connection", steelEnds, `${steelEnds} cleat / end-plate joint${steelEnds > 1 ? "s" : ""} bolted`);
-    }
+    // Steel-to-steel joints (cleat, M16 bolts and the bolting labour) are priced with the bearings in beam preparation.
     if (plateEnds) {
       ctx.material(S2, "resin_stud_m12", Math.ceil(plateEnds * 2 / 5), `${plateEnds} bearing plate${plateEnds > 1 ? "s" : ""} × 2 studs ÷ 5 per pack`);
       ctx.material(S2, "chemical_anchor_300", Math.ceil(plateEnds / 6), `1 cartridge per 6 plates`);

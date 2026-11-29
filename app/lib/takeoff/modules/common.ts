@@ -362,7 +362,7 @@ export function newDoors(ctx: Ctx, S: string, n: number, doorType: string, o: { 
 
 export const tileOptions: [string, string][] = [
   ["CERAMIC_300x600", "Ceramic 300 × 600"], ["PORCELAIN_300x600", "Porcelain 300 × 600"], ["PORCELAIN_600x600", "Porcelain 600 × 600"],
-  ["PORCELAIN_600x1200", "Large porcelain 600 × 1200"], ["METRO_75x150", "Metro 75 × 150"], ["MOSAIC", "Mosaic"], ["STONE_600x400", "Natural stone 600 × 400"],
+  ["PORCELAIN_600x1200", "Porcelain 600 × 1200"], ["PORCELAIN_1200x1200", "Large porcelain 1200 × 1200"], ["METRO_75x150", "Metro 75 × 150"], ["MOSAIC", "Mosaic"], ["STONE_600x400", "Natural stone 600 × 400"],
   ["CERAMIC_250x400", "Ceramic 250 × 400 (budget)"], ["METRO_100x200", "Metro 100 × 200"], ["ZELLIGE", "Handmade / zellige look"],
   ["WOODLOOK_200x1200", "Wood-effect plank 200 × 1200"], ["TERRAZZO_600", "Terrazzo-effect 600 × 600"],
 ];
@@ -370,14 +370,15 @@ const tileSpec: Record<string, { key: string; w: number; h: number; box: number;
   CERAMIC_300x600: { key: "tile_ceramic_300x600", w: 0.3, h: 0.6, box: 1.44, labour: "wall_tiling" },
   PORCELAIN_300x600: { key: "tile_porcelain_300x600", w: 0.3, h: 0.6, box: 1.44, labour: "wall_tiling" },
   PORCELAIN_600x600: { key: "tile_porcelain_600x600", w: 0.6, h: 0.6, box: 1.08, labour: "wall_tiling" },
-  PORCELAIN_600x1200: { key: "tile_porcelain_600x1200", w: 0.6, h: 1.2, box: 1.44, labour: "wall_tiling_large", large: true },
+  PORCELAIN_600x1200: { key: "tile_porcelain_600x1200", w: 0.6, h: 1.2, box: 1.44, labour: "wall_tiling", large: true },
+  PORCELAIN_1200x1200: { key: "tile_porcelain_1200x1200", w: 1.2, h: 1.2, box: 1.44, labour: "wall_tiling_large", large: true },
   METRO_75x150: { key: "tile_metro_75x150", w: 0.075, h: 0.15, box: 1, labour: "wall_tiling_small", small: true },
   MOSAIC: { key: "tile_mosaic", w: 0.3, h: 0.3, box: 1, labour: "wall_tiling_small", small: true },
   STONE_600x400: { key: "tile_stone_600x400", w: 0.6, h: 0.4, box: 0.96, labour: "wall_tiling_large", large: true },
   CERAMIC_250x400: { key: "tile_ceramic_250x400", w: 0.25, h: 0.4, box: 1, labour: "wall_tiling" },
   METRO_100x200: { key: "tile_metro_100x200", w: 0.1, h: 0.2, box: 1, labour: "wall_tiling_small", small: true },
   ZELLIGE: { key: "tile_zellige", w: 0.1, h: 0.1, box: 0.5, labour: "wall_tiling_small", small: true },
-  WOODLOOK_200x1200: { key: "tile_woodlook_200x1200", w: 0.2, h: 1.2, box: 1.44, labour: "wall_tiling_large", large: true },
+  WOODLOOK_200x1200: { key: "tile_woodlook_200x1200", w: 0.2, h: 1.2, box: 1.44, labour: "wall_tiling", large: true },
   TERRAZZO_600: { key: "tile_terrazzo_600", w: 0.6, h: 0.6, box: 1.08, labour: "wall_tiling" },
 };
 
@@ -399,7 +400,8 @@ export function tiles(ctx: Ctx, S: string, o: { area: number; size: string; surf
   if (!t.small) ctx.material(S, "tile_spacers", ceil(count * 3 / 250), `${count} tiles × 3 spacers ÷ 250`);
   if (t.large) ctx.material(S, "tile_levelling", ceil(count * 4 / 100), `${count} tiles × 4 clips ÷ 100`);
   if (o.trims) ctx.material(S, "tile_trim_length", o.trims, `${o.trims} trims for edges and corners`);
-  const labourKey = o.surface === "floor" && !t.large ? "floor_tiling" : t.labour;
+  // Standard sizes up to 600 × 1200 at the standard rate (floors a little less than walls); larger or stone costs more.
+  const labourKey = o.surface === "floor" && t.labour === "wall_tiling" ? "floor_tiling" : t.labour;
   ctx.labour(S, labourKey, a, `${o.label} ${o.surface} ${fmt(a)} m² (${tileOptions.find(([k]) => k === o.size)?.[1]})`);
 }
 

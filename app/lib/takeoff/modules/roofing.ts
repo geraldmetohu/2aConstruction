@@ -105,7 +105,7 @@ export const roofingPackage: WorkPackage = {
     if (str(v, "where") === "SINGLE") {
       // Its own low scaffold along the eaves for the weeks the roof is being done (the house scaffold is for the main works).
       const run = qty2((complex ? Math.max(4, num(v, "eavesLen")) : L) + 1.2), area = Math.ceil(run * 3.7);
-      ctx.material("Roof scaffold", "scaffold_area", area, `single-storey roof: (${fmt(run - 1.2)} m + 1.2 m returns) × 3.7 m high = ${area} m², 2 weeks hire included`);
+      ctx.material("Roof scaffold", "scaffold_area", area, `single-storey roof: (${fmt(run - 1.2)} m + 1.2 m returns) × 3.7 m high = ${area} m², first 3 months hire included`);
       ctx.scope(`Erect a low scaffold with edge protection along the single-storey roof (${area} m²) while it is stripped and re-covered.`, "Roof scaffold");
     }
     ctx.scope(`${reuse ? "Strip carefully and re-lay the existing covering (about 25% new)" : "Strip and re-cover"}${which} ${fmt(A)} m² ${shapeText} roof at ${num(v, "pitch")}° with breathable membrane, new battens and ${c.label}, dry ridge${hip ? " and hips" : " and verges"}${valleys ? `, ${fmt(valleys)} m ${vt === "LEAD" ? "lead-lined" : vt === "DRY" ? "dry" : "GRP"} valleys` : ""}${vents ? `, ${vents} ventilation tiles` : ""}${rafters ? `, ${fmt(rafters)} m rafter repairs` : ""}${struct === "SISTER" ? ", all rafters strengthened" : struct === "RENEW" ? ", new roof structure (rafters, purlins & bracing)" : ""}${stacks ? `, ${stacks} chimney stack${stacks > 1 ? "s" : ""} taken down` : ""}${ch ? `, re-flash ${ch} chimney${ch > 1 ? "s" : ""}` : ""}${rp ? `, repoint ${rp} chimney${rp > 1 ? "s" : ""}` : ""}${bool(v, "rainwater") ? ", new fascia, soffit and guttering" : ""}.`);

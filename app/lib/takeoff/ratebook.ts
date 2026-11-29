@@ -1067,8 +1067,8 @@ export const defaultRateBook: RateBook = {
     window_upvc_sash: m("uPVC flush sash window ~1.2 × 1.2 m", "each", 650, "MATERIAL"),
     window_timber_sash: m("Timber box sash window, double glazed", "each", 1400, "MATERIAL"),
     // Scaffolding by area
-    scaffold_area: m("Scaffold erect, adapt & dismantle (per m² of elevation)", "m2", 45, "PRELIM"),
-    scaffold_area_hire: m("Scaffold hire after the first 2 weeks (per m² per week)", "m2·week", 3.5, "PRELIM"),
+    scaffold_area: m("Scaffold erect, adapt & dismantle (per m² of elevation, first 3 months hire included)", "m2", 45, "PRELIM"),
+    scaffold_area_hire: m("Scaffold hire after the first 3 months (per week)", "week", 300, "PRELIM", true, "Company rule: first 3 months (13 weeks) of hire free, then £300 a week"),
     chimney_scaffold: m("Chimney scaffold / roof access", "item", 650, "PRELIM"),
     // Garage conversion & outbuildings
     garage_window: m("uPVC window for infill wall", "each", 420, "MATERIAL"),

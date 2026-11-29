@@ -61,7 +61,6 @@ test('hip to gable: tile-hung timber gable, front slope re-tiled where needed, s
   const rear = loft({ loftType: 'REAR_DORMER' }, opts);
   const scaff = r => key(r, 'scaffold_area').quantity;
   assert.ok(scaff(tile) > scaff(rear), 'hip to gable scaffolds the side elevation too');
-  assert.match(key(tile, 'scaffold_area_hire').formula ?? key(tile, 'scaffold_area_hire').calculation ?? JSON.stringify(key(tile, 'scaffold_area_hire')), /struck after the shell/, 'side lift only hired for the shell');
   assert.ok(!key(tile, 'labour:roof_tiling_concrete', 'Front roof re-tiling'));
   const re = loft({ loftType: 'HIP_TO_GABLE', gables: 1, loftHeight: 2.3, gableFinish: 'TIMBER_TILE', frontRetile: true, retileNewTiles: 30 }, opts);
   const front = 5.6 * 2.3 / Math.sin(Math.PI / 4);
@@ -650,7 +649,10 @@ test('scaffold priced per m² of elevation; always / never / auto', () => {
   assert.ok(roof.scaffolding.included && roof.scaffolding.cost > 0);
   const rear = only('roofing', {}, { prelims: { scaffoldElevations: ['REAR'], scaffoldWeeks: 6 } });
   assert.ok(key(rear, 'scaffold_area').quantity < s.quantity);
-  assert.equal(key(rear, 'scaffold_area_hire').quantity, key(rear, 'scaffold_area').quantity * 4, '4 extra weeks after the first 2');
+  assert.ok(!key(rear, 'scaffold_area_hire'), 'first 3 months of hire are free');
+  const long = only('roofing', {}, { prelims: { scaffoldElevations: ['REAR'], scaffoldWeeks: 16 } });
+  assert.equal(key(long, 'scaffold_area_hire').quantity, 3, '16 weeks − 13 free = 3 weeks');
+  assert.equal(key(long, 'scaffold_area_hire').total, 900, '£300 a week');
   assert.equal(only('roofing', {}, { prelims: { scaffoldMode: 'NO' } }).scaffolding.included, false);
   assert.equal(only('garden', { patio: 20 }, { prelims: { scaffoldMode: 'YES' } }).scaffolding.included, true);
   assert.ok(key(only('roofing', { chimneyRemove: 1 }), 'chimney_scaffold'));

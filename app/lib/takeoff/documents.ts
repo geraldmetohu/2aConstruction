@@ -29,13 +29,14 @@ const BANK_HOLIDAYS = new Set([
   "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26",
 ]);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const isWorkingDay = (d: Date) => d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && !BANK_HOLIDAYS.has(iso(d));
+/** Never Sundays or bank holidays; Saturdays only when the job works Saturdays. */
+const isWorkingDay = (d: Date, saturdays = false) => d.getUTCDay() !== 0 && (saturdays || d.getUTCDay() !== 6) && !BANK_HOLIDAYS.has(iso(d));
 /** The date of working day `n` (0 = start date or next working day). */
-export function workingDate(start: string, n: number) {
+export function workingDate(start: string, n: number, saturdays = false) {
   const d = new Date(`${start}T00:00:00Z`);
-  while (!isWorkingDay(d)) d.setUTCDate(d.getUTCDate() + 1);
+  while (!isWorkingDay(d, saturdays)) d.setUTCDate(d.getUTCDate() + 1);
   let left = Math.max(0, Math.floor(n));
-  while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); if (isWorkingDay(d)) left--; }
+  while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); if (isWorkingDay(d, saturdays)) left--; }
   return iso(d);
 }
 const addDays = (date: string, days: number) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return iso(d); };
@@ -56,7 +57,7 @@ export interface QuoteDocs {
   letter: { greeting: string; paragraphs: string[] };
   /** Scope & price table in the chosen format; missing on versions saved before formats existed. */
   layout?: QuoteLayout;
-  description: string[]; programme: ProgrammeRow[]; workingDays: number; weeks: number; start?: string; finish?: string; startProvisional?: boolean; signer?: Signatory; clientSigned?: { name: string; signatureUrl: string; date: string; ip?: string };
+  description: string[]; programme: ProgrammeRow[]; workingDays: number; weeks: number; daysPerWeek?: number; start?: string; finish?: string; startProvisional?: boolean; signer?: Signatory; clientSigned?: { name: string; signatureUrl: string; date: string; ip?: string };
   scope: { heading: string; dates?: string; items: string[] }[];
   price: { areas: { area: string; net: number }[]; phases: { label: string; total: number }[]; net: number; vat: number; gross: number; scaffolding: boolean;
     discount?: { label: string; amount: number; netBeforeDiscount: number }; vatBreakdown?: { percent: number; net: number; vat: number }[] };
@@ -123,7 +124,7 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
   if (input.rooms.length) works.push(`works to ${input.rooms.length} room${input.rooms.length > 1 ? "s" : ""}: ${input.rooms.map(r => `${r.name} (${label(roomTypeOptions, r.type).toLowerCase()}, ${r.length} × ${r.width} m)`).join(", ")}`);
   if (input.customItems.length) works.push(input.customItems.length === 1 ? input.customItems[0].title.toLowerCase() : `${input.customItems.length} further items of work listed in the scope`);
   if (works.length) out.push(`We will carry out ${works.length > 1 ? `${works.slice(0, -1).join("; ")}; and ${works[works.length - 1]}` : works[0]}.`);
-  out.push(`The work takes about ${c.programme.workingDays} working days (≈ ${c.programme.weeks} weeks) on site. All work is carried out by our own trades and approved specialists, to current Building Regulations and British Standards, with the site kept safe, clean and protected throughout.`);
+  out.push(`The work takes about ${c.programme.workingDays} working days (≈ ${c.programme.weeks} weeks) on site${c.programme.bufferDays ? `, including ${c.programme.bufferDays} days of extra time at the end for weather, inspections and deliveries` : ""}. We work ${c.programme.daysPerWeek === 6 ? "Monday to Saturday" : "Monday to Friday"} – never on Sundays or bank holidays. All work is carried out by our own trades and approved specialists, to current Building Regulations and British Standards, with the site kept safe, clean and protected throughout.`);
   return out;
 }
 
@@ -131,7 +132,7 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
 
 const stageLabel = (stage: string) => stage.replace(/^Site · /, "").replace(/^Rooms · /, "Rooms – ").replace(" · ", " – ");
 
-function programme(c: CustomerTakeoff, start: string) {
+function programme(c: CustomerTakeoff, start: string, sat = false) {
   // Site set-up first, works in programme order, electrical testing & completion last.
   const setup = /Site · (Preliminaries|Health & safety)/;
   const first = c.sections.filter(s => setup.test(s.stage));
@@ -143,9 +144,16 @@ function programme(c: CustomerTakeoff, start: string) {
   for (const s of [...first, ...services, ...middle, ...last]) {
     const days = setup.test(s.stage) ? 0 : s.days;
     const from = Math.floor(day), row: ProgrammeRow = { stage: s.stage, label: stageLabel(s.stage), days, startDay: from, endDay: Math.max(from, Math.ceil(day + days) - 1) };
-    if (start) { row.start = workingDate(start, row.startDay); row.end = workingDate(start, row.endDay); }
+    if (start) { row.start = workingDate(start, row.startDay, sat); row.end = workingDate(start, row.endDay, sat); }
     rows.push(row);
     day += days;
+  }
+  // Extra time at the end (weather, inspections, deliveries) – or up to the number of weeks fixed for the job.
+  const extra = Math.max(0, (c.programme.workingDays ?? 0) - Math.ceil(day));
+  if (extra > 0 && rows.length) {
+    const from = Math.ceil(day), row: ProgrammeRow = { stage: "Site · Extra time", label: "Extra time at the end – weather, inspections, deliveries", days: extra, startDay: from, endDay: from + extra - 1 };
+    if (start) { row.start = workingDate(start, row.startDay, sat); row.end = workingDate(start, row.endDay, sat); }
+    rows.push(row);
   }
   return rows;
 }
@@ -446,10 +454,11 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
   const startProvisional = !a.input.terms.startDate && a.autoStart !== false;
   const input = startProvisional ? { ...a.input, terms: { ...a.input.terms, startDate: provisionalStart(a.issueDate) } } : a.input;
   const t = input.terms;
-  const rows = programme(c, t.startDate);
-  const start = t.startDate ? rows[0]?.start ?? workingDate(t.startDate, 0) : undefined;
+  const sat = t.workSaturdays !== false;
+  const rows = programme(c, t.startDate, sat);
+  const start = t.startDate ? rows[0]?.start ?? workingDate(t.startDate, 0, sat) : undefined;
   const lastDay = rows.reduce((m, r) => Math.max(m, r.endDay), 0);
-  const finish = t.startDate ? workingDate(t.startDate, lastDay) : undefined;
+  const finish = t.startDate ? workingDate(t.startDate, lastDay, sat) : undefined;
   const client: DocParty = { name: a.client.name, email: a.client.email, phone: t.clientPhone, address: t.clientAddress || a.client.siteAddress, siteAddress: a.client.siteAddress };
   const pkgTitles = [input.packages.loft?.enabled && "Loft conversion", input.packages.extension?.enabled && "Extension", input.packages.roofing?.enabled && "Re-roof",
     input.packages.external?.enabled && (input.packages.external.values.insulation ? "External wall insulation" : "External render"), input.packages.garden?.enabled && "Garden & landscaping",
@@ -473,7 +482,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
   };
   const base = {
     company, client, reference: a.reference, version: a.version, issueDate: a.issueDate, validUntil: addDays(a.issueDate, t.validityDays), title, letter, layout,
-    description: describe(input, c), programme: rows, workingDays: c.programme.workingDays, weeks: c.programme.weeks, start, finish, startProvisional, signer: a.signer, clientSigned: a.clientSigned,
+    description: describe(input, c), programme: rows, workingDays: c.programme.workingDays, weeks: c.programme.weeks, daysPerWeek: sat ? 6 : 5, start, finish, startProvisional, signer: a.signer, clientSigned: a.clientSigned,
     scope: scopeByStage(c, rows),
     price: { areas: c.areas, phases: c.phases.map(p => ({ label: phaseLabels[p.phase], total: p.total })), net: c.net, vat: c.vat, gross: c.gross, scaffolding: c.scaffolding.included, discount: c.discount, vatBreakdown: c.vatBreakdown },
     payments: paymentSchedule(c, input, rows, a.issueDate), paymentDays: t.paymentDays,

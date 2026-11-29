@@ -52,6 +52,39 @@ test('company demolition price and days depend on house type (one price by house
   }
 });
 
+test('hip to gable: tile-hung timber gable, front slope re-tiled where needed, scaffold to the side and front', () => {
+  const opts = { property: { houseType: 'SEMI_OR_END', width: 5.6, length: 7.8, storeys: 2 } };
+  const tile = loft({ loftType: 'HIP_TO_GABLE', gables: 1, loftHeight: 2.3, gableFinish: 'TIMBER_TILE' }, opts);
+  near(key(tile, 'clad_tile_hanging', 'Roof structure').quantity, 7.8 * 2.3 / 2, 'gable area', 0.011);
+  assert.ok(key(tile, 'labour:tile_hanging', 'Roof structure') && !key(tile, 'render_krend'), 'tile hung, not rendered');
+  assert.ok(key(tile, 'timber_gable_kit'), 'timber frame');
+  const rear = loft({ loftType: 'REAR_DORMER' }, opts);
+  const scaff = r => key(r, 'scaffold_area').quantity;
+  assert.ok(scaff(tile) > scaff(rear), 'hip to gable scaffolds the side elevation too');
+  assert.match(key(tile, 'scaffold_area_hire').formula ?? key(tile, 'scaffold_area_hire').calculation ?? JSON.stringify(key(tile, 'scaffold_area_hire')), /struck after the shell/, 'side lift only hired for the shell');
+  assert.ok(!key(tile, 'labour:roof_tiling_concrete', 'Front roof re-tiling'));
+  const re = loft({ loftType: 'HIP_TO_GABLE', gables: 1, loftHeight: 2.3, gableFinish: 'TIMBER_TILE', frontRetile: true, retileNewTiles: 30 }, opts);
+  const front = 5.6 * 2.3 / Math.sin(Math.PI / 4);
+  near(key(re, 'labour:roof_tiling_concrete', 'Front roof re-tiling').quantity, front, 'front slope', 0.02);
+  near(key(re, 'labour:strip_roof_cover', 'Front roof re-tiling').quantity, front, 'stripped', 0.02);
+  assert.equal(key(re, 'tile_concrete', 'Front roof re-tiling').quantity, Math.ceil(Math.round(front * 100) / 100 * 10 * 0.3 * 1.05), '30% new tiles + 5%');
+  for (const k of ['breather_membrane', 'batten_25x50', 'ridge_tile', 'fascia_soffit', 'gutter_halfround', 'labour:fascia_gutter']) assert.ok(key(re, k, 'Front roof re-tiling'), k);
+  assert.ok(!key(re, 'hip_iron', 'Front roof re-tiling'), 'a semi has no hip left after the hip to gable');
+  assert.ok(scaff(re) > scaff(tile), 'front elevation scaffolded for the re-tiling');
+  assert.ok(re.scope.some(x => /Front roof/.test(x)));
+});
+
+test('steel beams: cut, holes, cleats & bolts, anchors, packers and primer are priced', () => {
+  const v = { beams: true, beamCount: 2, beam1Size: '203x203', beam1Length: 6, beam1EndA: 'PADSTONE_PLATE', beam1EndB: 'PADSTONE_PLATE', beam2Size: '152x152', beam2Length: 4, beam2EndA: 'PLATE', beam2EndB: 'STEEL' };
+  const r = loft(v);
+  assert.equal(key(r, 'steel_cut').quantity, 2);
+  assert.equal(key(r, 'steel_hole').quantity, Math.ceil(6 / 0.6) + Math.ceil(4 / 0.6) + 4, 'plate bolt holes + 4 per steel joint');
+  assert.equal(key(r, 'steel_cleat').quantity, 1); assert.equal(key(r, 'bolt_m16').quantity, 4); assert.equal(key(r, 'labour:steel_connection').quantity, 1);
+  assert.equal(key(r, 'resin_stud_m12').quantity, Math.ceil(3 * 2 / 5), '3 plate ends × 2 studs');
+  for (const k of ['steel_packers', 'steel_primer', 'chemical_anchor_300']) assert.ok(key(r, k), k);
+  assert.equal(key(r, 'beam_203x203').unitPrice, 94.5, 'stockist price per metre');
+});
+
 test('roof strip-out by parts: measured from the roof that comes off, a hip end adds its own parts', () => {
   const opts = { property: { houseType: 'SEMI_OR_END', width: 5.6, length: 7.8 } };
   const dormer = loft({ loftType: 'REAR_DORMER', loftHeight: 2.3 }, opts);
@@ -423,9 +456,23 @@ test('documents: payment schedule adds up to the total, deposit and final as set
   assert.equal(d.payments[0].label, 'Deposit'); near(d.payments[0].amount, c.gross * 0.15, 'deposit', 0.01);
   assert.equal(d.payments.at(-1).label, 'Final payment'); near(d.payments.at(-1).amount, c.gross * 0.05, 'final', 0.02);
   assert.equal(d.payments.filter(p => /Stage payment/.test(p.label)).length, 4);
-  for (const p of d.payments.slice(1)) { const day = new Date(p.date + 'T00:00:00Z').getUTCDay(); assert.ok(day !== 0 && day !== 6, `${p.date} is a weekday`); }
+  for (const p of d.payments.slice(1)) { const day = new Date(p.date + 'T00:00:00Z').getUTCDay(); assert.ok(day !== 0, `${p.date} is not a Sunday`); }
   const dates = d.payments.map(p => p.date); assert.deepEqual([...dates].sort(), dates, 'in date order');
   assert.equal(workingDate('2026-12-24', 1), '2026-12-29', 'skips Christmas and Boxing Day substitute');
+  assert.equal(workingDate('2027-01-08', 1, true), '2027-01-09', 'Saturday is a working day when chosen');
+  assert.equal(workingDate('2027-01-09', 1, true), '2027-01-11', 'never Sunday');
+  assert.equal(workingDate('2027-01-08', 1), '2027-01-11', 'Mon–Fri when Saturdays are off');
+});
+
+test('programme: 10% extra time at the end by default, or a fixed number of weeks, never Sundays', () => {
+  const a = docsFor({ terms: { startDate: '2027-01-11' } });
+  const p = a.c.programme;
+  assert.ok(p.bufferDays >= 1, 'contingency days added');
+  assert.equal(p.workingDays, Math.ceil(Math.ceil(p.workDays) * 1.1));
+  assert.ok(a.d.programme.some(r => /Extra time/.test(r.label)), 'extra time row in the programme');
+  for (const r of a.d.programme) for (const k of ['start','end']) if (r[k]) assert.notEqual(new Date(r[k] + 'T00:00:00Z').getUTCDay(), 0, `${r[k]} not Sunday`);
+  const b = docsFor({ terms: { startDate: '2027-01-11', programmeWeeks: 30, workSaturdays: false } });
+  assert.equal(b.c.programme.weeks, 30); assert.equal(b.c.programme.workingDays, 150); assert.equal(b.c.programme.daysPerWeek, 5);
 });
 
 test('documents: scope in programme order, client supplies specified, H&S pack from the activities', () => {

@@ -350,6 +350,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block text-xs font-semibold text-neutral-700">Planned start date
                   <input type="date" className={field} value={input.terms.startDate} onChange={e => setTerms({ startDate: e.target.value })} /></label>
+                <Num label="Extra time at the end %" hint="Weather, inspections, deliveries – 10% as standard" value={input.terms.programmeBufferPercent} onChange={v => setTerms({ programmeBufferPercent: Math.min(100, Math.max(0, v)) })} />
+                <Num label="Or fix the job length (weeks)" hint="0 = worked out from the work + extra time" int value={input.terms.programmeWeeks} onChange={v => setTerms({ programmeWeeks: Math.min(260, Math.max(0, v)) })} />
+                <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-neutral-700"><input type="checkbox" checked={input.terms.workSaturdays} onChange={e => setTerms({ workSaturdays: e.target.checked })} />Work Saturdays (never Sundays)</label>
                 <Num label="Deposit %" value={input.terms.depositPercent} onChange={v => setTerms({ depositPercent: v })} />
                 <Num label="Stage payments" int value={input.terms.stagePayments} onChange={v => setTerms({ stagePayments: v })} />
                 <Num label="Final payment %" value={input.terms.finalPercent} onChange={v => setTerms({ finalPercent: v })} />
@@ -409,7 +412,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 <div><p className="text-sm text-neutral-400">Total inc. VAT</p><p className="text-3xl font-black sm:text-4xl">{gbp(result.totals.gross)}</p></div>
                 <div className="grid w-full grid-cols-3 gap-3 text-sm sm:w-auto sm:gap-5">
                   <Stat label="Net" value={gbp0(result.totals.net)} />
-                  <Stat label="Programme" value={`${result.programme.workingDays} days`} sub={`≈ ${result.programme.weeks} wk`} />
+                  <Stat label="Programme" value={`${result.programme.workingDays} days`} sub={`≈ ${result.programme.weeks} wk${result.programme.bufferDays ? ` · ${result.programme.workDays} work + ${result.programme.bufferDays} extra` : ""}${result.programme.daysPerWeek === 6 ? " · Mon–Sat" : ""}`} />
                   <Stat label="Profit" value={gbp0(result.totals.markup - result.totals.discount)} sub={result.totals.discount ? `after ${gbp0(result.totals.discount)} discount` : `${input.commercial.markupPercent}% markup`} />
                 </div>
               </div>

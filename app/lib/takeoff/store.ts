@@ -254,7 +254,7 @@ export async function saveRateSet(db: Db, expectedVersion: number, overrides: un
 
 // ---------------------------------------------------------------- Supplier prices
 
-export type SupplierCode = "SELCO" | "BUILDER_DEPOT" | "TOOLSTATION" | "SCREWFIX" | "TRAVIS_PERKINS" | "WICKES" | "JEWSON" | "B_AND_Q" | "MKM" | "CITY_PLUMBING" | "CEF" | "TOPPS_TILES" | "JJ_ROOFING";
+export type SupplierCode = "SELCO" | "BUILDER_DEPOT" | "TOOLSTATION" | "SCREWFIX" | "TRAVIS_PERKINS" | "WICKES" | "JEWSON" | "B_AND_Q" | "MKM" | "CITY_PLUMBING" | "CEF" | "TOPPS_TILES" | "JJ_ROOFING" | "FH_BRUNDLE";
 export interface LinkRow { id: string; rateKey: string; supplier: SupplierCode; url: string; packQuantity: number; vatIncluded: boolean; active: boolean }
 
 export async function listLinks(db: Sql, activeOnly = false) {
@@ -279,14 +279,14 @@ export async function recordObservation(db: Sql, link: LinkRow, o: { ok: true; p
 export async function latestObservations(db: Sql) {
   return db.query<{ linkId: string; rateKey: string; supplier: string; status: string; packPrice: number | null; unitPriceExVat: number | null; error: string | null; imageUrl: string | null; observedAt: Date }>(`
     SELECT DISTINCT ON ("linkId") "linkId"::text AS "linkId", "rateKey", "supplier", "status", "packPrice"::float8 AS "packPrice", "unitPriceExVat"::float8 AS "unitPriceExVat", "error", "imageUrl", "observedAt"
-    FROM "TakeoffPriceObservation" ORDER BY "linkId", "observedAt" DESC`);
+    FROM "TakeoffPriceObservation" ORDER BY "linkId", "observedAt" DESC, ctid DESC`);
 }
 
 /** Lowest current ex-VAT price per rate key from successful observations no older than maxAgeDays. */
 export async function currentSupplierPrices(db: Sql, maxAgeDays = 8) {
   return db.query<{ rateKey: string; supplier: string; unitPriceExVat: number; observedAt: Date; imageUrl: string | null }>(`
     SELECT DISTINCT ON (o."rateKey") o."rateKey", o."supplier", o."unitPriceExVat"::float8 AS "unitPriceExVat", o."observedAt", o."imageUrl"
-    FROM (SELECT DISTINCT ON ("linkId") * FROM "TakeoffPriceObservation" WHERE "status" = 'OK' AND "observedAt" > now() - ($1::int * interval '1 day') ORDER BY "linkId", "observedAt" DESC) o
+    FROM (SELECT DISTINCT ON ("linkId") * FROM "TakeoffPriceObservation" WHERE "status" = 'OK' AND "observedAt" > now() - ($1::int * interval '1 day') ORDER BY "linkId", "observedAt" DESC, ctid DESC) o
     JOIN "TakeoffSupplierLink" l ON l."id" = o."linkId" AND l."active"
     ORDER BY o."rateKey", o."unitPriceExVat" ASC`, [maxAgeDays]);
 }

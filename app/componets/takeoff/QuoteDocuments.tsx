@@ -56,14 +56,15 @@ const shortDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateStr
 function Gantt({ d }: { d: QuoteDocs }) {
   const rows = d.programme.filter(r => r.days > 0);
   const total = Math.max(1, ...rows.map(r => r.endDay + 1));
-  const weeks = Math.ceil(total / 5);
+  const dpw = d.daysPerWeek ?? 5;
+  const weeks = Math.ceil(total / dpw);
   const step = weeks > 16 ? 4 : weeks > 8 ? 2 : 1;
   const pct = (day: number) => `${(day / total) * 100}%`;
   // Colour per part of the job (Site works grey); a key underneath.
   const packs = [...new Set(rows.map(r => packOf(r.stage)))];
   const colour = new Map(packs.filter(p => p !== "Site").map((p, i) => [p, PALETTE[i % PALETTE.length]] as const)).set("Site", "#7a8699");
   // Week-commencing date for each week (first working day of the week).
-  const wc = (w: number) => d.start ? shortDay(workingDate(d.start, w * 5)) : "";
+  const wc = (w: number) => d.start ? shortDay(workingDate(d.start, w * dpw, dpw === 6)) : "";
   const paidAfter = new Map<string, string>();
   for (const p of d.payments) if (p.kind === "STAGE" && p.stages?.length) paidAfter.set(p.stages[p.stages.length - 1], p.label);
   const labelMin = Math.max(2, Math.ceil(total / 22));
@@ -71,8 +72,8 @@ function Gantt({ d }: { d: QuoteDocs }) {
     <div className="mt-3 break-inside-avoid overflow-hidden rounded-lg border border-neutral-200">
       <div className="grid grid-cols-[34%_3rem_1fr] bg-[#071a33] text-[10px] font-bold uppercase tracking-wide text-white">
         <div className="px-2 py-1.5">Stage</div><div className="py-1.5 pr-2 text-right">Days</div>
-        <div className="mr-5"><div className="relative h-8">{Array.from({ length: weeks }, (_, i) => i % step || (i > 0 && i * 5 / total > 0.88) ? null : (
-          <span key={i} className="absolute top-1 whitespace-nowrap leading-tight" style={{ left: pct(i * 5) }}><span className="block">W{i + 1}</span>{d.start && <span className="block text-[9px] font-semibold normal-case text-white/65">{wc(i)}</span>}</span>))}</div></div>
+        <div className="mr-5"><div className="relative h-8">{Array.from({ length: weeks }, (_, i) => i % step || (i > 0 && i * dpw / total > 0.88) ? null : (
+          <span key={i} className="absolute top-1 whitespace-nowrap leading-tight" style={{ left: pct(i * dpw) }}><span className="block">W{i + 1}</span>{d.start && <span className="block text-[9px] font-semibold normal-case text-white/65">{wc(i)}</span>}</span>))}</div></div>
       </div>
       {rows.map((r, i) => {
         const len = r.endDay - r.startDay + 1, pay = paidAfter.get(r.stage);
@@ -81,7 +82,7 @@ function Gantt({ d }: { d: QuoteDocs }) {
             <div className="truncate px-2 py-1" title={r.label}>{r.label}</div>
             <div className="pr-2 text-right font-semibold tabular-nums text-neutral-700">{r.days}</div>
             <div className="mr-5"><div className="relative h-6">
-              {Array.from({ length: weeks }, (_, w) => <span key={w} aria-hidden className="absolute inset-y-0 border-l border-neutral-200" style={{ left: pct(w * 5) }} />)}
+              {Array.from({ length: weeks }, (_, w) => <span key={w} aria-hidden className="absolute inset-y-0 border-l border-neutral-200" style={{ left: pct(w * dpw) }} />)}
               <span className="absolute top-1 flex h-4 items-center justify-center overflow-hidden rounded-sm text-[9px] font-bold text-white" style={{ left: pct(r.startDay), width: `max(6px, ${(len / total) * 100}%)`, background: colour.get(packOf(r.stage)) }}>{len >= labelMin ? `${len}d` : ""}</span>
               {pay && <span title={`${pay} due`} aria-label={`${pay} due`} className="absolute top-[7px] block h-2.5 w-2.5 rotate-45 bg-[#f5b400] ring-1 ring-[#071a33]/40" style={{ left: `calc(${pct(r.endDay + 1)} + 3px)` }} />}
             </div></div>

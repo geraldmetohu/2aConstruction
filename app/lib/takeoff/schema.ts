@@ -111,6 +111,12 @@ export const termsSchema = z.object({
   title: text(140),
   /** Planned start date (YYYY-MM-DD); stage dates and payment dates are worked out from it. */
   startDate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(""),
+  /** Extra time added at the end of the programme (weather, inspections, deliveries), % of the working days. */
+  programmeBufferPercent: z.number().finite().min(0).max(100).default(10),
+  /** Fix the length of the job in weeks (0 = worked out from the work + the extra time above). */
+  programmeWeeks: z.number().int().min(0).max(260).default(0),
+  /** Saturday is a working day (Sunday never is). */
+  workSaturdays: z.boolean().default(true),
   depositPercent: z.number().finite().min(0).max(50).default(10),
   /** Interim stage payments between the deposit and the final payment. */
   stagePayments: z.number().int().min(1).max(8).default(3),

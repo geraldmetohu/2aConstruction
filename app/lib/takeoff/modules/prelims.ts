@@ -5,7 +5,7 @@ import { roomValues } from "./rooms";
 import { newConsumerUnit } from "./common";
 
 /** Site set-up, plant, professional fees and health & safety, sized from the programme and packages. */
-export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPackage; values: Values }[], rooms: RoomInput[] = [], elec = { any: false, sockets: 0, cookers: 0 }) {
+export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPackage; values: Values }[], rooms: RoomInput[] = [], elec = { any: false, sockets: 0, cookers: 0 }, plan?: { planDays: number; daysPerWeek: number }) {
   const pr = ctx.input.prelims;
   const has = (id: string) => active.find(a => a.pkg.id === id);
   const loft = has("loft"), ext = has("extension"), anyRoof = has("roofing");
@@ -18,7 +18,8 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   const internalBC = !!internal && (internal.values.stairs === "REPLACE" || internal.values.stairs === "REPLACE_WINDER");
   const structural = !!loft || !!(ext && ext.values.knockThrough === true) || demoStructural || !!basement;
   const roofOpen = (loft && loft.values.demolition === true) || (anyRoof && anyRoof.values.strip === true);
-  const weeks = Math.max(1, Math.ceil(workDays / 5));
+  // Weeks on site: the whole programme (work + extra time at the end) on a 5 or 6 day week.
+  const weeks = Math.max(1, Math.ceil((plan?.planDays ?? workDays) / (plan?.daysPerWeek ?? 5)));
   const S = "Preliminaries";
   // Outside-only jobs (garden, cleaning, render) need no internal protection, dust control or builders' clean.
   const outdoorOnly = !rooms.length && active.length > 0 && active.every(a => a.pkg.id === "garden" || a.pkg.id === "cleaning" || a.pkg.id === "external" || a.pkg.id === "outbuilding" || (a.pkg.id === "demolition" && !Number(a.values.kitchens) && !Number(a.values.bathrooms) && !Number(a.values.partitions) && !Number(a.values.loadBearing) && !Number(a.values.chimneyBreasts) && !Number(a.values.strip)));
@@ -36,15 +37,28 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     const auto: string[] = roof || (walls && walls.values.storeys !== "ONE") ? ["FRONT", "REAR"] : ["REAR"];
     if ((roof || walls) && p.houseType === "DETACHED") auto.push("LEFT", "RIGHT");
     else if ((roof || walls) && p.houseType === "SEMI_OR_END") auto.push("LEFT");
-    const elevations = pr.scaffoldElevations.length ? pr.scaffoldElevations : auto;
+    // Loft: a hip-to-gable needs the side (gable) elevation; re-tiling the front slope needs the front.
+    // Those lifts are only needed for the shell (gable, roof, tiling), so they come down after about 6 weeks.
+    const shellOnly: string[] = [];
+    const addShell = (e: string, front = false) => { if (!auto.includes(e)) { if (front) auto.unshift(e); else auto.push(e); shellOnly.push(e); } };
+    if (loft && loft.values.loftType === "HIP_TO_GABLE") { addShell("LEFT"); if (Number(loft.values.gables) > 1) addShell("RIGHT"); }
+    if (loft && loft.values.frontRetile === true) addShell("FRONT", true);
+    const chosen = pr.scaffoldElevations.length > 0;
+    const elevations = chosen ? pr.scaffoldElevations : auto;
     // Height to the working platform above the eaves: 2.7 m a storey + 1 m for the top lift.
     const height = Math.max(1, p.storeys) * 2.7 + 1;
     const run = (e: string) => (e === "LEFT" || e === "RIGHT" ? p.length : p.width) + 1.2; // + returns at the ends
-    const area = Math.ceil(elevations.reduce((s, e) => s + run(e) * height, 0));
+    const areaOf = (list: string[]) => Math.ceil(list.reduce((s, e) => s + run(e) * height, 0));
+    const area = areaOf(elevations);
     const scaffWeeks = pr.scaffoldWeeks || Math.max(2, Math.ceil(weeks * (loft ? 0.8 : 0.6)) + 1);
+    const short = chosen ? [] : shellOnly, shortArea = short.length ? areaOf(short) : 0, longArea = area - shortArea;
+    const shortWeeks = Math.min(scaffWeeks, 6);
     const names = elevations.map(e => e.toLowerCase()).join(", ");
     ctx.material(S, "scaffold_area", area, `${names}: ${elevations.map(e => `${(run(e)).toFixed(1)} m`).join(" + ")} × ${height.toFixed(1)} m high (${p.storeys} storeys + top lift) = ${area} m², first 2 weeks hire included`);
-    if (scaffWeeks > 2) ctx.material(S, "scaffold_area_hire", area * (scaffWeeks - 2), `${area} m² × ${scaffWeeks - 2} extra weeks (${scaffWeeks} weeks in all)`);
+    const hire = longArea * Math.max(0, scaffWeeks - 2) + shortArea * Math.max(0, shortWeeks - 2);
+    if (hire > 0) ctx.material(S, "scaffold_area_hire", hire, short.length
+      ? `${longArea} m² × ${scaffWeeks - 2} extra weeks + ${short.map(e => e.toLowerCase()).join(" & ")} ${shortArea} m² × ${Math.max(0, shortWeeks - 2)} extra weeks (struck after the shell, ${shortWeeks} weeks)`
+      : `${area} m² × ${scaffWeeks - 2} extra weeks (${scaffWeeks} weeks in all)`);
     if (pr.chimneyScaffold || (demo && Number(demo.values.stacks) > 0) || (roof && Number(roof.values.chimneyRemove) > 0) || (loft && Number(loft.values.chimneyStacks) > 0)) ctx.material(S, "chimney_scaffold", 1, "Chimney scaffold / roof access");
     ctx.scope(`Erect, maintain and dismantle scaffolding to the ${names} elevation${elevations.length > 1 ? "s" : ""} (${area} m², ${scaffWeeks} weeks) for the duration of the ${roof || loft ? "roof" : "external"} works, with handrails, toe boards and a debris chute where needed.`, S);
   }

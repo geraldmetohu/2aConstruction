@@ -66,6 +66,8 @@ test('JJ Roofing: own site only, product pages end in a slash', () => {
   const html = '<a href="/code-5-lead-390mm-x-6m-15inch-roofing-lead-roll/">Lead</a><a href="/customer/account/login/x">x</a><a href="https://www.jjroofingsupplies.co.uk/catalogsearch/result/?q=lead">s</a>';
   assert.deepEqual(p.productLinks(html, 'JJ_ROOFING', 'https://www.jjroofingsupplies.co.uk/catalogsearch/result/?q=lead'), ['https://www.jjroofingsupplies.co.uk/code-5-lead-390mm-x-6m-15inch-roofing-lead-roll/']);
   assert.equal(p.supplierName('JJ_ROOFING'), 'JJ Roofing Supplies');
+  assert.ok(p.validSupplierUrl('FH_BRUNDLE', 'https://www.fhbrundle.co.uk/products/301220320346'));
+  assert.equal(p.extractPrice('<div class="full_product" data-product="301220320346" data-unit_qty="1" data-uos_description="EACH" data-pmprice="&pound;94.50"><div>'), 94.5, 'F H Brundle ex-VAT product price');
   // Their product pages carry the inc-VAT price in a meta tag.
   assert.equal(p.extractPrice('<meta property="product:price:amount" content="659.700001"/>'), 659.7);
 });

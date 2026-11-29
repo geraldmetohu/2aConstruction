@@ -217,7 +217,8 @@ export interface TakeoffResult {
   stages: StageSummary[];
   trades: TradeSummary[];
   totals: TakeoffTotals;
-  programme: { workingDays: number; weeks: number; personDays: number; peakCrew: number };
+  /** workingDays = the whole programme including the extra time at the end; workDays = the work itself. */
+  programme: { workingDays: number; weeks: number; personDays: number; peakCrew: number; workDays?: number; bufferDays?: number; daysPerWeek?: number; fixedWeeks?: boolean };
   scope: string[];
   scopeItems: ScopeItem[];
   assumptions: string[];

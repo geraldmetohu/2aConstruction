@@ -23,7 +23,7 @@ const DETECT: [ActivityId, RegExp][] = [
   ["EXTERIOR_CLEANING", /^labour:(window_clean|jet_wash|roof_moss_clean|gutter_clean|softwash|upvc_clean|deck_clean)/],
   ["STRUCTURAL_STEEL", /^labour:(beam_install|beam_prep_|beam_pocket|beam_bearing_set|beam_propping|beam_lift|beam_fix|knock_through|bearing_cast|steel_connection|column_fit)|^beam_\d|^padstone|^bearing_plate$/],
   ["CARPENTRY", /^labour:(joist_fit|joist_plate_fix|strutting_fit|restraint_fit|floor_level_check|floor_board_fit|rafter_frame|flat_roof_frame|dormer_wall_frame|mansard_slope_frame|outbuilding_frame|outbuilding_kit|cladding_fit|insulated_lining|floor_joists|floor_boarding|roof_structure_day|flat_roof_structure|pitched_roof_structure|stud_wall|mansard_frame|hip_to_gable|gable_frame|floor_joists_new|staircase_fit|roof_window_trim)/],
-  ["ROOFING", /^labour:(roof_tiling_|grp_roof|epdm_roof|felt_roof|flat_roof_covering|tile_hanging|roof_window_fit|fascia_soffit_fit|gutter_fit|chimney_|valley_fit|rooflight_fit)/],
+  ["ROOFING", /^labour:(roof_tiling_|grp_roof|epdm_roof|felt_roof|flat_roof_covering|tile_hanging|roof_window_fit|fascia_soffit_fit|fascia_gutter|gutter_fit|chimney_|valley_fit|rooflight_fit)/],
   ["HOT_WORKS", /^labour:felt_roof|^felt_system$|^solder_flux$|^lead_/],
   ["ELECTRICAL", /^labour:(elec_|consumer_unit_fit|smoke_alarms_fit|ufh_fit|swa_connect|heater_fit|aircon_fit)|^smoke_alarm$/],
   ["PLUMBING", /^labour:(cloakroom_fit|ufh_wet_fit|ufh_manifold_fit|boiler_move|bathroom_first_fix|plumb_first_fix_point|plumb_test|kitchen_plumbing|radiator_fit|sanitary_fit|utility_plumbing|heating_extend|stopcock_move|outside_tap_fit|soil_stack_extend|water_main)/],

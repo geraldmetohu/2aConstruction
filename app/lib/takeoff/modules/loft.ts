@@ -47,7 +47,7 @@ export const loftPackage: WorkPackage = {
     { key: "outriggerLength", label: "Outrigger dormer length", type: "number", unit: "m", default: 3.5, min: 1.5, max: 10, public: true, group: "Type", when: [{ key: "loftType", is: "L_SHAPE" }] },
     { key: "outriggerWindows", label: "Outrigger dormer windows", type: "int", default: 1, min: 0, max: 4, group: "Type", when: [{ key: "loftType", is: "L_SHAPE" }] },
     { key: "gables", label: "Hips to convert to gables", type: "int", default: 1, min: 1, max: 2, public: true, group: "Type", when: [{ key: "loftType", is: "HIP_TO_GABLE" }], hint: "Semi-detached 1, detached 2" },
-    { key: "gableFinish", label: "Gable wall finish", type: "select", default: "BRICK", group: "Type", options: [["BRICK", "Facing brick + block"], ["RENDER", "Block, rendered"], ["TIMBER_RENDER", "Timber frame, rendered (K-Rend on render board)"]], when: [{ key: "loftType", is: "HIP_TO_GABLE" }] },
+    { key: "gableFinish", label: "Gable wall finish", type: "select", default: "BRICK", group: "Type", options: [["BRICK", "Facing brick + block"], ["RENDER", "Block, rendered"], ["TIMBER_RENDER", "Timber frame, rendered (K-Rend on render board)"], ["TIMBER_TILE", "Timber frame, tile hung (tiles to match)"]], when: [{ key: "loftType", is: "HIP_TO_GABLE" }] },
     { key: "partyWallRaise", label: "Raise party walls (parapets)", type: "boolean", default: true, group: "Type", when: [{ key: "loftType", is: "MANSARD" }] },
     { key: "parapetHeight", label: "Party wall raise height", type: "number", unit: "m", default: 0.6, min: 0.2, max: 2, group: "Type", when: [{ key: "loftType", is: "MANSARD" }, { key: "partyWallRaise", is: true }] },
     { key: "rearRoofWindows", label: "Rear roof windows (Velux)", type: "int", default: 2, min: 0, max: 10, public: true, group: "Type", when: [{ key: "loftType", is: "VELUX" }] },
@@ -76,6 +76,8 @@ export const loftPackage: WorkPackage = {
     { key: "trimmerLength", label: "Average trimmer length", type: "number", unit: "m", default: 2.6, min: 0.5, max: 6, group: "Extra structure", when: [{ key: "trimmers", gt: 0 }] },
     { key: "flitchBeams", label: "…of which flitch beams (steel plate bolted between)", type: "int", default: 0, min: 0, max: 10, group: "Extra structure", when: [{ key: "trimmers", gt: 0 }] },
     { key: "crownRoof", label: "Rear roof turned into a flat crown roof", type: "number", unit: "m²", default: 0, min: 0, max: 60, group: "Roof alterations", hint: "e.g. the rear projection's hipped roof" },
+    { key: "frontRetile", label: "Strip & re-tile the front slope and hips where needed (re-use sound tiles)", type: "boolean", default: false, public: true, group: "Roof alterations", when: [{ key: "loftType", not: "VELUX" }] },
+    { key: "retileNewTiles", label: "…new tiles needed", type: "int", unit: "%", default: 30, min: 0, max: 100, group: "Roof alterations", when: [{ key: "frontRetile", is: true }], hint: "100% = all new tiles" },
     { key: "cutRetile", label: "Existing roof cut back, adjusted & re-tiled", type: "number", unit: "m²", default: 0, min: 0, max: 80, group: "Roof alterations" },
     { key: "leadValleys", label: "Code 5 lead valleys & flashings", type: "number", unit: "m", default: 0, min: 0, max: 60, group: "Roof alterations" },
     { key: "supalux", label: "Fire board to dormer cheek within 1 m of boundary (Supalux)", type: "number", unit: "m²", default: 0, min: 0, max: 40, group: "Roof alterations" },
@@ -200,6 +202,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
   }
   extraStructure(ctx, v);
   roofAlterations(ctx, v);
+  if (bool(v, "frontRetile") && !velux) frontRetile(ctx, v, { W, frontSlope: g.rafterLength, h2g, hips: h2g ? Math.max(0, (ctx.input.property.houseType === "DETACHED" ? 2 : 1) - num(v, "gables")) : 0, parts });
   if (beams > 0) {
     const S1 = "Beam preparation";
     const bearingText = bearings(ctx, S1, beamList.flatMap(b => [str(v, `beam${b.n}EndA`), str(v, `beam${b.n}EndB`)]), `${beams} beam${beams > 1 ? "s" : ""}`);
@@ -225,6 +228,23 @@ export function buildLoft(ctx: Ctx, v: Values) {
     ctx.material(S2, "beam_transport", beams, `${beams} beams × £100`);
     const deliveries = Math.max(1, num(v, "beamDeliveries"));
     ctx.material(S2, "beam_site_entry", deliveries, `${deliveries} deliver${deliveries > 1 ? "ies" : "y"} into site`);
+    // Steel fixings: cut to length, holes drilled by the stockist, bolts and cleats, packers, anchors, primer touch-up.
+    const steelEnds = ends.filter(e => e === "STEEL").length, plateEnds = ends.filter(e => e === "PLATE" || e === "PADSTONE_PLATE").length;
+    const plateBolts = bool(v, "floor") ? beamList.reduce((s, b) => s + Math.ceil(b.length / 0.6 - 1e-9), 0) : 0;
+    const holes = plateBolts + steelEnds * 4;
+    ctx.material(S2, "steel_cut", beams, `${beams} beam${beams > 1 ? "s" : ""} cut to length`);
+    if (holes) ctx.material(S2, "steel_hole", holes, `${plateBolts} holes for the timber plate bolts${steelEnds ? ` + ${steelEnds} steel-to-steel joint${steelEnds > 1 ? "s" : ""} × 4 holes` : ""}`);
+    if (steelEnds) {
+      ctx.material(S2, "steel_cleat", steelEnds, `${steelEnds} steel-to-steel joint${steelEnds > 1 ? "s" : ""}`);
+      ctx.material(S2, "bolt_m16", steelEnds * 4, `${steelEnds} joint${steelEnds > 1 ? "s" : ""} × 4 bolts`);
+      ctx.labour(S2, "steel_connection", steelEnds, `${steelEnds} cleat / end-plate joint${steelEnds > 1 ? "s" : ""} bolted`);
+    }
+    if (plateEnds) {
+      ctx.material(S2, "resin_stud_m12", Math.ceil(plateEnds * 2 / 5), `${plateEnds} bearing plate${plateEnds > 1 ? "s" : ""} × 2 studs ÷ 5 per pack`);
+      ctx.material(S2, "chemical_anchor_300", Math.ceil(plateEnds / 6), `1 cartridge per 6 plates`);
+    }
+    ctx.material(S2, "steel_packers", Math.ceil(beams / 5), `1 box per 5 beams`);
+    ctx.material(S2, "steel_primer", 1, "touch up cut ends & drilled holes");
     if (parts) {
       const heavy = beamList.filter(b => /203x203|254|heavy|152x152h|203x203h/.test(b.size.key)).length;
       ctx.labour(S2, "beam_lift", beams, `${beams} beam${beams > 1 ? "s" : ""} lifted up the scaffold and into the loft`);
@@ -390,7 +410,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     if (h2g) {
       const n = num(v, "gables");
       const gable = qty2(L * H / 2);
-      const brick = str(v, "gableFinish") === "BRICK", timberGable = str(v, "gableFinish") === "TIMBER_RENDER";
+      const finish = str(v, "gableFinish"), brick = finish === "BRICK", tileHung = finish === "TIMBER_TILE", timberGable = finish === "TIMBER_RENDER" || tileHung;
       const total = qty2(n * gable);
       // Priced by parts, the hip comes off in the roof strip-out, so here only the gable framing and ridge remain.
       const hipInStrip = bool(v, "demolition") && parts;
@@ -398,7 +418,12 @@ export function buildLoft(ctx: Ctx, v: Values) {
       if (timberGable) {
         ctx.material(S, "timber_gable_kit", total, `${n} × (${fmt(L)} × ${fmt(H)} ÷ 2 = ${fmt(gable)} m²)`);
         ctx.labour(S, "timber_gable_build", total, `${fmt(total)} m² timber gable`);
-        ctx.material(S, "render_krend", total, `${fmt(total)} m²`); ctx.labour(S, "render_apply", total, `${fmt(total)} m²`);
+        if (tileHung) {
+          ctx.material(S, "clad_tile_hanging", total, `${fmt(total)} m² gable`, "Tile hanging to the gable – tiles to match, battens, membrane");
+          ctx.material(S, "slate_nails", total, `${fmt(total)} m² gable`, "Tile nails – tile-hung gable");
+          ctx.material(S, "lead_flashing", qty2(n * 2 * g.rafterLength), `${n} gable × 2 verges`, "Lead soakers / verge flashing – tile-hung gable");
+          ctx.labour(S, "tile_hanging", total, `${fmt(total)} m² tile-hung gable`);
+        } else { ctx.material(S, "render_krend", total, `${fmt(total)} m²`); ctx.labour(S, "render_apply", total, `${fmt(total)} m²`); }
         ctx.material(S, "restraint_strap", Math.ceil(n * L / 1.2) + 2, `straps @ 1.2 m along ${n} gable${n > 1 ? "s" : ""}`);
       }
       if (timberGable) { /* timber frame above */ }
@@ -421,7 +446,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
       ctx.material(S, "ridge_tile", Math.ceil(n * (L / 2) / 0.45), `${fmt(n * L / 2)} m ridge`);
       ctx.material(S, "dry_ridge", qty2(n * 2 * g.rafterLength), `${n} gable × 2 verges`, "Dry verge – gable");
       ctx.labour(S, "roof_tiling_concrete", infill, `extended slopes ${fmt(infill)} m²`);
-      ctx.scope(`Hip to gable: remove ${n} hip${n > 1 ? "s" : ""}, build ${n} ${timberGable ? "timber-framed, insulated" : "cavity"} gable wall${n > 1 ? "s" : ""} (${fmt(total)} m², ${brick ? "facing brick" : "rendered"}), extend the ridge and re-tile the new slopes (${fmt(infill)} m²).`);
+      ctx.scope(`Hip to gable: remove ${n} hip${n > 1 ? "s" : ""}, build ${n} ${timberGable ? "timber-framed, insulated" : "cavity"} gable wall${n > 1 ? "s" : ""} (${fmt(total)} m², ${brick ? "facing brick" : tileHung ? "tile hung to match" : "rendered"}), extend the ridge and re-tile the new slopes (${fmt(infill)} m²).`);
     }
     ctx.assume(`Partitions framed with studs at ${Math.round(c * 1000)} mm centres, top and bottom plates and one noggin row. ${parts ? "Dormer walls are priced per m² of framing." : "Partition labour is included in the roof structure days."}`);
     ctx.scope(`Frame dormer side walls (×2, ${sideSize}) and back wall (${backSize}) ready for windows, insulation and boarding.`, "Roof structure");
@@ -511,6 +536,15 @@ export function buildLoft(ctx: Ctx, v: Values) {
   ctx.material(S1, "pir_50", Math.ceil(slope / 2.88 - 1e-9), `${fmt(slope)} m² ÷ 2.88`, `PIR 50 mm under rafters – ${velux ? "both slopes" : "front slope"}`);
   ctx.material(S1, "pir_100", Math.ceil(dormerWalls / 2.88 - 1e-9), `${velux ? "knee walls" : "dormer walls"} ${fmt(dormerWalls)} m² ÷ 2.88`, `PIR 100 mm – ${velux ? "knee walls" : "dormer walls"}`);
   ctx.material(S1, "acoustic_wool", Math.ceil(floorTotal), `floor ${fmt(floorTotal)} m²`, "Acoustic mineral wool between floor joists");
+  // Insulation sundries: taped joints, foam to gaps, long fixings for the under-rafter board, VCL behind the board.
+  const insulated = qty2(slope + dormerWalls);
+  ctx.material(S1, "vcl", Math.ceil(insulated * 1.1), `slope & walls ${fmt(insulated)} m² + 10%`);
+  ctx.material(S1, "foil_tape", Math.ceil(insulated / 20), `${fmt(insulated)} m² ÷ 20 m² a roll`);
+  ctx.material(S1, "expanding_foam", Math.ceil(insulated / 15), `${fmt(insulated)} m² ÷ 15 m² a can`);
+  ctx.material(S1, "insulation_fixings", Math.ceil(insulated / 25), `${fmt(insulated)} m² ÷ 25 m² a box`);
+  ctx.material(S1, "fire_foam", 2, "fire-stop gaps at the party wall & stair");
+  ctx.material(S1, "intumescent_sealant", 2, "service penetrations");
+  ctx.labour(S1, "fire_stopping", 4, "cables & pipes through fire-rated floor & walls");
   ctx.labour(S1, "insulation_fit", slope + dormerWalls + floorTotal, `slope ${fmt(slope)} + walls ${fmt(dormerWalls)} + floor ${fmt(floorTotal)} m²`);
   const partitionFaces = studWall(ctx, S1, num(v, "internalWalls"), H, "landing / en-suite walls");
 
@@ -536,6 +570,10 @@ export function buildLoft(ctx: Ctx, v: Values) {
   boardAndSkim(ctx, S2, ceiling + slope, "ceiling & slope", { board: "standard" });
   boardAndSkim(ctx, S2, Math.max(0, dormerWalls - openings) + partitionFaces, "dormer & stud walls");
   boardAndSkim(ctx, S2, partyWalls, "party walls", { fixing: "dab" });
+  const allWindows = rearWindows + oWin + frontWindows + flatWindows + rearRoofWindows;
+  ctx.material(S2, "angle_bead", Math.ceil((allWindows * 4.8 + 4 * H + 2 * W) / 3), `${allWindows} window reveals × 4.8 m + corners & stairwell ÷ 3 m`);
+  ctx.material(S2, "stop_bead", Math.ceil(2 * L / 3), `party-wall / board junctions 2 × ${fmt(L)} m ÷ 3 m`);
+  ctx.material(S2, "pva_bond", 1, "seal & bond");
   ctx.assume("Loft walls lined with 12.5 mm plasterboard and skimmed; party walls dot & dab. Fire-rated board where Building Control requires it.");
 
   if (!byRooms && bool(v, "ensuite")) {
@@ -611,6 +649,31 @@ function extraStructure(ctx: Ctx, v: Values) {
   ctx.material(S, "joist_hanger", n * 4, `${n} trimmers × 4 hangers`);
   ctx.labour(S, "trimmer_fit", n, `${n} trimmer${n > 1 ? "s" : ""}`);
   ctx.scope(`Form ${n} doubled 47 × 170 C24 trimmer${n > 1 ? "s" : ""}${flitch ? `, ${flitch} of them flitch beams with a bolted 8 mm steel plate` : ""}, on hangers, to the engineer's design.`, S);
+}
+
+/** Strip and re-tile the front slope (and any hips kept) where needed, re-using sound tiles – a watertight roof to match. */
+function frontRetile(ctx: Ctx, v: Values, o: { W: number; frontSlope: number; h2g: boolean; hips: number; parts: boolean }) {
+  const S = "Front roof re-tiling";
+  const area = qty2(o.W * o.frontSlope), pct = Math.min(100, Math.max(0, num(v, "retileNewTiles"))) / 100;
+  ctx.labour(S, "strip_roof_cover", area, `front slope ${fmt(o.W)} × ${fmt(o.frontSlope)} m – tiles set aside for re-use`);
+  ctx.material(S, "breather_membrane", Math.ceil(area * 1.1), `${fmt(area)} m² + 10%`);
+  ctx.material(S, "batten_25x50", Math.ceil(area * 3.3), `${fmt(area)} m² × 3.3 m`);
+  ctx.material(S, "tile_concrete", Math.ceil(area * 10 * Math.max(0.05, pct) * 1.05), `${fmt(area)} m² × 10 × ${Math.round(pct * 100)}% new + 5%`, "Roof tiles to match (sound tiles re-used)");
+  ctx.material(S, "slate_nails", area, `${fmt(area)} m² – nails & tile clips`);
+  ctx.material(S, "ridge_tile", Math.ceil(o.W / 0.45), `${fmt(o.W)} m ridge re-bedded / renewed`);
+  ctx.material(S, "dry_ridge", qty2(o.W), `${fmt(o.W)} m dry ridge`);
+  if (o.hips) { ctx.material(S, "ridge_tile", Math.ceil(o.hips * 2 * o.frontSlope * 1.2 / 0.45), `${o.hips} hip${o.hips > 1 ? "s" : ""} × 2 hip lines re-bedded`, "Hip tiles"); ctx.material(S, "hip_iron", o.hips * 2, `${o.hips * 2} hip lines`); }
+  ctx.material(S, "over_fascia_vent", qty2(o.W), `${fmt(o.W)} m eaves`);
+  ctx.material(S, "eaves_protector", Math.ceil(o.W / 1.5), `${fmt(o.W)} m ÷ 1.5 m trays`);
+  ctx.material(S, "fascia_soffit", qty2(o.W), `${fmt(o.W)} m front fascia & soffit`);
+  ctx.material(S, "gutter_halfround", Math.ceil(o.W / 4), `${fmt(o.W)} m ÷ 4 m lengths`);
+  ctx.material(S, "gutter_bracket", Math.ceil(o.W / 0.9) + 1, `${fmt(o.W)} m at 0.9 m centres`);
+  ctx.material(S, "gutter_stop_end", 1, "end of the run"); ctx.material(S, "gutter_outlet", 1, "outlet to the downpipe");
+  ctx.labour(S, "fascia_gutter", qty2(o.W), `${fmt(o.W)} m front fascia, soffit & gutter`);
+  ctx.labour(S, "roof_tiling_concrete", area, `${fmt(area)} m² front slope re-tiled`);
+  ctx.labour(S, "strip_eaves", qty2(o.W), `front eaves ${fmt(o.W)} m`);
+  if (bool(v, "stripWeathering")) ctx.labour(S, "strip_temp_weathering", area, `${fmt(area)} m² open at a time`);
+  ctx.scope(`Front roof: strip the front slope${o.hips ? " and hips" : ""} (${fmt(area)} m²), set aside sound tiles, new breathable membrane and battens, re-tile to match with ${Math.round(pct * 100)}% new tiles, re-bed / renew the ridge${o.hips ? " and hips" : ""} with a dry fix system, new front fascia, eaves ventilation and gutter. ${o.h2g ? "Tied in with the new gable and extended slopes so the whole roof is watertight." : ""}`.trim(), S);
 }
 
 /** Changes to the existing roof: crown roof, cut back and re-tile, lead work, fire board near the boundary. */

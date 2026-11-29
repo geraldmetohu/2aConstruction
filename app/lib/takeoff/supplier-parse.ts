@@ -15,6 +15,7 @@ export const SUPPLIERS = {
   CITY_PLUMBING: { name: "City Plumbing", hosts: ["www.cityplumbing.co.uk", "cityplumbing.co.uk"], search: "https://www.cityplumbing.co.uk/search?text={q}", product: /\/p\/[^/]+/i },
   CEF: { name: "CEF", hosts: ["www.cef.co.uk", "cef.co.uk"], search: "https://www.cef.co.uk/search?q={q}", product: /\/catalogue\/products\//i },
   TOPPS_TILES: { name: "Topps Tiles", hosts: ["www.toppstiles.co.uk", "toppstiles.co.uk"], search: "https://www.toppstiles.co.uk/search?q={q}", product: /\.html$|\/p\//i },
+  FH_BRUNDLE: { name: "F H Brundle (steel)", hosts: ["www.fhbrundle.co.uk", "fhbrundle.co.uk"], search: "https://www.fhbrundle.co.uk/search?q={q}", product: /^\/products\/\d{6,}/i },
   JJ_ROOFING: { name: "JJ Roofing Supplies", hosts: ["www.jjroofingsupplies.co.uk", "jjroofingsupplies.co.uk"], search: "https://www.jjroofingsupplies.co.uk/catalogsearch/result/?q={q}", product: /^\/[a-z0-9-]+\/$/i },
 } as const;
 export type SupplierId = keyof typeof SUPPLIERS;
@@ -63,6 +64,11 @@ export function extractPrice(html: string): number {
     for (const m of html.matchAll(/<meta\b[^>]*(?:itemprop\s*=\s*["']price["']|property\s*=\s*["'](?:product:price:amount|og:price:amount)["'])[^>]*>/gi)) {
       const c = m[0].match(/content\s*=\s*["']([^"']+)["']/i); if (c) add(c[1]);
     }
+  }
+  // F H Brundle shows its ex-VAT price on the product block (data-pmprice), not in JSON-LD.
+  if (!found.length) {
+    const pm = [...html.matchAll(/class\s*=\s*["']full_product["'][^>]*?data-pmprice\s*=\s*["'](?:&pound;|£)?\s*([\d.,]+)["']/gi)];
+    for (const m of pm) add(m[1]);
   }
   const unique = [...new Set(found)];
   if (!unique.length) throw new Error("No price found on the page");

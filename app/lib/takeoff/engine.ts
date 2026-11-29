@@ -241,13 +241,16 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
 
   // Preliminaries depend on the programme length of the work above.
   const workDays = summariseStages(lines).reduce((s, x) => s + x.days, 0);
+  // The programme: the work, plus extra time at the end (or the number of weeks you fix), on a 5 or 6 day week (never Sundays).
+  const daysPerWeek = input.terms.workSaturdays ? 6 : 5;
+  const planDays = (work: number) => input.terms.programmeWeeks > 0 ? input.terms.programmeWeeks * daysPerWeek : Math.ceil(Math.ceil(work) * (1 + input.terms.programmeBufferPercent / 100));
   const live = lines.filter(l => !l.excluded);
   const elec = {
     any: live.some(l => l.rateKey.startsWith("labour:elec_")),
     sockets: live.filter(l => l.rateKey === "socket_double").reduce((s, l) => s + l.quantity, 0),
     cookers: live.filter(l => l.rateKey === "cooker_switch").reduce((s, l) => s + l.quantity, 0),
   };
-  if (lines.length) buildPrelims(makeCtx("Site set-up & safety", "Site"), workDays, active, input.rooms, elec);
+  if (lines.length) buildPrelims(makeCtx("Site set-up & safety", "Site"), workDays, active, input.rooms, elec, { planDays: planDays(workDays), daysPerWeek });
   tagTrades(lines);
 
   // Energy-saving materials relief: installing external wall insulation in a home is zero-rated (GB, to 31 March 2027).
@@ -269,7 +272,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
 
   const stages = summariseStages(lines);
   const totals = summariseTotals(lines, input);
-  const workingDays = Math.ceil(stages.reduce((s, x) => s + x.days, 0));
+  const workOnly = Math.ceil(stages.reduce((s, x) => s + x.days, 0));
+  const workingDays = planDays(workOnly);
+  if (input.terms.programmeWeeks > 0 && workingDays < workOnly) warnings.push(`${input.terms.programmeWeeks} weeks is shorter than the work itself (${workOnly} working days) – add more people or more weeks.`);
   const unconfirmedRates = [...new Set(lines.filter(l => !l.confirmed && !l.excluded && !l.clientSupplied).map(l => l.description))];
 
   const scaffoldCost = money(lines.filter(l => l.rateKey.startsWith("scaffold_") || l.rateKey === "chimney_scaffold").reduce((s, l) => s + l.total, 0));
@@ -282,8 +287,8 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     areas: summariseAreas(lines),
     trades: summariseTrades(lines, rates),
     programme: {
-      workingDays,
-      weeks: Math.max(1, Math.ceil(workingDays / 5)),
+      workingDays, workDays: workOnly, bufferDays: Math.max(0, workingDays - workOnly), daysPerWeek, fixedWeeks: input.terms.programmeWeeks > 0,
+      weeks: input.terms.programmeWeeks > 0 ? input.terms.programmeWeeks : Math.max(1, Math.ceil(workingDays / daysPerWeek)),
       personDays: Math.round(stages.reduce((s, x) => s + x.personDays, 0) * 10) / 10,
       peakCrew: Math.max(0, ...stages.map(s => s.crew)),
     },

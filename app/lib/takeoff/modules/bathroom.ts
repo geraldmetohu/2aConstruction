@@ -36,7 +36,10 @@ export function buildBathroom(ctx: Ctx, S: (s: string) => string, b: BathroomSpe
   if (b.strip) stripOut(ctx, S("Strip out"), A * 3, `${label}: remove suite, tiles and boards (${fmt(A)} m² room × 3)`);
 
   // First fix
-  ctx.labour(S("First fix"), "bathroom_first_fix", 1, `${label}: supplies, wastes${hasShower ? ", shower valve" : ""}`);
+  // By parts: hot & cold supplies and a waste run to each fitting, then the system is tested.
+  const fittings = 2 + (hasBath ? 1 : 0) + (hasShower ? 1 : 0) + (b.towelRail ? 1 : 0);
+  ctx.labour(S("First fix"), "plumb_first_fix_point", fittings, `${label}: basin, WC${hasBath ? ", bath" : ""}${hasShower ? ", shower valve" : ""}${b.towelRail ? ", towel rail" : ""} = ${fittings} fittings`);
+  ctx.labour(S("First fix"), "plumb_test", 1, `${label}: drain down, pressure test & refill`);
   plumbFixtures(ctx, S("First fix"), [["BASIN", 1], ["WC", 1], ["BATH", hasBath ? 1 : 0], ["SHOWER", hasShower ? 1 : 0], ["TOWEL_RAIL", b.towelRail ? 1 : 0]],
     { pipe: b.pipe, supplyRun: b.supplyRun ?? 4, wasteRun: b.wasteRun ?? 2, label });
   if (b.extractor) { ctx.material(S("First fix"), "extractor_fan", 1, "1 fan"); ctx.material(S("First fix"), "extract_duct_kit", 1, "1 fan"); ctx.labour(S("First fix"), "duct_fit", 1, "extract duct to outside"); }

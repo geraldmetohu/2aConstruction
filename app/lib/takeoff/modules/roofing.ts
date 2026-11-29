@@ -19,6 +19,8 @@ export const roofingPackage: WorkPackage = {
   id: "roofing", label: "Re-roof (pitched)", short: "Roof",
   description: "Re-roof a pitched roof: new covering or re-lay existing, one or both slopes, membrane, battens, ridge, hips, valleys, flashings, repairs and rainwater goods.",
   fields: [
+    { key: "where", label: "Which roof", type: "select", default: "MAIN", public: true, group: "Roof", options: [["MAIN", "The main roof of the house"], ["SINGLE", "A single-storey roof (side / rear extension, garage, porch)"]],
+      hint: "A single-storey roof gets its own low scaffold for a few weeks, not the whole house" },
     { key: "work", label: "Type of re-roof", type: "select", default: "NEW", public: true, group: "Roof", options: [["NEW", "Strip and re-cover with new tiles / slates"], ["REUSE", "Strip and re-lay the existing (25% new)"]] },
     { key: "shape", label: "Roof shape", type: "select", default: "GABLE", public: true, group: "Roof", options: [
       ["GABLE", "Gable ended – 2 slopes"], ["HIP", "Hipped – 4 slopes"], ["MONO", "Mono-pitch / lean-to – 1 slope"], ["COMPLEX", "Complex – several faces, hips & valleys (enter the measurements)"]] },
@@ -46,8 +48,8 @@ export const roofingPackage: WorkPackage = {
     { key: "rainwater", label: "New fascia, soffit, guttering & downpipes", type: "boolean", default: true, public: true, group: "Roofline" },
     ...rooflineFields("Roofline", { fascia: "225", soffit: "300", downpipes: 2, height: 5.5 }).map(f => ({ ...f, when: [{ key: "rainwater", is: true }] })),
   ],
-  needsScaffold: () => true,
-  skips: () => 3,
+  needsScaffold: v => v.where !== "SINGLE",
+  skips: v => (v.where === "SINGLE" ? 1 : 3),
   build(ctx, v) {
     const shape = str(v, "shape"), complex = shape === "COMPLEX", mono = shape === "MONO", hip = shape === "HIP";
     const L = num(v, "length"), D = num(v, "depth"), pitch = num(v, "pitch") * Math.PI / 180;
@@ -99,6 +101,12 @@ export const roofingPackage: WorkPackage = {
       fasciaSoffit(ctx, S, { length: eaves, fascia: str(v, "fasciaWidth"), soffit: str(v, "soffitWidth"), colour: str(v, "rooflineColour"), corners: hip && part === 1 ? 4 : 0, eaves: true, label: `${mono || part < 1 ? "1" : hip ? "4" : complex ? "all" : "2"} eaves` });
       rainwater(ctx, S, { length: eaves, downpipes: num(v, "downpipes"), height: num(v, "downpipeHeight"), angles90: hip && part === 1 ? Math.max(4, num(v, "angles90")) : num(v, "angles90"), angles135: num(v, "angles135"),
         stopEnds: hip && part === 1 ? 0 : Math.max(num(v, "stopEnds"), part < 1 ? 2 : 4), profile: str(v, "gutterProfile"), pipe: str(v, "pipe") as "ROUND" | "SQUARE", label: "eaves" });
+    }
+    if (str(v, "where") === "SINGLE") {
+      // Its own low scaffold along the eaves for the weeks the roof is being done (the house scaffold is for the main works).
+      const run = qty2((complex ? Math.max(4, num(v, "eavesLen")) : L) + 1.2), area = Math.ceil(run * 3.7);
+      ctx.material("Roof scaffold", "scaffold_area", area, `single-storey roof: (${fmt(run - 1.2)} m + 1.2 m returns) × 3.7 m high = ${area} m², 2 weeks hire included`);
+      ctx.scope(`Erect a low scaffold with edge protection along the single-storey roof (${area} m²) while it is stripped and re-covered.`, "Roof scaffold");
     }
     ctx.scope(`${reuse ? "Strip carefully and re-lay the existing covering (about 25% new)" : "Strip and re-cover"}${which} ${fmt(A)} m² ${shapeText} roof at ${num(v, "pitch")}° with breathable membrane, new battens and ${c.label}, dry ridge${hip ? " and hips" : " and verges"}${valleys ? `, ${fmt(valleys)} m ${vt === "LEAD" ? "lead-lined" : vt === "DRY" ? "dry" : "GRP"} valleys` : ""}${vents ? `, ${vents} ventilation tiles` : ""}${rafters ? `, ${fmt(rafters)} m rafter repairs` : ""}${struct === "SISTER" ? ", all rafters strengthened" : struct === "RENEW" ? ", new roof structure (rafters, purlins & bracing)" : ""}${stacks ? `, ${stacks} chimney stack${stacks > 1 ? "s" : ""} taken down` : ""}${ch ? `, re-flash ${ch} chimney${ch > 1 ? "s" : ""}` : ""}${rp ? `, repoint ${rp} chimney${rp > 1 ? "s" : ""}` : ""}${bool(v, "rainwater") ? ", new fascia, soffit and guttering" : ""}.`);
     if (struct === "SOUND" || struct === "REPAIR") ctx.assume(rafters ? "Rafter repairs are an allowance; actual timbers replaced are charged at the same rate." : "Re-roof assumes sound rafters; replacement of rotten timbers is an extra over item.");

@@ -7,7 +7,7 @@ import {
 
 export { extractImage, extractPrice, validSupplierUrl } from "./supplier-parse";
 
-const UA = "2AConstruction-PriceCheck/2.0 (monthly trade price check; contact via 2aconstruction.co.uk)";
+const UA = "2AConstruction-PriceCheck/2.0 (weekly trade price check; contact via 2aconstruction.co.uk)";
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // robots.txt per host, cached for the run.
@@ -29,7 +29,35 @@ async function getPage(url: string, supplier: string, fetcher: typeof fetch) {
   return (await res.text()).slice(0, 3_000_000);
 }
 
+// Selco draws its product pages in the browser, so the price is read from Selco's own product search instead:
+// search for the words in the product's address and take the product with exactly that address. Price ex VAT.
+const SELCO_QUERY = "query fredhopperSearch($search_term:String!,$page:Int){fredhopperSearch(search_term:$search_term,page:$page){items{name url_key price price_incl_tax _thumburl}}}";
+const money = (s: unknown) => { const n = Number(String(s ?? "").replace(/[£,\s]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; };
+type SelcoItem = { name: string; url_key: string; price: string; price_incl_tax: string; _thumburl?: string };
+async function selcoSearch(term: string, fetcher: typeof fetch = fetch): Promise<SelcoItem[]> {
+  const q = new URL("https://www.selcobw.com/graphql");
+  q.searchParams.set("query", SELCO_QUERY); q.searchParams.set("operationName", "fredhopperSearch");
+  q.searchParams.set("variables", JSON.stringify({ search_term: term.slice(0, 80), page: 1 }));
+  const res = await fetcher(q.toString(), { cache: "no-store", signal: AbortSignal.timeout(15000), headers: { "User-Agent": UA, Accept: "application/json" } });
+  if (res.status === 403 || res.status === 429) throw new Error(`Selco blocked the automatic check (${res.status}) – import the price list or enter the price by hand`);
+  if (!res.ok) throw new Error(`Selco search returned ${res.status}`);
+  const j = await res.json() as { data?: { fredhopperSearch?: { items?: SelcoItem[] } } };
+  return j.data?.fredhopperSearch?.items ?? [];
+}
+export async function selcoPrice(url: string, fetcher: typeof fetch = fetch) {
+  if (!validSupplierUrl("SELCO", url)) throw new Error("Only https Selco links are allowed");
+  const slug = new URL(url).pathname.replace(/^\/+|\/+$/g, "").split("/").pop() ?? "";
+  if (!slug) throw new Error("Link the Selco product page");
+  const term = slug.replace(/-\d{6,}p?$/i, "").replace(/-/g, " ");
+  const item = (await selcoSearch(term, fetcher)).find(i => i.url_key === slug);
+  if (!item) throw new Error("This product was not found in Selco's search – check the link");
+  const price = money(item.price);
+  if (!price) throw new Error("Selco shows no price for this product (price on application)");
+  return { price, imageUrl: item._thumburl && /^https:\/\//.test(item._thumburl) ? item._thumburl : undefined, exVat: true };
+}
+
 export async function fetchSupplierPrice(link: Pick<LinkRow, "supplier" | "url">, fetcher: typeof fetch = fetch) {
+  if (link.supplier === "SELCO") return selcoPrice(link.url, fetcher);
   const html = await getPage(link.url, link.supplier, fetcher);
   return { price: extractPrice(html), imageUrl: extractImage(html) };
 }
@@ -41,7 +69,9 @@ export async function refreshSupplierPrices(db: Db, limit = 40, fetcher: typeof 
   for (let i = 0; i < due.length; i += 4) {
     await Promise.all(due.slice(i, i + 4).map(async link => {
       try {
-        const { price, imageUrl } = await fetchSupplierPrice(link, fetcher);
+        const r = await fetchSupplierPrice(link, fetcher);
+        // Selco's search gives the ex-VAT price; keep it consistent with how the link was saved.
+        const price = "exVat" in r && r.exVat && link.vatIncluded ? Math.round(r.price * 120) / 100 : r.price, imageUrl = r.imageUrl;
         await recordObservation(db, link, { ok: true, packPrice: price, imageUrl });
         results.push({ rateKey: link.rateKey, supplier: link.supplier, ok: true, price });
       } catch (e) {
@@ -61,6 +91,17 @@ export async function refreshSupplierPrices(db: Db, limit = 40, fetcher: typeof 
  */
 export async function findProduct(db: Db, material: { key: string; name: string; unit: string }, supplier: SupplierId, fetcher: typeof fetch = fetch) {
   const q = searchTerms(material.name);
+  if (supplier === "SELCO") {
+    // Selco: search through their product search and take the closest name.
+    const items = await selcoSearch(q, fetcher);
+    const scored = items.map(i => ({ ...i, score: matchScore(material.name, i.name) })).sort((a, b) => b.score - a.score);
+    const top = scored[0];
+    if (!top || top.score < 0.4) throw new Error(top ? `Closest match "${top.name}" is not close enough` : "No products found in the search results");
+    const pack = guessPack(top.name, material.unit);
+    const url = `https://www.selcobw.com/${top.url_key}`;
+    await addSuggestion(db, { rateKey: material.key, supplier: "SELCO", url, productName: top.name, packPrice: money(top.price), imageUrl: top._thumburl ?? null, packGuess: pack.quantity, packSure: pack.sure, score: Math.round(top.score * 1000) / 1000 });
+    return { url, name: top.name, price: money(top.price), score: top.score };
+  }
   const html = await getPage(searchUrl(supplier, q), supplier, fetcher);
   const links = productLinks(html, supplier, searchUrl(supplier, q), 4);
   if (!links.length) throw new Error("No products found in the search results");
@@ -82,20 +123,20 @@ export async function findProduct(db: Db, material: { key: string; name: string;
 }
 
 /**
- * The monthly run (1st of the month): re-check every linked product not checked in the last 20 days, then look for
- * unlinked materials on the merchants chosen, until the time budget runs out. Call again (e.g. on the 2nd) to finish.
+ * The weekly run (every Monday, and Tuesday to finish): re-check every linked product not checked in the last 6 days,
+ * then look for unlinked materials on the merchants chosen, until the time budget runs out.
  */
 export async function monthlyPriceRun(db: Db, materials: { key: string; name: string; unit: string }[], opts: { budgetMs?: number; suppliers?: SupplierId[]; fetcher?: typeof fetch } = {}) {
   const t0 = Date.now(), budget = opts.budgetMs ?? 250_000, fetcher = opts.fetcher ?? fetch;
   let checked = 0, updated = 0; const failed: string[] = [];
   while (Date.now() - t0 < budget * 0.6) {
-    const r = await refreshSupplierPrices(db, 20, fetcher, 20 * 24);
+    const r = await refreshSupplierPrices(db, 20, fetcher, 6 * 24);
     checked += r.checked; updated += r.ok; failed.push(...r.results.filter(x => !x.ok).map(x => `${x.rateKey} (${supplierName(x.supplier)}): ${x.error}`));
     if (r.checked < 20) break;
   }
   const found: string[] = [], notFound: string[] = [];
   if (await suggestionsReady(db)) {
-    for (const s of opts.suppliers ?? (["SCREWFIX", "TOOLSTATION", "SELCO", "BUILDER_DEPOT"] as SupplierId[])) {
+    for (const s of opts.suppliers ?? (["SELCO", "BUILDER_DEPOT", "JJ_ROOFING", "TOOLSTATION", "SCREWFIX", "WICKES", "TRAVIS_PERKINS", "TOPPS_TILES"] as SupplierId[])) {
       if (Date.now() - t0 > budget) break;
       const keys = await materialsToSearch(db, s as SupplierCode, materials.map(m => m.key), 25, 6);
       for (const key of keys) {

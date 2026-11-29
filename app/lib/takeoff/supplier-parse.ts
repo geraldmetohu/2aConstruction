@@ -15,6 +15,7 @@ export const SUPPLIERS = {
   CITY_PLUMBING: { name: "City Plumbing", hosts: ["www.cityplumbing.co.uk", "cityplumbing.co.uk"], search: "https://www.cityplumbing.co.uk/search?text={q}", product: /\/p\/[^/]+/i },
   CEF: { name: "CEF", hosts: ["www.cef.co.uk", "cef.co.uk"], search: "https://www.cef.co.uk/search?q={q}", product: /\/catalogue\/products\//i },
   TOPPS_TILES: { name: "Topps Tiles", hosts: ["www.toppstiles.co.uk", "toppstiles.co.uk"], search: "https://www.toppstiles.co.uk/search?q={q}", product: /\.html$|\/p\//i },
+  JJ_ROOFING: { name: "JJ Roofing Supplies", hosts: ["www.jjroofingsupplies.co.uk", "jjroofingsupplies.co.uk"], search: "https://www.jjroofingsupplies.co.uk/catalogsearch/result/?q={q}", product: /^\/[a-z0-9-]+\/$/i },
 } as const;
 export type SupplierId = keyof typeof SUPPLIERS;
 export const SUPPLIER_IDS = Object.keys(SUPPLIERS) as SupplierId[];

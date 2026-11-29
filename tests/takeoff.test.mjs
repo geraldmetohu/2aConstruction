@@ -45,11 +45,31 @@ test('loft geometry follows the company formulas', () => {
   assert.equal(loftGeometry(5.1, 7, 2.4).floorJoists, 24);
 });
 
-test('demolition price and days depend on house type', () => {
+test('company demolition price and days depend on house type (one price by house type)', () => {
   for (const [type, price, days] of [['TERRACED', 2700, 3], ['SEMI_OR_END', 3300, 4], ['DETACHED', 4200, 5]]) {
-    const d = key(loft({}, { property: { houseType: type } }), `labour:demolition_${type}`);
+    const d = key(loft({ pricing: 'COMPANY' }, { property: { houseType: type } }), `labour:demolition_${type}`);
     assert.equal(d.total, price); assert.equal(d.days, days);
   }
+});
+
+test('roof strip-out by parts: measured from the roof that comes off, a hip end adds its own parts', () => {
+  const opts = { property: { houseType: 'SEMI_OR_END', width: 5.6, length: 7.8 } };
+  const dormer = loft({ loftType: 'REAR_DORMER', loftHeight: 2.3 }, opts);
+  const hip = loft({ loftType: 'HIP_TO_GABLE', gables: 1, loftHeight: 2.3 }, opts);
+  assert.ok(!key(dormer, 'labour:demolition_SEMI_OR_END'), 'no lump price when priced by parts');
+  const slant = Math.sqrt(3.9 ** 2 + 2.3 ** 2), rear = Math.round(5.6 * slant * 100) / 100, hipA = Math.round(7.8 * slant / 2 * 100) / 100;
+  near(key(dormer, 'labour:strip_roof_cover').quantity, rear, 'rear slope', 0.011);
+  near(key(hip, 'labour:strip_roof_cover').quantity, rear + hipA, 'rear slope + hip end', 0.011);
+  assert.ok(!key(dormer, 'labour:strip_hip_end') && key(hip, 'labour:strip_hip_end').quantity === 1);
+  assert.ok(key(hip, 'labour:gable_frame') && !key(hip, 'labour:hip_to_gable'), 'the hip is not paid for twice');
+  assert.ok(key(loft({ loftType: 'HIP_TO_GABLE', pricing: 'COMPANY' }, opts), 'labour:hip_to_gable'));
+  near(key(hip, 'labour:strip_eaves').quantity, 5.6 + 7.8, 'eaves', 0.011);
+  for (const k of ['strip_loft_clear', 'strip_protect', 'strip_roof_structure', 'strip_temp_weathering']) assert.ok(key(dormer, `labour:${k}`), k);
+  const strip = r => r.lines.filter(l => /::labour:strip_/.test(l.lineId ?? '')).reduce((s, l) => s + l.total, 0);
+  assert.ok(strip(hip) > strip(dormer) + 1500, `hip to gable strip-out costs more (${strip(hip)} vs ${strip(dormer)})`);
+  // Parts can be left out.
+  const lean = loft({ loftType: 'REAR_DORMER', stripLoftClear: false, stripProtect: false, stripWeathering: false }, opts);
+  assert.ok(!key(lean, 'labour:strip_loft_clear') && !key(lean, 'labour:strip_temp_weathering'));
 });
 
 test('loft beams: each beam has its own size and length (0 = width + 20 cm)', () => {
@@ -60,9 +80,17 @@ test('loft beams: each beam has its own size and length (0 = width + 20 cm)', ()
   assert.equal(key(r, 'beam_transport').total, 200);
   assert.equal(key(r, 'beam_bolts').quantity, Math.ceil(5.2 / 0.6) + Math.ceil(4 / 0.6));
   assert.equal(key(r, 'intumescent').quantity, 9.2);
-  assert.equal(key(r, 'labour:beam_prep_small').total, 600);
-  assert.equal(key(r, 'labour:beam_install').total, 1450);
-  assert.equal(key(loft({ beamCount: 5 }), 'labour:beam_prep_large').total, 1200);
+  const c = loft({ pricing: 'COMPANY', beamCount: 2, beam1Size: '203x203', beam2Size: '152x152', beam2Length: 4 });
+  assert.equal(key(c, 'labour:beam_prep_small').total, 600);
+  assert.equal(key(c, 'labour:beam_install').total, 1450);
+  assert.equal(key(loft({ pricing: 'COMPANY', beamCount: 5 }), 'labour:beam_prep_large').total, 1200);
+  // By parts: each beam end into masonry, each beam lifted and fixed.
+  assert.equal(key(r, 'labour:beam_pocket').quantity, 4);
+  assert.equal(key(r, 'labour:beam_lift').quantity, 2);
+  assert.equal(key(r, 'labour:beam_lift_heavy').quantity, 1, 'the 203 × 203 is heavy');
+  assert.equal(key(r, 'labour:beam_fix').quantity, 2);
+  const steelEnd = loft({ beamCount: 1, beam1EndB: 'STEEL' });
+  assert.equal(key(steelEnd, 'labour:beam_pocket').quantity, 1, 'an end bolted to another steel needs no pocket');
 });
 
 test('floor joists, boarding sheets +2 and labour', () => {
@@ -70,8 +98,31 @@ test('floor joists, boarding sheets +2 and labour', () => {
   assert.equal(byDesc(r, 'Floor joists –').quantity, 161);
   assert.equal(key(r, 'plywood_18').quantity, Math.ceil(35 / 2.88) + 2);
   assert.equal(key(loft(), 'floorboard_18').quantity, Math.ceil(35 / 0.72) + 2);
-  assert.equal(key(r, 'labour:floor_joists').total, 4300);
-  assert.equal(key(r, 'labour:floor_boarding').total, 800);
+  const c = loft({ pricing: 'COMPANY', joistSize: '47x150', boarding: 'PLYWOOD' });
+  assert.equal(key(c, 'labour:floor_joists').total, 4300);
+  assert.equal(key(c, 'labour:floor_boarding').total, 800);
+  // By parts: per joist, per m² of boarding, strutting and straps.
+  assert.equal(key(r, 'labour:joist_fit').quantity, 23);
+  assert.equal(key(r, 'labour:floor_board_fit').quantity, 35);
+  assert.ok(key(r, 'labour:strutting_fit') && key(r, 'labour:restraint_fit') && key(r, 'labour:floor_level_check'));
+  assert.ok(!key(r, 'labour:floor_joists'));
+});
+
+test('a single-storey roof (side extension) gets its own low scaffold, not the whole house', () => {
+  const values = { where: 'SINGLE', shape: 'MONO', length: 6.5, depth: 2.4, pitch: 30, covering: 'CONCRETE', chimneys: 0 };
+  const r = run({ roofing: { enabled: true, values } }, { property: { houseType: 'SEMI_OR_END', width: 5.7, length: 7.8, storeys: 2 } });
+  const own = r.lines.find(l => l.rateKey === 'scaffold_area' && l.stage.endsWith('Roof scaffold'));
+  assert.equal(own.quantity, Math.ceil((6.5 + 1.2) * 3.7));
+  assert.ok(!r.lines.find(l => l.rateKey === 'scaffold_area' && l.stage.startsWith('Site')), 'no house scaffold for a single-storey roof on its own');
+  const main = run({ roofing: { enabled: true, values: { ...values, where: 'MAIN' } } }, { property: { houseType: 'SEMI_OR_END', width: 5.7, length: 7.8, storeys: 2 } });
+  assert.ok(main.lines.find(l => l.rateKey === 'scaffold_area' && l.stage.startsWith('Site')));
+});
+
+test('roof structure by parts: m² of slope, flat roof and dormer walls instead of days', () => {
+  const r = loft({ loftType: 'REAR_DORMER' });
+  assert.ok(key(r, 'labour:rafter_frame') && key(r, 'labour:flat_roof_frame') && key(r, 'labour:dormer_wall_frame'));
+  assert.ok(!key(r, 'labour:roof_structure_day'));
+  assert.ok(key(loft({ pricing: 'COMPANY' }), 'labour:roof_structure_day'));
 });
 
 test('roof structure: rafters, flat roof joists, firrings, sheets ÷ 2.8', () => {
@@ -275,10 +326,10 @@ test('loft types: rear dormer, L-shape, hip to gable, mansard, roof-light conver
   const t = (loftType, extra = {}, patch = {}) => loft({ loftType, ...extra }, patch);
   const rear = t('REAR_DORMER');
   const ls = t('L_SHAPE', { outriggerWidth: 2.5, outriggerLength: 3.5 });
-  assert.ok(key(ls, 'labour:demolition_outrigger') && byDesc(ls, 'Floor joists over outrigger') && byDesc(ls, 'Outrigger flat roof joists'));
+  assert.ok(key(ls, 'labour:strip_roof_cover') && !key(ls, 'labour:demolition_outrigger') && byDesc(ls, 'Floor joists over outrigger') && byDesc(ls, 'Outrigger flat roof joists'));
   assert.ok(ls.totals.net > rear.totals.net);
   const hg = t('HIP_TO_GABLE', { gables: 1 }, { property: { houseType: 'SEMI_OR_END' } });
-  assert.ok(key(hg, 'labour:hip_to_gable') && byDesc(hg, 'gable'));
+  assert.ok(key(hg, 'labour:gable_frame') && byDesc(hg, 'gable'));
   assert.deepEqual(hg.warnings, []);
   assert.ok(t('HIP_TO_GABLE').warnings.some(w => /terraced/.test(w)), 'warns on a terraced house');
   const mz = t('MANSARD');

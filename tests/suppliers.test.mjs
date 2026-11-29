@@ -60,4 +60,43 @@ test('robots.txt is respected', () => {
   assert.equal(p.robotsAllows('', '/anything'), true);
 });
 
+test('JJ Roofing: own site only, product pages end in a slash', () => {
+  assert.ok(p.validSupplierUrl('JJ_ROOFING', 'https://www.jjroofingsupplies.co.uk/code-4-lead-roll/'));
+  assert.ok(!p.validSupplierUrl('JJ_ROOFING', 'https://www.selcobw.com/code-4-lead-roll/'));
+  const html = '<a href="/code-5-lead-390mm-x-6m-15inch-roofing-lead-roll/">Lead</a><a href="/customer/account/login/x">x</a><a href="https://www.jjroofingsupplies.co.uk/catalogsearch/result/?q=lead">s</a>';
+  assert.deepEqual(p.productLinks(html, 'JJ_ROOFING', 'https://www.jjroofingsupplies.co.uk/catalogsearch/result/?q=lead'), ['https://www.jjroofingsupplies.co.uk/code-5-lead-390mm-x-6m-15inch-roofing-lead-roll/']);
+  assert.equal(p.supplierName('JJ_ROOFING'), 'JJ Roofing Supplies');
+  // Their product pages carry the inc-VAT price in a meta tag.
+  assert.equal(p.extractPrice('<meta property="product:price:amount" content="659.700001"/>'), 659.7);
+});
+
+const srv = load('app/lib/takeoff/supplier.server.ts');
+const selcoFetch = items => async url => {
+  const u = new URL(url);
+  assert.equal(u.hostname, 'www.selcobw.com'); assert.equal(u.pathname, '/graphql');
+  const v = JSON.parse(u.searchParams.get('variables'));
+  return new Response(JSON.stringify({ data: { fredhopperSearch: { items: items(v.search_term) } } }), { status: 200, headers: { 'content-type': 'application/json' } });
+};
+await (async () => {
+  const items = term => [
+    { name: 'Concrete Padstone 440 x 140 x 215mm', url_key: 'concrete-padstone-440-x-140-x-215mm', price: '£35.50', price_incl_tax: '£42.60' },
+    { name: 'Concrete Padstone 440 x 215 x 102mm', url_key: 'concrete-padstone-440-x-215-x-102mm', price: '£30.50', price_incl_tax: '£36.60', _thumburl: 'https://www.selcobw.com/i.jpg' },
+  ].filter(() => /padstone/.test(term));
+  const r = await srv.fetchSupplierPrice({ supplier: 'SELCO', url: 'https://www.selcobw.com/concrete-padstone-440-x-215-x-102mm' }, selcoFetch(items));
+  assert.equal(r.price, 30.5); assert.equal(r.exVat, true); assert.equal(r.imageUrl, 'https://www.selcobw.com/i.jpg');
+  await assert.rejects(srv.fetchSupplierPrice({ supplier: 'SELCO', url: 'https://www.selcobw.com/concrete-padstone-999' }, selcoFetch(items)), /not found/);
+  await assert.rejects(srv.selcoPrice('https://evil.com/concrete-padstone-440-x-215-x-102mm', selcoFetch(items)), /Only https Selco/);
+  // An ex-VAT Selco price on a link saved as "VAT included" is turned into the inc-VAT pack price, so the unit price stays right.
+  const seen = [];
+  const db = { query: async (sql, params = []) => {
+    if (/FROM "TakeoffSupplierLink"/.test(sql)) return [{ id: '00000000-0000-0000-0000-000000000001', rateKey: 'padstone', supplier: 'SELCO', url: 'https://www.selcobw.com/concrete-padstone-440-x-215-x-102mm', packQuantity: 1, vatIncluded: true, active: true }];
+    if (/INSERT INTO "TakeoffPriceObservation"/.test(sql)) { seen.push(params); return [{ id: 'x' }]; }
+    return [];
+  } };
+  const res = await srv.refreshSupplierPrices(db, 5, selcoFetch(items), 1);
+  assert.equal(res.ok, 1);
+  assert.equal(Number(seen[0][4]), 36.6); assert.ok(Math.abs(Number(seen[0][5]) - 30.5) < 0.001);
+  passed++; console.log('ok - Selco prices come from their product search (ex VAT), matched on the exact product address');
+})();
+
 console.log(`\n${passed} supplier tests passed`);

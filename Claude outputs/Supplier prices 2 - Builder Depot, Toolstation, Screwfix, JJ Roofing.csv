@@ -1,0 +1,90 @@
+rateKey,supplier,price,packQuantity,vatIncluded,url
+timber_47x100,Builder Depot,8.15,3.6,yes,https://www.builderdepot.co.uk/47mm-x-100mm-structural-graded-c24-treated-carcassing-timber-3600mm-4in-x-2in
+timber_47x150,Builder Depot,15.95,4.8,yes,https://www.builderdepot.co.uk/47mm-x-150mm-structural-graded-c24-treated-carcassing-timber-4800mm-6in-x-2in
+timber_47x175,Builder Depot,32.39,6,yes,https://www.builderdepot.co.uk/47mm-x-175mm-structural-graded-c24-treated-carcassing-timber-6000mm-7in-x-2in
+timber_47x200,Builder Depot,20.99,4.8,yes,https://www.builderdepot.co.uk/47mm-x-200mm-structural-graded-c24-treated-carcassing-timber-4800mm-8in-x-2in
+timber_47x75,Builder Depot,4.98,3,yes,https://www.builderdepot.co.uk/47mm-x-75mm-treated-carcassing-timber-3000mm-3in-x-2in
+timber_47x50,Builder Depot,4.31,3,yes,https://www.builderdepot.co.uk/47mm-x-50mm-treated-carcassing-timber-3000mm-2in-x-2in
+osb_18,Builder Depot,20.70,1,yes,https://www.builderdepot.co.uk/18mm-osb-3-board-2440mm-x-1220mm-8ft-x-4ft
+osb_12,Builder Depot,14.34,1,yes,https://www.builderdepot.co.uk/11mm-osb-3-board-2440mm-x-1220mm-8ft-x-4ft
+osb_9,Builder Depot,13.14,1,yes,https://www.builderdepot.co.uk/9mm-osb-3-board-2397mm-x-1197mm-8-x-4
+plywood_18,Builder Depot,25.55,1,yes,https://www.builderdepot.co.uk/18mm-hardwood-external-grade-wbp-plywood-b-bb-2440mm-x-1220mm-8ft-x-4ft
+ply_12,Builder Depot,20.27,1,yes,https://www.builderdepot.co.uk/12mm-hardwood-external-grade-wbp-plywood-b-bb-2440mm-x-1220mm-8ft-x-4ft
+ply_25,Builder Depot,49.79,1,yes,https://www.builderdepot.co.uk/25mm-hardwood-external-grade-wbp-plywood-b-bb-2440mm-x-1220mm-8ft-x-4ft
+ply_marine_18,Builder Depot,61.55,1,yes,https://www.builderdepot.co.uk/18mm-far-eastern-marine-grade-plywood-2440mm-x-1220mm-8ft-x-4ft
+cement_bag,Builder Depot,6.72,1,yes,https://www.builderdepot.co.uk/breedon-general-purpose-cement-25kg
+mortar_cement,Builder Depot,6.72,1,yes,https://www.builderdepot.co.uk/breedon-general-purpose-cement-25kg
+hydrated_lime,Builder Depot,15.54,1,yes,https://www.builderdepot.co.uk/breedon-hydrated-lime-25kg
+ready_mortar_bag,Builder Depot,8.52,1,yes,https://www.builderdepot.co.uk/k-rend-k-mix-gp-mortar-25kg
+thermal_block,Builder Depot,2.04,1,yes,https://www.builderdepot.co.uk/100mm-thermalite-shield-aircrete-block-3-6n-215mm-x-440mm
+dense_block,Builder Depot,1.79,1,yes,https://www.builderdepot.co.uk/100mm-build-bloc-dense-concrete-block-7-3n-215mm-x-440mm
+block_dense_140,Builder Depot,2.46,1,yes,https://www.builderdepot.co.uk/140mm-build-bloc-dense-concrete-block-7-3n-215mm-x-440mm
+block_thermalite_hs_100,Builder Depot,3.54,1,yes,https://www.builderdepot.co.uk/100mm-thermalite-hi-strength-aircrete-block-7n-215mm-x-440mm
+padstone,Builder Depot,26.39,1,yes,https://www.builderdepot.co.uk/102mm-x-215mm-x-440mm-concrete-padstone-pad12
+padstone_large,Builder Depot,32.39,1,yes,https://www.builderdepot.co.uk/215mm-x-140mm-x-440mm-concrete-padstone-pad07
+padstone_215x140,Builder Depot,11.99,1,yes,https://www.builderdepot.co.uk/102mm-x-140mm-x-215mm-concrete-padstone-pad01
+padstone_440x140,Builder Depot,17.99,1,yes,https://www.builderdepot.co.uk/102mm-x-140mm-x-440mm-concrete-padstone-pad03
+plasterboard_125,Builder Depot,11.39,1,yes,https://www.builderdepot.co.uk/12-5mm-british-gypsum-gyproc-wallboard-plasterboard-tapered-edge-2400mm-x-1200mm-8ft-x-4ft
+plasterboard_moisture,Builder Depot,23.14,1,yes,https://www.builderdepot.co.uk/12-5mm-british-gypsum-gyproc-moisture-resistant-plasterboard-tapered-2400mm-x-1200mm-8ft-x-4ft
+plasterboard_fire,Builder Depot,16.56,1,yes,https://www.builderdepot.co.uk/12-5mm-british-gypsum-gyproc-fireline-plasterboard-tapered-edge-2400mm-x-1200mm-8ft-x-4ft
+plasterboard_acoustic,Builder Depot,18.11,1,yes,https://www.builderdepot.co.uk/12-5mm-british-gypsum-gyproc-soundbloc-plasterboard-tapered-edge-2400mm-x-1200mm-8ft-x-4ft
+plasterboard_fire_15,Builder Depot,24.11,1,yes,https://www.builderdepot.co.uk/15mm-british-gypsum-gyproc-fireline-plasterboard-tapered-edge-2400mm-x-1200mm-8ft-x-4ft
+plasterboard_sound_15,Builder Depot,23.99,1,yes,https://www.builderdepot.co.uk/15mm-british-gypsum-gyproc-soundbloc-plasterboard-tapered-edge-2400mm-x-1200mm-8ft-x-4ft
+multifinish,Builder Depot,10.55,1,yes,https://www.builderdepot.co.uk/british-gypsum-thistle-multi-finish-25kg
+bonding_plaster,Builder Depot,14.83,1,yes,https://www.builderdepot.co.uk/british-gypsum-thistle-bonding-coat-25kg
+hardwall,Builder Depot,15.59,1,yes,https://www.builderdepot.co.uk/british-gypsum-thistle-hardwall-25kg
+rockwool_rwa45_100,Builder Depot,33.47,1,yes,https://www.builderdepot.co.uk/100mm-rockwool-rwa45-1200mm-x-600mm-2-88m2
+mesh_a142,Builder Depot,36.66,1,yes,https://www.builderdepot.co.uk/6mm-a142-high-tensile-steel-reinforcement-fabric-mesh-sheet-2000mm-x-3600mm
+rebar_mesh,Builder Depot,69.54,0.625,yes,https://www.builderdepot.co.uk/10mm-a393-high-tensile-steel-reinforcement-mesh-sheet-2000mm-x-3600mm
+plasterboard_125,Toolstation,14.48,1,yes,https://www.toolstation.com/british-gypsum-gyproc-wallboard-tapered-edge/pAM006
+dab_adhesive,Toolstation,15.29,0.4,yes,https://www.toolstation.com/gyproc-dri-wall-adhesive/p99824
+pir_100,Toolstation,52.99,1,yes,https://www.toolstation.com/sopratherm-pir-insulation-board-ga4000/pAM004
+pir_50,Toolstation,37.99,1,yes,https://www.toolstation.com/sopratherm-pir-insulation-board-ga4000/pAL990
+pir_75,Toolstation,45.98,1,yes,https://www.toolstation.com/sopratherm-pir-insulation-board-ga4000/pAL980
+pir_25,Toolstation,26.99,1,yes,https://www.toolstation.com/sopratherm-pir-insulation-board-tb4000/pAL991
+radiator,Toolstation,59.99,1,yes,https://www.toolstation.com/kudox-premium-type-22-steel-panel-radiator/p91285
+radiator_double_600x1200,Toolstation,73.00,1,yes,https://www.toolstation.com/kudox-premium-type-22-steel-panel-radiator/p80524
+pipe_cu_15,Toolstation,15.60,3,yes,https://www.toolstation.com/wednesbury-copper-pipe/p82026
+pipe_cu_22,Toolstation,31.31,3,yes,https://www.toolstation.com/wednesbury-copper-pipe/p39919
+soil_110,Toolstation,21.61,1,yes,https://www.toolstation.com/soil-pipe-110mm-3m/p68433
+waste_40,Toolstation,6.76,1,yes,https://www.toolstation.com/solvent-weld-waste-pipe-3m/p40364
+smoke_alarm,Toolstation,18.98,1,yes,https://www.toolstation.com/fireangel-mains-smoke-alarm/p98385
+smoke_detector_mains,Toolstation,18.98,1,yes,https://www.toolstation.com/fireangel-mains-smoke-alarm/p98385
+heat_alarm_mains,Toolstation,21.98,1,yes,https://www.toolstation.com/fireangel-mains-heat-alarm/p11638
+downlight,Toolstation,8.48,1,yes,https://www.toolstation.com/luceco-ftype-mk2-fire-rated-led-downlight-white/p27185
+socket_double,Toolstation,3.98,1,yes,https://www.toolstation.com/bg-13a-low-profile-switched-socket/p58196
+wood_trade_25l,Toolstation,44.99,1,yes,https://www.toolstation.com/dulux-trade-satinwood-paint-25l/p35856
+expanding_foam,Toolstation,8.99,1,yes,https://www.toolstation.com/soudal-expanding-foam-b3/p78173
+jointing_tape,Toolstation,4.99,1,yes,https://www.toolstation.com/rhino-plasterboard-jointscrim-tape/p61291
+shower_waste_90,Toolstation,14.29,1,yes,https://www.toolstation.com/shower-trap-with-90mm-seal/p45571
+pan_connector,Toolstation,5.54,1,yes,https://www.toolstation.com/90-pan-connector/p37429
+rad_valves,Toolstation,9.68,1,yes,https://www.toolstation.com/flume-contract-trv-lockshield/p14232
+trv_valve,Toolstation,8.39,1,yes,https://www.toolstation.com/made4trade-contract-trv/p64562
+silicone,Toolstation,5.30,1,yes,https://www.toolstation.com/soudal-trade-sanitary-silicone/p33967
+breather_membrane,Toolstation,79.49,50,yes,https://www.toolstation.com/rhinovent-ultra-breathable-membrane/p83455
+radiator,Screwfix,58.00,1,yes,https://www.screwfix.com/p/flomasta-600mm-x-1000mm-5832btu-white-type-22-convector-radiator/813xp
+radiator_double_600x1200,Screwfix,71.00,1,yes,https://www.screwfix.com/p/flomasta-600mm-x-1200mm-6998btu-white-type-22-convector-radiator/612xp
+pipe_cu_15,Screwfix,15.60,3,yes,https://www.screwfix.com/p/wednesbury-copper-pipe-15mm-x-3m/98683
+pipe_cu_22,Screwfix,31.31,3,yes,https://www.screwfix.com/p/wednesbury-copper-pipe-22mm-x-3m/77741
+soil_110,Screwfix,22.98,1,yes,https://www.screwfix.com/p/floplast-push-fit-single-socket-soil-pipe-black-110mm-x-3m/49565
+waste_40,Screwfix,7.28,1,yes,https://www.screwfix.com/p/floplast-solvent-weld-waste-pipe-white-40mm-x-3m/44310
+smoke_alarm,Screwfix,13.99,1,yes,https://www.screwfix.com/p/fireangel-sw1-r-mains-interlinked-optical-smoke-alarm/396cc
+downlight,Screwfix,8.99,1,yes,https://www.screwfix.com/p/luceco-ftype-mk-2-flat-fixed-fire-rated-led-downlight-cct-colour-change-white-4-6w-710-725-750-745lm/468kl
+dab_adhesive,Screwfix,7.99,0.4,yes,https://www.screwfix.com/p/no-nonsense-plasterboard-adhesive-10kg/168rt
+grit_primer,Screwfix,33.49,1,yes,https://www.screwfix.com/p/sika-febond-blue-grit-primer-blue-10ltr/138ht
+pva_bond,Screwfix,14.29,1,yes,https://www.screwfix.com/p/no-nonsense-pva-adhesive-5ltr/932ru
+breather_membrane,JJ Roofing,62.16,50,yes,https://www.jjroofingsupplies.co.uk/cromar-vent-3-classic-1m-x-50m-breathable-felt/
+torch_capsheet,JJ Roofing,68.46,1,yes,https://www.jjroofingsupplies.co.uk/duratorch-app-capsheet-torch-on-mineral-felt/
+lead_flashing,JJ Roofing,59.78,6,yes,https://www.jjroofingsupplies.co.uk/code-4-lead-150mm-x-6m-6inch-roofing-lead-roll/
+lead_code5,JJ Roofing,195.96,6,yes,https://www.jjroofingsupplies.co.uk/code-5-lead-390mm-x-6m-15inch-roofing-lead-roll/
+tile_concrete_plain,JJ Roofing,0.82,1,yes,https://www.jjroofingsupplies.co.uk/marley-concrete-plain-roof-tile-ma140/
+tile_clay_plain,JJ Roofing,1.09,1,yes,https://www.jjroofingsupplies.co.uk/bmi-redland-rosemary-clay-classic-plain-roof-tile-6501/
+ridge_tile,JJ Roofing,5.69,1,yes,https://www.jjroofingsupplies.co.uk/bmi-redland-half-round-ridge-450mm-8101/
+slate_fibre_cement,JJ Roofing,2.78,1,yes,https://www.jjroofingsupplies.co.uk/swiss-pearl-jutland-fibre-cement-slate-600x300mm/
+grp_resin,JJ Roofing,79.27,1,yes,https://www.jjroofingsupplies.co.uk/cure-it-grp-resin-10kg/
+roof_trims,JJ Roofing,12.37,3,yes,https://www.jjroofingsupplies.co.uk/restec-restrim-105mm-b230-upstand-fascia/
+fascia_200,JJ Roofing,28.80,1,yes,https://www.jjroofingsupplies.co.uk/floplast-u200-upvc-200x9mm-white-fascia/
+soffit_150,JJ Roofing,22.24,1,yes,https://www.jjroofingsupplies.co.uk/floplast-s150-upvc-150mm-white-soffit/
+gutter_halfround,JJ Roofing,13.39,1,yes,https://www.jjroofingsupplies.co.uk/gutter-half-round-length-floplast-rg4/
+gutter_union,JJ Roofing,3.10,1,yes,https://www.jjroofingsupplies.co.uk/floplast-ru1-half-round-gutter-union/
+gutter_angle_90,JJ Roofing,3.74,1,yes,https://www.jjroofingsupplies.co.uk/floplast-half-round-gutter-90-angle/

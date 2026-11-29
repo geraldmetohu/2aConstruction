@@ -14,10 +14,10 @@ const ok = (header: string, secret?: string) => {
 };
 
 /**
- * Monthly supplier price update – run by Vercel Cron on the 1st (and the 2nd to finish anything left), see vercel.json.
+ * Weekly supplier price update – run by Vercel Cron every Monday at 04:00 (and Tuesday to finish anything left), see vercel.json.
  * Authorization: Bearer <CRON_SECRET> (set automatically by Vercel Cron) or Bearer <TAKEOFF_CRON_SECRET>.
- * Re-checks every linked product not checked for 20 days, then looks for unlinked materials on Screwfix,
- * Toolstation, Selco and Builder Depot (suggestions for you to confirm on the Supplier prices page).
+ * Re-checks every linked product not checked for 6 days, then looks for unlinked materials on Selco, Builder Depot,
+ * JJ Roofing, Toolstation, Screwfix, Wickes, Travis Perkins and Topps Tiles (suggestions you confirm on the Supplier prices page).
  */
 async function handle(request: Request) {
   const header = request.headers.get("authorization") ?? "";

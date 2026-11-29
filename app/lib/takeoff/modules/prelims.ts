@@ -8,14 +8,16 @@ import { newConsumerUnit } from "./common";
 export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPackage; values: Values }[], rooms: RoomInput[] = [], elec = { any: false, sockets: 0, cookers: 0 }) {
   const pr = ctx.input.prelims;
   const has = (id: string) => active.find(a => a.pkg.id === id);
-  const loft = has("loft"), ext = has("extension"), roof = has("roofing");
+  const loft = has("loft"), ext = has("extension"), anyRoof = has("roofing");
+  // A single-storey roof (side extension, garage) brings its own low scaffold – it does not put the whole house in scaffold.
+  const roof = anyRoof && anyRoof.values.where !== "SINGLE" ? anyRoof : undefined;
   const demo = has("demolition");
   const demoStructural = !!demo && (Number(demo.values.loadBearing) > 0 || Number(demo.values.chimneyBreasts) > 0);
   const basement = has("basement"), internal = has("internal");
   // A new staircase is controlled work (Part K); alarms, fire doors and non-structural doorways are not on their own.
   const internalBC = !!internal && (internal.values.stairs === "REPLACE" || internal.values.stairs === "REPLACE_WINDER");
   const structural = !!loft || !!(ext && ext.values.knockThrough === true) || demoStructural || !!basement;
-  const roofOpen = (loft && loft.values.demolition === true) || (roof && roof.values.strip === true);
+  const roofOpen = (loft && loft.values.demolition === true) || (anyRoof && anyRoof.values.strip === true);
   const weeks = Math.max(1, Math.ceil(workDays / 5));
   const S = "Preliminaries";
   // Outside-only jobs (garden, cleaning, render) need no internal protection, dust control or builders' clean.

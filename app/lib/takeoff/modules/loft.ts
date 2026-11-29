@@ -60,6 +60,12 @@ export const loftPackage: WorkPackage = {
     { key: "loftWidth", label: "Loft / dormer width (0 = house width)", type: "number", unit: "m", default: 0, min: 0, max: 20, group: "Structure", hint: "Narrower where the hips are kept" },
     { key: "loftLength", label: "Loft floor depth (0 = house depth)", type: "number", unit: "m", default: 0, min: 0, max: 30, group: "Structure", hint: "Front to back of the usable loft floor" },
     { key: "demolition", label: "Demolition of pitched roof", type: "boolean", default: true, group: "Structure", when: [{ key: "loftType", not: "VELUX" }] },
+    { key: "pricing", label: "How to price the work", type: "select", default: "PARTS", group: "Type",
+      hint: "By parts: every stage is measured (roof taken off, beam ends, joists, m² of roof structure…) and each part has its own price and time",
+      options: [["PARTS", "By parts – each part priced and added up"], ["COMPANY", "Company job prices (strip-out by house type, beams, floor, roof days)"]] },
+    { key: "stripLoftClear", label: "Clear the loft & make the water tank safe", type: "boolean", default: true, group: "Roof strip-out", when: [{ key: "loftType", not: "VELUX" }, { key: "demolition", is: true }, { key: "pricing", is: "PARTS" }] },
+    { key: "stripProtect", label: "Protect rooms below & debris route", type: "boolean", default: true, group: "Roof strip-out", when: [{ key: "loftType", not: "VELUX" }, { key: "demolition", is: true }, { key: "pricing", is: "PARTS" }] },
+    { key: "stripWeathering", label: "Temporary weathering while the roof is open", type: "boolean", default: true, group: "Roof strip-out", when: [{ key: "loftType", not: "VELUX" }, { key: "demolition", is: true }, { key: "pricing", is: "PARTS" }] },
     { key: "beams", label: "Steel beams", type: "boolean", default: true, group: "Structure" },
     { key: "beamCount", label: "Number of beams", type: "int", default: 3, min: 0, max: 8, group: "Structure", when: [{ key: "beams", is: true }] },
     ...beamFields(),
@@ -133,6 +139,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
   // The loft can be smaller than the house (e.g. a dormer between kept hips): its own size wins when given.
   const W = num(v, "loftWidth") || p.width, L = num(v, "loftLength") || p.length, H = num(v, "loftHeight");
   const g = loftGeometry(W, L, H);
+  const parts = str(v, "pricing") !== "COMPANY";
   const house = houseTypeLabels[p.houseType].toLowerCase();
   const type = str(v, "loftType");
   const velux = type === "VELUX", lshape = type === "L_SHAPE", h2g = type === "HIP_TO_GABLE", mansard = type === "MANSARD";
@@ -146,11 +153,18 @@ export function buildLoft(ctx: Ctx, v: Values) {
 
   // 1. Demolition of the existing pitched roof (a roof-light conversion keeps the roof)
   if (!velux && bool(v, "demolition")) {
-    ctx.labour("Demolition", `demolition_${p.houseType}`, 1, `${houseTypeLabels[p.houseType]} house`);
-    ctx.scope(`Strip out and demolish the existing pitched rear roof structure (${house} property), removing all debris from site.`);
+    if (!parts) {
+      ctx.labour("Demolition", `demolition_${p.houseType}`, 1, `${houseTypeLabels[p.houseType]} house`);
+      ctx.scope(`Strip out and demolish the existing pitched rear roof structure (${house} property), removing all debris from site.`);
+    } else stripRoofByParts(ctx, v, { W, L, H, hips: h2g ? num(v, "gables") : 0, house });
   }
   if (lshape) {
-    ctx.labour("Demolition", "demolition_outrigger", 1, `outrigger roof ${fmt(oW)} × ${fmt(oL)} m`);
+    if (parts && bool(v, "demolition")) {
+      const oSlope = qty2(oA * 1.15);
+      ctx.labour("Roof strip-out", "strip_roof_cover", oSlope, `outrigger roof ${fmt(oW)} × ${fmt(oL)} m × 1.15 for the slope`);
+      ctx.labour("Roof strip-out", "strip_roof_structure", oSlope, `outrigger roof ${fmt(oSlope)} m²`);
+      ctx.labour("Roof strip-out", "strip_eaves", qty2(2 * oL), `outrigger eaves 2 × ${fmt(oL)} m`);
+    } else ctx.labour("Demolition", "demolition_outrigger", 1, `outrigger roof ${fmt(oW)} × ${fmt(oL)} m`);
     ctx.scope(`Strip out the outrigger (rear addition) roof, ${fmt(oW)} × ${fmt(oL)} m, for the L-shape dormer.`);
   }
   if (velux) ctx.scope("Keep the existing roof covering and structure; open up the roof space for habitable use with new roof windows.");
@@ -191,7 +205,14 @@ export function buildLoft(ctx: Ctx, v: Values) {
     const bearingText = bearings(ctx, S1, beamList.flatMap(b => [str(v, `beam${b.n}EndA`), str(v, `beam${b.n}EndB`)]), `${beams} beam${beams > 1 ? "s" : ""}`);
     ctx.material(S1, "cement_bag", beams, `${beams} beams × 1 bag`);
     ctx.material(S1, "sand_bag", beams * 2, `${beams} beams × 2 bags`);
-    if (beams <= 3) ctx.labour(S1, "beam_prep_small", 1, `${beams} beam${beams > 1 ? "s" : ""} (1–3 beams: 1 day, 2 people)`);
+    const ends = beamList.flatMap(b => [str(v, `beam${b.n}EndA`), str(v, `beam${b.n}EndB`)]);
+    const wallEnds = ends.filter(e => e !== "STEEL" && e !== "COLUMN").length;
+    if (parts) {
+      if (wallEnds) ctx.labour(S1, "beam_pocket", wallEnds, `${wallEnds} beam end${wallEnds > 1 ? "s" : ""} into masonry (of ${ends.length})`);
+      if (wallEnds) ctx.labour(S1, "beam_bearing_set", wallEnds, `${wallEnds} padstone / plate bearing${wallEnds > 1 ? "s" : ""} bedded level`);
+      ctx.labour(S1, "beam_propping", beams, `${beams} beam${beams > 1 ? "s" : ""}: props / needles while the bearings go in`);
+    }
+    else if (beams <= 3) ctx.labour(S1, "beam_prep_small", 1, `${beams} beam${beams > 1 ? "s" : ""} (1–3 beams: 1 day, 2 people)`);
     else if (beams <= 5) ctx.labour(S1, "beam_prep_large", 1, `${beams} beams (4–5 beams: 2 days, 2 people)`);
     else {
       const blocks = Math.ceil(beams / 5);
@@ -204,8 +225,15 @@ export function buildLoft(ctx: Ctx, v: Values) {
     ctx.material(S2, "beam_transport", beams, `${beams} beams × £100`);
     const deliveries = Math.max(1, num(v, "beamDeliveries"));
     ctx.material(S2, "beam_site_entry", deliveries, `${deliveries} deliver${deliveries > 1 ? "ies" : "y"} into site`);
-    const installs = Math.ceil(beams / 5);
-    ctx.labour(S2, "beam_install", installs, installs > 1 ? `${beams} beams → ${installs} installation days` : "1 day, 3 people");
+    if (parts) {
+      const heavy = beamList.filter(b => /203x203|254|heavy|152x152h|203x203h/.test(b.size.key)).length;
+      ctx.labour(S2, "beam_lift", beams, `${beams} beam${beams > 1 ? "s" : ""} lifted up the scaffold and into the loft`);
+      if (heavy) ctx.labour(S2, "beam_lift_heavy", heavy, `${heavy} heavy section${heavy > 1 ? "s" : ""} (over ~40 kg/m): extra hands / lifting gear`);
+      ctx.labour(S2, "beam_fix", beams, `${beams} beam${beams > 1 ? "s" : ""} positioned, levelled, packed & fixed`);
+    } else {
+      const installs = Math.ceil(beams / 5);
+      ctx.labour(S2, "beam_install", installs, installs > 1 ? `${beams} beams → ${installs} installation days` : "1 day, 3 people");
+    }
     ctx.scope(`Supply and install ${beams} steel beam${beams > 1 ? "s" : ""} (${beamList.map(b => `${b.size.label} × ${fmt(b.length)} m`).join(", ")}) on ${bearingText}, to the structural engineer's design.`);
   }
 
@@ -226,7 +254,13 @@ export function buildLoft(ctx: Ctx, v: Values) {
       const bolts = beamList.reduce((s, b) => s + Math.ceil(b.length / 0.6 - 1e-9), 0);
       ctx.material(S, "beam_bolts", bolts, `Σ ⌈beam length ÷ 0.6 m⌉ = ${bolts} bolts to fix timber plates`);
     }
-    ctx.labour(S, "floor_joists", 1, "4 days, 3 people");
+    if (parts) {
+      ctx.labour(S, "joist_fit", g.floorJoists, `${g.floorJoists} joists cut, hung & fixed (${fmt(L)} m span)`);
+      if (beams > 0) ctx.labour(S, "joist_plate_fix", beamMetres, `timber plates bolted to ${fmt(beamMetres)} m of steel`);
+      ctx.labour(S, "strutting_fit", qty2(strutRows * W), `${strutRows} row${strutRows > 1 ? "s" : ""} × ${fmt(W)} m`);
+      ctx.labour(S, "restraint_fit", 2 * Math.ceil(L / 2), `straps at 2 m centres, 2 walls`);
+      ctx.labour(S, "floor_level_check", qty2(g.floorArea), `${fmt(g.floorArea)} m² floor levelled, packed & checked`);
+    } else ctx.labour(S, "floor_joists", 1, "4 days, 3 people");
     if (oA > 0) {
       const oj = Math.ceil(oW * 4 - 1e-9) + 3;
       ctx.material(S, t.key, qty2(oj * oL), `outrigger: (⌈${fmt(oW)} m × 4⌉ + 3) = ${oj} joists × ${fmt(oL)} m`, `Floor joists over outrigger – ${t.label}`);
@@ -242,7 +276,8 @@ export function buildLoft(ctx: Ctx, v: Values) {
       `⌈(${fmt(W)} × ${fmt(L)}${oA ? ` + outrigger ${fmt(oA)}` : ""} = ${fmt(boardArea)} m²) ÷ ${fmt(sheetArea)} m² per sheet⌉ + 2 spare = ${sheets} sheets`);
     ctx.material(S, "flooring_screws", Math.ceil(sheets * (plywood ? 30 : 12) / 200), `${sheets} sheets × ${plywood ? 30 : 12} screws ÷ 200`);
     ctx.material(S, "flooring_adhesive", Math.ceil(sheets / (plywood ? 4 : 10)), `1 tube per ${plywood ? 4 : 10} sheets`);
-    ctx.labour(S, "floor_boarding", 1, "800 per 2 people");
+    if (parts) ctx.labour(S, "floor_board_fit", boardArea, `${fmt(boardArea)} m² glued & screwed`);
+    else ctx.labour(S, "floor_boarding", 1, "800 per 2 people");
     ctx.scope(`Install new loft floor: ${g.floorJoists} no. ${t.label} joists in hangers with strutting and restraint straps, boarded with 18 mm ${plywood ? "plywood" : "T&G flooring boards"} (${fmt(g.floorArea)} m²).`);
   }
 
@@ -250,8 +285,16 @@ export function buildLoft(ctx: Ctx, v: Values) {
   const hasFlat = g.flatRoofLength > 0.3;
   if (!velux && bool(v, "roofStructure")) {
     const S = "Roof structure";
-    const days = roofDays[p.houseType];
-    ctx.labour(S, "roof_structure_day", days, `${houseTypeLabels[p.houseType]}: ${days} days, 3 people (includes side and back partitions)`);
+    if (parts) {
+      const front = qty2(W * g.rafterLength), flat = hasFlat ? qty2(g.flatRoofArea) : 0;
+      const walls = qty2((hasFlat ? 2 * Math.max(0, g.flatRoofLength) * H : 0) + W * H);
+      ctx.labour(S, "rafter_frame", front, `front slope ${fmt(W)} × ${fmt(g.rafterLength)} m`);
+      if (flat) ctx.labour(S, "flat_roof_frame", flat, `flat roof ${fmt(W)} × ${fmt(g.flatRoofLength)} m: joists, firrings & deck`);
+      ctx.labour(S, "dormer_wall_frame", walls, `${hasFlat ? `2 cheeks × ${fmt(g.flatRoofLength)} × ${fmt(H)} + ` : ""}back wall ${fmt(W)} × ${fmt(H)} m`);
+    } else {
+      const days = roofDays[p.houseType];
+      ctx.labour(S, "roof_structure_day", days, `${houseTypeLabels[p.houseType]}: ${days} days, 3 people (includes side and back partitions)`);
+    }
 
     const rafters = g.floorJoists + frontWindows;
     const rt = timberSizes[str(v, "rafterSize") as TimberSize];
@@ -308,7 +351,10 @@ export function buildLoft(ctx: Ctx, v: Values) {
     if (oA > 0) {
       const ft = timberSizes[str(v, "flatJoistSize") as TimberSize];
       const oj = Math.ceil(oW / 0.4 - 1e-9) + 1;
-      ctx.labour(S, "roof_structure_day", 2, "outrigger dormer: 2 extra days, 3 people");
+      if (parts) {
+        ctx.labour(S, "flat_roof_frame", oA, `outrigger flat roof ${fmt(oW)} × ${fmt(oL)} m`);
+        ctx.labour(S, "dormer_wall_frame", qty2((2 * oL + oW) * H), `outrigger walls (2 × ${fmt(oL)} + ${fmt(oW)}) × ${fmt(H)} m`);
+      } else ctx.labour(S, "roof_structure_day", 2, "outrigger dormer: 2 extra days, 3 people");
       ctx.material(S, ft.key, qty2(oj * (oL + 0.2)), `${oj} joists (⌈${fmt(oW)} ÷ 0.4⌉ + 1) × (${fmt(oL)} + 0.2) m`, `Outrigger flat roof joists – ${ft.label}`);
       ctx.material(S, "firring", qty2(oj * (oL + 0.2)), `${oj} firrings`, "Firrings – outrigger roof");
       const os = Math.ceil(oA / 2.8 - 1e-9);
@@ -335,7 +381,8 @@ export function buildLoft(ctx: Ctx, v: Values) {
         ctx.material(S, "mortar_cement", Math.ceil(raise * 0.12), `${fmt(raise)} m²`);
         ctx.labour(S, "party_wall_raise", raise, `${fmt(raise)} m²`);
       }
-      ctx.labour(S, "roof_structure_day", 2, "mansard: 2 extra days, 3 people");
+      if (parts) ctx.labour(S, "mansard_slope_frame", qty2(W * H / Math.sin(72 * Math.PI / 180)), `72° rear slope ${fmt(W)} × ${fmt(H / Math.sin(72 * Math.PI / 180))} m`);
+      else ctx.labour(S, "roof_structure_day", 2, "mansard: 2 extra days, 3 people");
       ctx.scope(`Rear mansard: 72° rear slope framed and clad${bool(v, "partyWallRaise") ? ", party walls raised" : ""}, flat roof over.`);
     }
 
@@ -345,7 +392,9 @@ export function buildLoft(ctx: Ctx, v: Values) {
       const gable = qty2(L * H / 2);
       const brick = str(v, "gableFinish") === "BRICK", timberGable = str(v, "gableFinish") === "TIMBER_RENDER";
       const total = qty2(n * gable);
-      ctx.labour(S, "hip_to_gable", n, `${n} gable${n > 1 ? "s" : ""}`);
+      // Priced by parts, the hip comes off in the roof strip-out, so here only the gable framing and ridge remain.
+      const hipInStrip = bool(v, "demolition") && parts;
+      ctx.labour(S, hipInStrip ? "gable_frame" : "hip_to_gable", n, `${n} gable${n > 1 ? "s" : ""}`);
       if (timberGable) {
         ctx.material(S, "timber_gable_kit", total, `${n} × (${fmt(L)} × ${fmt(H)} ÷ 2 = ${fmt(gable)} m²)`);
         ctx.labour(S, "timber_gable_build", total, `${fmt(total)} m² timber gable`);
@@ -374,7 +423,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
       ctx.labour(S, "roof_tiling_concrete", infill, `extended slopes ${fmt(infill)} m²`);
       ctx.scope(`Hip to gable: remove ${n} hip${n > 1 ? "s" : ""}, build ${n} ${timberGable ? "timber-framed, insulated" : "cavity"} gable wall${n > 1 ? "s" : ""} (${fmt(total)} m², ${brick ? "facing brick" : "rendered"}), extend the ridge and re-tile the new slopes (${fmt(infill)} m²).`);
     }
-    ctx.assume(`Partitions framed with studs at ${Math.round(c * 1000)} mm centres, top and bottom plates and one noggin row. Partition labour is included in the roof structure days.`);
+    ctx.assume(`Partitions framed with studs at ${Math.round(c * 1000)} mm centres, top and bottom plates and one noggin row. ${parts ? "Dormer walls are priced per m² of framing." : "Partition labour is included in the roof structure days."}`);
     ctx.scope(`Frame dormer side walls (×2, ${sideSize}) and back wall (${backSize}) ready for windows, insulation and boarding.`, "Roof structure");
   }
 
@@ -520,6 +569,28 @@ export function buildLoft(ctx: Ctx, v: Values) {
   ctx.scope(`Plasterboard and skim the ceilings, slopes, dormer and stud walls; dot & dab and skim the party walls (${fmt(ceiling + slope + dormerWalls + partyWalls)} m² in all).`, S2);
   ctx.scope(`Hang ${fireDoors} FD30 fire door${fireDoors === 1 ? "" : "s"} with closers to the protected stair; fit skirting and ${flooringOptions.find(([k]) => k === str(v, "flooring"))?.[1].toLowerCase() ?? "flooring"} (${fmt(floorArea)} m²).`, S3);
   if (bool(v, "decorate")) ctx.scope("Mist coat and two coats to new plaster; prepare, prime and paint all new woodwork, windows and radiators.", "Decoration");
+}
+
+/**
+ * Roof strip-out by parts. The roof that comes off is measured from the house: the rear slope (loft width × the slope
+ * from ridge to rear eaves, existing pitch taken from the loft height over half the depth) and, for a hip to gable,
+ * each hip end (a triangle on the side wall, plus its two hip lines). Each part has its own price and time.
+ */
+export function stripRoofByParts(ctx: Ctx, v: Values, o: { W: number; L: number; H: number; hips: number; house: string }) {
+  const S = "Roof strip-out";
+  const run = o.L / 2, slant = Math.sqrt(run ** 2 + o.H ** 2);
+  const rear = qty2(o.W * slant), hipArea = qty2(o.hips * o.L * slant / 2), area = qty2(rear + hipArea);
+  const hipLine = Math.sqrt(run ** 2 + run ** 2 + o.H ** 2);
+  const areaText = `rear slope ${fmt(o.W)} × ${fmt(slant)} m = ${fmt(rear)} m²${o.hips ? ` + ${o.hips} hip end${o.hips > 1 ? "s" : ""} × (${fmt(o.L)} × ${fmt(slant)} ÷ 2) = ${fmt(hipArea)} m²` : ""}`;
+  if (bool(v, "stripLoftClear")) ctx.labour(S, "strip_loft_clear", 1, "insulation, stored items, cables, water tank");
+  if (bool(v, "stripProtect")) ctx.labour(S, "strip_protect", 1, "rooms below & debris route");
+  ctx.labour(S, "strip_roof_cover", area, areaText);
+  ctx.labour(S, "strip_roof_structure", area, `${fmt(area)} m² of roof structure`);
+  if (o.hips) ctx.labour(S, "strip_hip_end", o.hips, `${o.hips} hip end${o.hips > 1 ? "s" : ""} (2 hip lines of ${fmt(hipLine)} m each)`);
+  if (bool(v, "stripWeathering")) ctx.labour(S, "strip_temp_weathering", area, `${fmt(area)} m² open at a time, re-dressed daily`);
+  const eaves = qty2(o.W + o.hips * o.L);
+  ctx.labour(S, "strip_eaves", eaves, `rear eaves ${fmt(o.W)} m${o.hips ? ` + hip-end eaves ${o.hips} × ${fmt(o.L)} m` : ""}`);
+  ctx.scope(`Strip out the existing roof in stages: ${bool(v, "stripLoftClear") ? "clear the loft and make the water tank safe, " : ""}${bool(v, "stripProtect") ? "protect the rooms below, " : ""}strip the tiles, battens and felt and cut out the roof structure (${fmt(area)} m²${o.hips ? `, including ${o.hips} hip end${o.hips > 1 ? "s" : ""}` : ""}), take off the fascia and gutter, and keep the roof weathered while it is open. All debris to the skip (${o.house} property).`, S);
 }
 
 /** Roof windows: the large UK08s first, the rest in the chosen size. */

@@ -56,7 +56,7 @@ export async function refreshNow() {
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }
 
-/** Run the monthly update now (re-check links, then look for unlinked materials) – about 2 minutes. */
+/** Run the weekly update now (re-check links, then look for unlinked materials) – about 2 minutes. */
 export async function monthlyRunNow() {
   try {
     await requireCatalogueAdmin();

@@ -1,0 +1,75 @@
+import "server-only";
+import { prisma } from "@/app/lib/db";
+import { roomFields } from "@/app/lib/takeoff/modules/rooms";
+import { workPackages } from "@/app/lib/takeoff/modules/index";
+import type { CustomerTakeoff } from "@/app/lib/takeoff/engine";
+import { takeoffInputSchema } from "@/app/lib/takeoff/schema";
+import { getClientQuote, markSeen, prismaDb, storageReady } from "@/app/lib/takeoff/store";
+import { ClientQuote, type ChoiceField } from "../ClientQuote";
+import { ClientProject } from "../ClientProject";
+import { firstName } from "../PortalParts";
+import { docCategoryLabel } from "@/app/lib/takeoff/job-documents";
+import { jobsAvailable, loadJob } from "@/app/lib/takeoff/jobs.server";
+import { unreadSince } from "@/app/lib/takeoff/jobs-store";
+import { getReview, reviewsReady } from "@/app/lib/reviews/reviews";
+
+
+import { listProfessionals } from "@/app/lib/takeoff/professionals";
+
+/**
+ * The client's quote / project page, exactly as the client sees it. Used by the client's own page and by the office's
+ * "View as client" (adminPreview: nothing can be changed, and nothing is marked as read for the client).
+ */
+export async function clientPortalView({ id, email, tab, givenName, adminPreview = false }: { id: string; email: string; tab?: string; givenName?: string | null; adminPreview?: boolean }) {
+  const db = prismaDb(prisma);
+  if (!(await storageReady(db))) return null;
+  const q = await getClientQuote(db, id, email);
+  if (!q?.version) return null;
+  const jobsOn = q.quote.status === "ACCEPTED" && (await jobsAvailable());
+  const unread = jobsOn ? await unreadSince(db, id, "CLIENT") : 0;
+  if (!adminPreview) await markSeen(db, id, "CLIENT");
+  const customer = q.version.customer as CustomerTakeoff;
+  const input = takeoffInputSchema.parse(q.version.input);
+  // Only the client-choice fields (options and labels) go to the browser – no prices or formulas.
+  const choiceFields: ChoiceField[] = customer.clientChoices.map(c => {
+    const f = (c.scope === "room" ? roomFields : workPackages.find(p => p.id === c.id)?.fields ?? []).find(x => x.key === c.key);
+    return { scope: c.scope, id: c.id, area: c.area, key: c.key, label: c.label, value: c.value, type: f?.type === "text" ? "text" : "select", options: c.options };
+  });
+  const greetingName = firstName(givenName ?? undefined) || firstName(q.quote.clientName);
+  const quoteProps = {
+    id, reference: q.quote.reference, status: q.quote.status, version: q.version.version, customer,
+    property: input.property, siteAddress: q.quote.siteAddress, clientName: q.quote.clientName,
+    choiceFields, acceptedName: q.quote.acceptedName, acceptedAt: q.quote.acceptedAt ? new Date(q.quote.acceptedAt).toISOString() : null,
+    notices: q.unseen.map(u => ({ message: u.message, at: new Date(u.createdAt).toISOString() })),
+    history: q.updates.map(u => ({ kind: u.kind, message: u.message, at: new Date(u.createdAt).toISOString() })),
+  };
+  const quoteView = <ClientQuote {...quoteProps} greetingName={greetingName} adminPreview={adminPreview} />;
+  if (!jobsOn) return quoteView;
+
+  // Accepted: the client's project panel. Only client-safe data goes to the browser (no costs, margins or internal notes).
+  const job = await loadJob(id, { forClient: true });
+  if (!job) return quoteView;
+  const [reviewOn, review, professionals] = await Promise.all([reviewsReady(db), getReview(db, id), listProfessionals(db, id).catch(() => [])]);
+  const c = job.company;
+  return <ClientProject initialTab={tab} greetingName={greetingName} adminPreview={adminPreview} quoteView={<ClientQuote {...quoteProps} embedded adminPreview={adminPreview} />} v={{
+    quoteId: id, reference: q.quote.reference, title: job.docs.title, siteAddress: q.quote.siteAddress, status: job.job.status, startDate: job.docs.start ?? null, finish: job.docs.finish ?? null,
+    progress: { stages: job.progress.stages, percent: job.progress.percent },
+    extType: input.packages?.extension?.enabled ? String(input.packages.extension.values?.extType ?? "REAR") : null,
+    events: job.events.map(e => ({ id: e.id, kind: e.kind, message: e.message, actorKind: e.actorKind, createdAt: new Date(e.createdAt).toISOString() })),
+    photos: job.photos.map(p => ({ id: p.id, url: p.url, caption: p.caption, stage: p.stage, createdAt: new Date(p.createdAt).toISOString() })),
+    documents: job.documents.map(d => ({ id: d.id, title: d.title, category: d.category, categoryLabel: docCategoryLabel(d.category), url: d.url, fileName: d.fileName, sizeBytes: d.sizeBytes, createdAt: new Date(d.createdAt).toISOString() })),
+    actions: job.actions.map(a => ({ id: a.id, kind: a.kind, title: a.title, detail: a.detail, dueDate: a.dueDate, status: a.status, response: a.response })),
+    supplies: job.supplies, money: job.money,
+    payments: job.payments.map(p => ({ id: p.id, amount: p.amount, paidOn: p.paidOn, status: p.status, reference: p.reference })),
+    bank: { accountName: c.accountName || c.registeredName, sortCode: c.sortCode, accountNumber: c.accountNumber, bankName: c.bankName },
+    office: { phone: c.phone, email: c.email, siteManager: c.siteManager, siteManagerPhone: c.siteManagerPhone },
+    contacts: job.job.clientContacts, accessNotes: job.job.accessNotes, unread,
+    portalOn: job.portalOn, requestedStart: job.portal.requestedStart,
+    manager: { name: job.portal.managerName, phone: job.portal.managerPhone, email: job.portal.managerEmail },
+    invoices: job.invoices.map(i => { const r = job.money.rows.find(x => x.n === i.scheduleNo); return { number: i.number, label: i.label, scheduleNo: i.scheduleNo, issuedOn: i.issuedOn, dueOn: i.dueOn, gross: i.gross, balance: r ? r.balance : i.gross }; }),
+    reviewOn, review: review ? { rating: review.rating, title: review.title, body: review.body, displayName: review.displayName, area: review.area, allowPublish: review.allowPublish, status: review.status, reply: review.reply } : null,
+    professionals: professionals.map(p => ({ id: p.id, role: p.role, company: p.company, name: p.name, phone: p.phone, email: p.email, reference: p.reference, notes: p.notes })),
+    contractGross: job.docs.price.gross,
+    snags: job.snags.map(s => ({ id: s.id, title: s.title, detail: s.detail, location: s.location, photoUrl: s.photoUrl, status: s.status, raisedByKind: s.raisedByKind, doneByKind: s.doneByKind, doneAt: s.doneAt ? new Date(s.doneAt).toISOString() : null, createdAt: new Date(s.createdAt).toISOString() })),
+  }} />;
+}

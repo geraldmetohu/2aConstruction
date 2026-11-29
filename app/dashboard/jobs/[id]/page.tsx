@@ -7,6 +7,10 @@ import { markSeen } from "@/app/lib/takeoff/store";
 import { JobWorkspace } from "./JobWorkspace";
 import { documentsReady } from "@/app/lib/takeoff/job-documents";
 import { extrasReady, listExtras } from "@/app/lib/takeoff/extras-store";
+import { resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
+import { latestRateSet } from "@/app/lib/takeoff/store";
+import { customItemSchema } from "@/app/lib/takeoff/schema";
+import { priceList, savedJobsList } from "@/app/lib/takeoff/price-list";
 
 export const metadata: Metadata = { title: "Job" };
 export const dynamic = "force-dynamic";
@@ -20,7 +24,11 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   if (!job?.admin) notFound();
   await markSeen(db(), id, "ADMIN");
   const a = job.admin;
-  const [docsReady, extrasOn, extras] = await Promise.all([documentsReady(db()), extrasReady(db()), listExtras(db(), id).catch(() => [])]);
+  const [docsReady, extrasOn, extras, rates, savedJobs] = await Promise.all([documentsReady(db()), extrasReady(db()), listExtras(db(), id).catch(() => []),
+    resolveTakeoffPrices().then(r => r.rates).catch(() => null),
+    latestRateSet(db()).then(r => z.array(customItemSchema).catch([]).parse((r?.overrides as { savedJobs?: unknown } | null)?.savedJobs ?? [])).catch(() => [])]);
+  // For variations: anything from the price list or your saved jobs, priced with this job's margins.
+  const variationList = [...savedJobsList(savedJobs), ...(rates ? priceList(rates) : [])];
   return <JobWorkspace initialTab={tab} job={{
     quoteId: id, reference: job.quote.reference, status: job.quote.status, clientName: job.quote.clientName, clientEmail: job.quote.clientEmail, siteAddress: job.quote.siteAddress,
     jobStatus: job.job.status, startDate: job.job.startDate ?? job.input.terms.startDate ?? "", contacts: job.job.clientContacts, accessNotes: job.job.accessNotes, phone: job.input.terms.clientPhone,
@@ -46,6 +54,10 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     portalOn: job.portalOn, requestedStart: job.portal.requestedStart,
     manager: { name: job.portal.managerName, phone: job.portal.managerPhone, email: job.portal.managerEmail },
     invoices: job.invoices.map(i => { const r = job.money.rows.find(x => x.n === i.scheduleNo); return { number: i.number, label: i.label, scheduleNo: i.scheduleNo, issuedOn: i.issuedOn, dueOn: i.dueOn, gross: i.gross, balance: r ? r.balance : i.gross, emailed: !!i.emailedAt }; }),
+    professionals: job.professionals.map(p => ({ id: p.id, role: p.role, company: p.company, name: p.name, phone: p.phone, email: p.email, reference: p.reference, notes: p.notes, contactId: p.contactId, addedByKind: p.addedByKind })),
+    shares: job.shares.map(d => ({ kind: d.kind, label: d.label, shared: d.shared, explicit: d.explicit, sharedAt: d.sharedAt ? new Date(d.sharedAt).toISOString() : null, sentAt: d.sentAt ? new Date(d.sentAt).toISOString() : null })),
+    priceList: variationList,
+    margins: { wastePercent: job.input.commercial.wastePercent, contingencyPercent: job.input.commercial.contingencyPercent, markupPercent: job.input.commercial.markupPercent, vatPercent: job.input.commercial.vatPercent },
     snags: job.snags.map(s => ({ id: s.id, title: s.title, detail: s.detail, location: s.location, photoUrl: s.photoUrl, status: s.status, raisedByKind: s.raisedByKind, doneByKind: s.doneByKind, doneAt: s.doneAt ? new Date(s.doneAt).toISOString() : null, createdAt: new Date(s.createdAt).toISOString() })),
   }} />;
 }

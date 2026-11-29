@@ -5,6 +5,8 @@ import { prismaDb } from "@/app/lib/takeoff/store";
 import { getNotifications, getSetting, settingsReady } from "@/app/lib/settings/app-settings";
 import { senderAddress, siteUrl, type Sender } from "@/app/lib/takeoff/mail.server";
 import { NotificationsForm } from "./NotificationsForm";
+import { DefaultDocsForm } from "./DefaultDocsForm";
+import { CLIENT_DOCS, defaultSharedDocs } from "@/app/lib/takeoff/doc-share";
 
 export const metadata: Metadata = { title: "Emails & notifications" };
 export const dynamic = "force-dynamic";
@@ -15,7 +17,7 @@ export default async function NotificationsPage() {
   await requireCatalogueAdmin();
   const db = prismaDb(prisma);
   const ready = await settingsReady(db);
-  const [n, token] = await Promise.all([getNotifications(db), getSetting(db, "calendarToken")]);
+  const [n, token, docDefaults] = await Promise.all([getNotifications(db), getSetting(db, "calendarToken"), defaultSharedDocs(db).catch(() => CLIENT_DOCS.map(([k]) => k))]);
   const base = siteUrl() || "https://2aconstruction.co.uk";
   return (
     <div className="space-y-5 p-6">
@@ -25,6 +27,11 @@ export default async function NotificationsPage() {
       </header>
       {!ready && <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Needs the database update 20261118130000_admin_tools (run <code>npx prisma migrate deploy</code>). Until then the morning list and client reminders are off and portal changes are emailed hourly.</p>}
       <NotificationsForm initial={n} ready={ready} calendarUrl={token ? `${base}/api/calendar/${token}.ics` : null} />
+      <section id="documents" className="rounded-2xl border bg-white p-5">
+        <h2 className="font-bold">Documents the client sees with a new quote</h2>
+        <p className="mt-1 text-sm text-neutral-600">Anything not ticked stays hidden until you share it on the job (Documents tab → What the client can see), where you can also email it to the client later.</p>
+        <DefaultDocsForm docs={CLIENT_DOCS} initial={docDefaults} />
+      </section>
       <section className="rounded-2xl border bg-white p-5">
         <h2 className="font-bold">Who emails come from</h2>
         <p className="mt-1 text-sm text-neutral-600">All on your verified domain, so Resend sends them at no extra cost. Replies go to the office inbox unless you set up those mailboxes. Change any with a MAIL_FROM_… setting in Vercel (e.g. MAIL_FROM_INVOICES).</p>

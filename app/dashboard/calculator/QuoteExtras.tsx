@@ -6,6 +6,8 @@ import { customItemSchema, newRoom, quoteFormatOptions, roomTypeOptions, type Cu
 import { TRADES, type RateBook, type TakeoffResult, type Trade } from "@/app/lib/takeoff/types";
 import type { Field } from "@/app/lib/takeoff/package";
 import { saveJobToLibrary } from "./actions";
+import { PriceListPicker } from "@/app/componets/takeoff/PriceListPicker";
+import { clientRate, priceList } from "@/app/lib/takeoff/price-list";
 
 const field = "mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-200";
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -58,6 +60,7 @@ export function CustomWork({ items, onChange, areas, rates, margins, library = [
 }) {
   const [jobs, setJobs] = useState(library);
   const [note, setNote] = useState("");
+  const list = useMemo(() => priceList(rates), [rates]);
   const set = (id: string, v: Partial<CustomItem>) => onChange(items.map(i => i.id === id ? { ...i, ...v } : i));
   const cm = (1 + margins.contingencyPercent / 100) * (1 + margins.markupPercent / 100), w = 1 + margins.wastePercent / 100;
   const clientPrice = (i: CustomItem) => i.priceMode === "CLIENT" ? (i.price + i.materialPrice) * i.quantity
@@ -103,8 +106,15 @@ export function CustomWork({ items, onChange, areas, rates, margins, library = [
           </div>
         </div>
       ))}
+      <div>
+        <p className="mb-1 text-xs font-semibold text-neutral-700">Add any job from the price list (it's priced with this quote's margins)</p>
+        <PriceListPicker list={list} price={i => clientRate(i, margins)} onPick={i => onChange([...items, customItemSchema.parse({
+          ...newItem(), title: i.name.slice(0, 120), description: `${i.name}.`, trade: i.trade, unit: i.unit.slice(0, 20), quantity: 1, price: i.cost, priceMode: "COST", kind: i.kind,
+          days: Math.round(i.daysPerUnit * 2) / 2, phase: i.kind === "MATERIAL" ? "FIRST_FIX" : "SECOND_FIX",
+        })])} />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => onChange([...items, newItem()])} className="inline-flex items-center gap-2 rounded-full bg-neutral-950 px-4 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" />Add custom job</button>
+        <button onClick={() => onChange([...items, newItem()])} className="inline-flex items-center gap-2 rounded-full bg-neutral-950 px-4 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" />Add your own job</button>
         {jobs.length > 0 && <select className="rounded-full border px-4 py-2 text-sm" value="" onChange={e => { const j = jobs.find(x => x.id === e.target.value); if (j) onChange([...items, { ...j, id: newItem().id }]); }}>
           <option value="">+ Add one of your saved jobs…</option>{jobs.map(j => <option key={j.id} value={j.id}>{j.title} – £{j.price + j.materialPrice}/{j.unit}</option>)}</select>}
       </div>

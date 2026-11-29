@@ -18,8 +18,12 @@ const PACKS: { label: string; kinds: DocKind[] }[] = [
  * Or join: tick several documents (or a ready-made pack) and print / save them as one PDF.
  * The client sees only the documents meant for them (not permits, registers or toolbox talks).
  */
-export function DocumentsViewer({ docs, warnings = [], audience = "admin", note }: { docs: QuoteDocs; warnings?: string[]; audience?: "admin" | "client"; note?: string }) {
-  const kinds = docCatalogue.filter(([, , , client]) => audience === "admin" || client);
+export function DocumentsViewer({ docs, warnings = [], audience = "admin", note, allowed }: {
+  docs: QuoteDocs; warnings?: string[]; audience?: "admin" | "client"; note?: string;
+  /** Client: only the documents the office has shared (the quotation is always shared). */
+  allowed?: string[];
+}) {
+  const kinds = docCatalogue.filter(([k, , , client]) => audience === "admin" || (client && (!allowed || k === "quote" || allowed.includes(k))));
   const [cur, setCur] = useState<DocKind>("quote");
   const [joining, setJoining] = useState(false);
   const [picked, setPicked] = useState<DocKind[]>(["quote", "contract"]);

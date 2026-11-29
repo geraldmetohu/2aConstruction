@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, Banknote, Boxes, FolderKanban, Sparkles, Camera, CircleCheck, ClipboardCheck, ClipboardList, Receipt, UserCog, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Search, HardHat, LogIn, LogOut, Mail, MapPin, MessageSquare, Package, Phone, Printer, Send, Star, Trash2, TriangleAlert, Users,
+  ArrowLeft, Banknote, Boxes, FolderKanban, Sparkles, Camera, CircleCheck, ClipboardCheck, ClipboardList, Receipt, UserCog, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Search, HardHat, LogIn, LogOut, Mail, MapPin, MessageSquare, Package, Phone, Printer, Send, Star, Trash2, TriangleAlert, Users, X,
 } from "lucide-react";
 import { UploadDropzone } from "@/app/lib/uploadthing";
 import type { DueRow, OrderNeed, PayOwed, StageProgress, SupplyNeed } from "@/app/lib/takeoff/jobs";
@@ -20,7 +20,11 @@ import {
   addClientActionAction, addExpenseAction, addPhotosAction, adminCheckInAction, assignWorkerAction, postMessageAction, rateWorkerAction, recordPaymentAction, reviewPaymentAction,
   addDocumentsAction, addSnagAction, issueInvoiceAction, resendInvoiceAction, saveClientInfoAction, setManagerAction, setSnagAction, setClientActionStatusAction, updateDocumentAction, setOrderAction, setStageAction, setSupplyAction, updateJobAction, updatePhotoAction, voidExpenseAction, addExtraAction, removeExtraAction,
   setMaterialsAction, addExtraMaterialAction, removeExtraMaterialAction,
+  saveProfessionalAction, removeProfessionalAction, shareDocumentsAction,
 } from "../actions";
+import { PriceListPicker } from "@/app/componets/takeoff/PriceListPicker";
+import { clientRate, type PriceListItem } from "@/app/lib/takeoff/price-list";
+import { PRO_ROLES, proRoleLabel } from "@/app/lib/takeoff/professional-roles";
 
 type Iso<T, K extends keyof T> = Omit<T, K> & { [P in K]: string };
 type WorkerLite = { id: string; name: string; trade: string; kind: string; payBasis: "DAY" | "JOB"; dayRate: number | null; phone: string; email: string; rating: number | null; active: boolean };
@@ -45,6 +49,13 @@ export interface JobView {
   portalOn: boolean; requestedStart: string | null; manager: { name: string; phone: string; email: string };
   invoices: { number: string; label: string; scheduleNo: number; issuedOn: string; dueOn: string; gross: number; balance: number; emailed: boolean }[];
   snags: SnagView[];
+  /** The client's architect, structural engineer, building control … (also kept in Contacts). */
+  professionals: { id: string; role: string; company: string; name: string; phone: string; email: string; reference: string; notes: string; contactId: string | null; addedByKind: string }[];
+  /** The quote's documents and whether the client can see each one. */
+  shares: { kind: string; label: string; shared: boolean; explicit: boolean; sharedAt: string | null; sentAt: string | null }[];
+  /** Price list + saved jobs, for building variations. */
+  priceList: PriceListItem[];
+  margins: { wastePercent: number; contingencyPercent: number; markupPercent: number; vatPercent: number };
 }
 
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -81,6 +92,7 @@ export function JobWorkspace({ job: j, initialTab }: { job: JobView; initialTab?
             {j.phone && <a className="inline-flex items-center gap-1 font-semibold text-amber-700" href={`tel:${j.phone.replace(/\s/g, "")}`}><Phone className="h-4 w-4" />{j.phone}</a>}
             <a className="inline-flex items-center gap-1 font-semibold text-amber-700" href={`mailto:${j.clientEmail}`}><Mail className="h-4 w-4" />{j.clientEmail}</a>
             <Link className="text-neutral-600 underline" href={`/dashboard/calculator?quote=${j.quoteId}`}>Open quote</Link>
+            <a className="inline-flex items-center gap-1 font-semibold text-neutral-700 underline" href={`/dashboard/client-view/${j.quoteId}`} target="_blank" rel="noreferrer"><Eye className="h-4 w-4" />View as client</a>
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -341,6 +353,7 @@ function DocumentsTab({ j, act, busy }: P) {
   const groups = DOC_CATEGORIES.map(([k, label]) => ({ k, label, docs: shown.filter(d => d.category === k) })).filter(g => g.docs.length);
   return (
     <div className="space-y-4">
+      <SharingCard j={j} act={act} busy={busy} />
       <Card title="Documents we produce" right={<Link href={`/dashboard/jobs/${j.quoteId}/documents`} className={`${btn} bg-neutral-900 text-white`}><ExternalLink className="h-3.5 w-3.5" />Open & print</Link>}>
         <p className="text-sm text-neutral-600">Written automatically from the accepted quote and kept up to date with the start date: client documents, a RAMS for every activity, toolbox talks, induction, permits, registers, Building Regulations checklist and the completion set. The client sees the client documents under “Quote &amp; documents”.</p>
         <div className="mt-3 flex flex-wrap gap-2">{docKinds.map(([k, l]) => <span key={k} className="inline-flex items-center gap-1.5 rounded-full border bg-neutral-50 px-3 py-1 text-xs font-semibold"><FileText className="h-3.5 w-3.5 text-amber-600" />{l}</span>)}</div>
@@ -413,6 +426,7 @@ function ClientTab({ j, act, busy }: P) {
           </div>
           <div className="mt-3"><Feed events={messages} /></div>
         </Card>
+        <ProfessionalsCard j={j} act={act} busy={busy} />
         <Card title="Client contacts & access">
           {contacts.map((c, i) => (
             <div key={i} className="mb-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -426,6 +440,7 @@ function ClientTab({ j, act, busy }: P) {
         </Card>
       </div>
       <div className="space-y-5">
+        <VariationBuilder j={j} act={act} busy={busy} />
         <Card title="Requests to the client">
           <div className="grid gap-2 sm:grid-cols-4">
             <select className={input} value={req.kind} onChange={e => setReq({ ...req, kind: e.target.value })}>
@@ -464,6 +479,105 @@ function ClientTab({ j, act, busy }: P) {
         </Card>
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- Variations
+
+type VLine = { key: string; title: string; quantity: number; unit: string; rate: number };
+/** Build a variation from the price list, your saved jobs, or your own lines; the client approves it in their portal. */
+function VariationBuilder({ j, act, busy }: P) {
+  const [title, setTitle] = useState(""), [why, setWhy] = useState(""), [vat, setVat] = useState(String(j.margins.vatPercent));
+  const [lines, setLines] = useState<VLine[]>([]);
+  const total = Math.round(lines.reduce((s, l) => s + l.quantity * l.rate, 0) * 100) / 100;
+  const set = (k: string, v: Partial<VLine>) => setLines(ls => ls.map(l => l.key === k ? { ...l, ...v } : l));
+  const add = (i?: PriceListItem) => setLines(ls => [...ls, { key: `${Date.now()}${ls.length}`, title: i?.name ?? "", quantity: 1, unit: i?.unit ?? "item", rate: i ? clientRate(i, j.margins) : 0 }]);
+  const unitText = (u: string) => u.replace(/^m2$/, "m²").replace(/^m3$/, "m³");
+  const detail = [why.trim(), lines.length ? lines.map(l => `• ${l.title} – ${Number(l.quantity.toFixed(2))} ${unitText(l.unit)} × ${gbp(l.rate)} = ${gbp(l.quantity * l.rate)}`).join("\n") : ""].filter(Boolean).join("\n\n");
+  const ok = title.trim().length >= 3 && lines.length > 0 && lines.every(l => l.title.trim() && l.quantity > 0 && l.rate >= 0);
+  return (
+    <Card title="Variations (changes to the contract)">
+      <p className="text-xs text-neutral-600">Pick jobs from your price list or saved jobs (priced with this job&apos;s margins) or write your own. The client sees the price and approves or declines it under “Changes” in their portal; approved changes are added to the payment schedule.</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        <input className={`${input} sm:col-span-2`} placeholder="Title – e.g. Close up the old bedroom doorway" value={title} onChange={e => setTitle(e.target.value)} />
+        <label className="flex items-center gap-2 text-xs font-semibold">VAT %<input className={input} inputMode="decimal" value={vat} onChange={e => setVat(e.target.value)} /></label>
+        <textarea className={`${input} sm:col-span-3`} rows={2} placeholder="Why it's needed (the client reads this)" value={why} onChange={e => setWhy(e.target.value)} />
+      </div>
+      <div className="mt-2"><PriceListPicker list={j.priceList} price={i => clientRate(i, j.margins)} onPick={add} /></div>
+      {lines.length > 0 && <ul className="mt-2 space-y-2">{lines.map(l => (
+        <li key={l.key} className="grid grid-cols-6 gap-2 rounded-lg border p-2 text-xs">
+          <input className={`${input} col-span-6 sm:col-span-3`} value={l.title} placeholder="What" onChange={e => set(l.key, { title: e.target.value })} />
+          <input className={input} inputMode="decimal" title="Quantity" value={l.quantity} onChange={e => set(l.key, { quantity: Number(e.target.value) || 0 })} />
+          <input className={input} title="Unit" value={l.unit} onChange={e => set(l.key, { unit: e.target.value || "item" })} />
+          <input className={input} inputMode="decimal" title="Price per unit (client pays, ex VAT)" value={l.rate} onChange={e => set(l.key, { rate: Number(e.target.value) || 0 })} />
+          <span className="col-span-5 self-center text-neutral-600 sm:col-span-5">= {gbp(l.quantity * l.rate)} ex VAT</span>
+          <button onClick={() => setLines(ls => ls.filter(x => x.key !== l.key))} className="justify-self-end text-neutral-400 hover:text-red-700" title="Remove"><X className="h-4 w-4" /></button>
+        </li>))}</ul>}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <button onClick={() => add()} className="text-xs font-semibold text-amber-700">+ Add your own line</button>
+        <p className="text-sm font-semibold">{gbp(total)} + VAT = {gbp(total * (1 + (Number(vat) || 0) / 100))}</p>
+      </div>
+      <button disabled={busy || !ok} onClick={async () => (await act(() => addClientActionAction(j.quoteId, { kind: "VARIATION", title, detail: detail.slice(0, 2000), dueDate: null, price: total, vatPercent: Number(vat) || 0 }),
+        "Variation sent – the client approves or declines it under “Changes” in their portal.")) && (setTitle(""), setWhy(""), setLines([]))} className={`${btn} mt-2 bg-neutral-950 text-white`}>Send to the client for approval</button>
+      {j.variations.count > 0 && <p className="mt-2 rounded bg-emerald-50 px-2 py-1 text-xs text-emerald-900">{j.variations.count} approved: {gbp(j.variations.gross)} inc VAT added to the contract and the payment schedule.</p>}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- The client's professionals
+
+const blankPro = { role: "ARCHITECT", company: "", name: "", phone: "", email: "", reference: "", notes: "" };
+function ProfessionalsCard({ j, act, busy }: P) {
+  const [edit, setEdit] = useState<(typeof blankPro & { id?: string }) | null>(null);
+  return (
+    <Card title="Architect, engineer, building control …" right={<Link href="/dashboard/contacts" className="text-xs font-semibold text-amber-700">Contacts & trades</Link>}>
+      <p className="text-xs text-neutral-600">The client can add these in their portal (Your details). Each one is also saved in Contacts & trades.</p>
+      <ul className="mt-2 divide-y text-sm">{j.professionals.map(p => (
+        <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+          <span className="min-w-0"><span className="block text-[11px] font-bold uppercase text-amber-700">{proRoleLabel(p.role)}{p.addedByKind === "CLIENT" ? " · added by the client" : ""}</span>
+            <span className="block font-semibold">{[p.name, p.company].filter(Boolean).join(" – ")}</span>
+            <span className="block text-xs text-neutral-600">{p.phone && <a className="text-amber-700" href={`tel:${p.phone.replace(/\s/g, "")}`}>{p.phone}</a>}{p.phone && p.email ? " · " : ""}{p.email && <a className="text-amber-700" href={`mailto:${p.email}`}>{p.email}</a>}{p.reference ? ` · ref ${p.reference}` : ""}</span>
+            {p.notes && <span className="block text-xs text-neutral-500">{p.notes}</span>}</span>
+          <span className="flex gap-2"><button onClick={() => setEdit({ ...blankPro, ...p })} className="text-xs font-semibold text-amber-700">Edit</button>
+            <button disabled={busy} onClick={() => { if (confirm("Take off this job? (It stays in Contacts.)")) act(() => removeProfessionalAction(j.quoteId, p.id), "Removed from the job."); }} className="text-xs text-neutral-500">Remove</button></span>
+        </li>))}{!j.professionals.length && <li className="py-2 text-neutral-500">None yet.</li>}</ul>
+      {edit ? <div className="mt-2 grid gap-2 rounded-lg border p-2 sm:grid-cols-2">
+        <select className={input} value={edit.role} onChange={e => setEdit({ ...edit, role: e.target.value })}>{PRO_ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <input className={input} placeholder="Reference / application no." value={edit.reference} onChange={e => setEdit({ ...edit, reference: e.target.value })} />
+        <input className={input} placeholder="Name" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
+        <input className={input} placeholder="Company" value={edit.company} onChange={e => setEdit({ ...edit, company: e.target.value })} />
+        <input className={input} placeholder="Phone" value={edit.phone} onChange={e => setEdit({ ...edit, phone: e.target.value })} />
+        <input className={input} placeholder="Email" value={edit.email} onChange={e => setEdit({ ...edit, email: e.target.value })} />
+        <input className={`${input} sm:col-span-2`} placeholder="Notes" value={edit.notes} onChange={e => setEdit({ ...edit, notes: e.target.value })} />
+        <div className="flex gap-2"><button disabled={busy || !(edit.name.trim() || edit.company.trim())} onClick={async () => { if (await act(() => saveProfessionalAction(j.quoteId, edit), "Saved – also in Contacts & trades.")) setEdit(null); }} className={`${btn} bg-neutral-950 text-white`}>Save</button>
+          <button onClick={() => setEdit(null)} className={`${btn} border`}>Cancel</button></div>
+      </div> : <button onClick={() => setEdit({ ...blankPro })} className="mt-1 text-xs font-semibold text-amber-700">+ Add</button>}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- What the client can see
+
+function SharingCard({ j, act, busy }: P) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const toggle = (k: string) => setPicked(p => p.includes(k) ? p.filter(x => x !== k) : [...p, k]);
+  const day = (d: string | null) => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
+  return (
+    <Card title="What the client can see" right={<a href={`/dashboard/client-view/${j.quoteId}?tab=quote`} target="_blank" rel="noreferrer" className={`${btn} border`}><Eye className="h-3.5 w-3.5" />View as client</a>}>
+      <p className="text-sm text-neutral-600">Share documents now or later. Tick the ones to send and press <strong>Share &amp; email</strong> – the client gets an email and finds them under “Quote &amp; documents”. The quotation is always shared.</p>
+      <ul className="mt-3 divide-y text-sm">{j.shares.map(d => (
+        <li key={d.kind} className="flex flex-wrap items-center gap-3 py-2">
+          <input type="checkbox" className="h-4 w-4 accent-amber-600" disabled={d.kind === "quote"} checked={picked.includes(d.kind)} onChange={() => toggle(d.kind)} aria-label={`Select ${d.label}`} />
+          <span className="min-w-0 flex-1">{d.label}</span>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${d.shared ? "bg-emerald-100 text-emerald-800" : "bg-neutral-100 text-neutral-600"}`}>{d.shared ? `Shared${d.sentAt ? ` · emailed ${day(d.sentAt)}` : d.sharedAt ? ` · ${day(d.sharedAt)}` : !d.explicit ? " (default)" : ""}` : "Not shared yet"}</span>
+          {d.kind !== "quote" && <button disabled={busy} onClick={() => act(() => shareDocumentsAction(j.quoteId, [d.kind], !d.shared, false), d.shared ? "Hidden from the client." : "Shared – the client can see it now.")} className="text-xs font-semibold text-amber-700">{d.shared ? "Hide" : "Share"}</button>}
+        </li>))}</ul>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button disabled={busy || !picked.length} onClick={async () => { if (await act(() => shareDocumentsAction(j.quoteId, picked, true, true), "Shared and emailed to the client.")) setPicked([]); }} className={`${btn} bg-neutral-950 text-white`}><Mail className="h-3.5 w-3.5" />Share &amp; email ({picked.length})</button>
+        <button disabled={busy || !picked.length} onClick={async () => { if (await act(() => shareDocumentsAction(j.quoteId, picked, false, false), "Hidden from the client.")) setPicked([]); }} className={`${btn} border`}><EyeOff className="h-3.5 w-3.5" />Hide</button>
+        <Link href="/dashboard/notifications#documents" className="self-center text-xs text-neutral-500 underline">Default for new quotes</Link>
+      </div>
+    </Card>
   );
 }
 

@@ -17,6 +17,8 @@ import { sendMail, siteUrl } from "@/app/lib/takeoff/mail.server";
 import { addDocuments, updateDocument } from "@/app/lib/takeoff/job-documents";
 import { addExtra, removeExtra } from "@/app/lib/takeoff/extras-store";
 import { addExtraMaterial, materialsReady, removeExtraMaterial, setMaterials, updateExtraMaterial } from "@/app/lib/takeoff/materials";
+import { removeProfessional, saveProfessional } from "@/app/lib/takeoff/professionals";
+import { docLabel, setDefaultSharedDocs, setDocsShared } from "@/app/lib/takeoff/doc-share";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const uuid = z.string().uuid();
@@ -349,4 +351,42 @@ export async function removeExtraMaterialAction(quoteId: string, itemKey: string
     if (!(await removeExtraMaterial(db(), uuid.parse(quoteId), z.string().startsWith("extra:").parse(itemKey)))) throw new StoreError("That extra material was not found.");
   });
   return r.ok ? { ok: true as const, message: "Extra material removed." } : r;
+}
+
+// ---------------------------------------------------------------- The client's professionals
+
+export async function saveProfessionalAction(quoteId: string, raw: unknown) {
+  return run(quoteId, async actor => {
+    const r = await saveProfessional(db(), uuid.parse(quoteId), raw, "ADMIN");
+    await addEvent(db(), quoteId, "CONTACTS", "Project contact saved (architect / engineer / building control …).", "ADMIN", actor, false);
+    return { id: r.id };
+  });
+}
+export async function removeProfessionalAction(quoteId: string, id: string) {
+  return run(quoteId, async () => { await removeProfessional(db(), uuid.parse(quoteId), uuid.parse(id)); });
+}
+
+// ---------------------------------------------------------------- Documents the client can see
+
+/** Share (or hold back) documents. With `email`, the client is told by email that new documents are in their portal. */
+export async function shareDocumentsAction(quoteId: string, kinds: string[], shared: boolean, email: boolean) {
+  return run(quoteId, async actor => {
+    const id = uuid.parse(quoteId);
+    const list = await setDocsShared(db(), id, z.array(z.string().max(40)).max(40).parse(kinds), shared, actor, shared && email);
+    if (!list.length) throw new StoreError("Pick at least one document.");
+    const titles = list.map(docLabel);
+    await addEvent(db(), id, "DOCUMENTS", shared ? `Shared with you: ${titles.join(", ")}.` : `Documents held back: ${titles.join(", ")}.`, "ADMIN", actor, shared);
+    if (shared && email) await notifyClient(db(), id, { kind: "DOCUMENTS", titles });
+    revalidatePath(`/my-quotes/${id}/documents`);
+  });
+}
+
+/** The documents a new quote shares with the client until the office changes them on the job. */
+export async function setDefaultDocumentsAction(kinds: string[]) {
+  try {
+    await requireCatalogueAdmin();
+    await setDefaultSharedDocs(db(), z.array(z.string().max(40)).max(40).parse(kinds));
+    revalidatePath("/dashboard/notifications");
+    return { ok: true as const };
+  } catch (e) { return fail(e); }
 }

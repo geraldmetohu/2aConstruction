@@ -210,16 +210,28 @@ const Tags = ({ r }: { r: { vatPercent?: number; provisional?: boolean } }) => <
 const qty = (q: number, unit: string) => `${Number(q.toFixed(2))}${unit ? ` ${unit}` : ""}`;
 
 /** Scope of works with prices, in the format chosen for this client. Trades are never shown to the client. */
+/** What each trade costs in total (electrics, plumbing, plastering …), already included in the price above. */
+export function ByTrade({ rows, groupBy }: { rows: { trade: string; net: number }[]; groupBy?: string }) {
+  return (
+    <div className="mt-5 break-inside-avoid">
+      <h3 className="font-bold text-[#071a33]">{groupBy === "TRADE" ? "Total for each trade" : "The same price by trade"}</h3>
+      <p className="text-[11px] text-neutral-500">{groupBy === "TRADE" ? "Every room added together for each trade." : "What each trade costs across all the rooms – already included in the total, not extra."}</p>
+      <table className="mt-1 w-full max-w-lg text-xs"><tbody>{rows.map(r => <tr key={r.trade} className="border-b border-neutral-100"><td className="py-1">{r.trade}</td><td className="text-right tabular-nums">{gbp(r.net)}</td></tr>)}</tbody></table>
+    </div>
+  );
+}
+
 export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: QuoteLayout; price: QuoteDocs["price"]; n?: number }) {
   const vb = p.vatBreakdown && p.vatBreakdown.length > 1 ? p.vatBreakdown : null;
-  const totals = (
+  const trades = L.byTrade && L.byTrade.length > 1 && <ByTrade rows={L.byTrade} groupBy={L.groupBy} />;
+  const totals = (<>{trades}
     <table className="ml-auto mt-4 w-full max-w-sm break-inside-avoid text-sm"><tbody>
       {p.discount && <><tr><td className="py-0.5">Subtotal</td><td className="text-right tabular-nums">{gbp(p.discount.netBeforeDiscount)}</td></tr>
         <tr><td className="py-0.5">Less: {p.discount.label}</td><td className="text-right tabular-nums">−{gbp(p.discount.amount)}</td></tr></>}
       <tr><td className="py-0.5 font-semibold">Total (ex VAT)</td><td className="text-right font-semibold tabular-nums">{gbp(p.net)}</td></tr>
       {vb ? vb.map(v => <tr key={v.percent}><td className="py-0.5">VAT at {v.percent}% on {gbp(v.net)}</td><td className="text-right tabular-nums">{gbp(v.vat)}</td></tr>) : <tr><td className="py-0.5">VAT</td><td className="text-right tabular-nums">{gbp(p.vat)}</td></tr>}
       <tr className="border-t-2 border-[#071a33] text-base"><td className="pt-1.5 font-black">Total including VAT</td><td className="pt-1.5 text-right font-black tabular-nums">{gbp(p.gross)}</td></tr>
-    </tbody></table>
+    </tbody></table></>
   );
   const extras = (
     <>

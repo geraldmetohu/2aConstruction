@@ -21,6 +21,10 @@ jobs:
       - run: npm ci
       - name: Prisma client
         run: npx prisma generate
+      # next-env.d.ts is not in git (Next.js writes it during "next build"), so write it here first –
+      # without it the type check fails on GitHub even though the Vercel build passes.
+      - name: Next.js types
+        run: printf '/// <reference types="next" />\n/// <reference types="next/image-types/global" />\n' > next-env.d.ts
       - name: Type check
         run: npx tsc --noEmit -p tsconfig.json
       - name: Tests

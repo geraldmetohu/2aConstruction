@@ -8,7 +8,8 @@ import { isLoftJob, LoftJourney3D } from "@/app/componets/client/LoftJourney3D";
 import { ExtensionJourney3D, isExtensionJob } from "@/app/componets/client/ExtensionJourney3D";
 import type { DueRow, StageProgress, SupplyNeed } from "@/app/lib/takeoff/jobs";
 import type { ClientContact } from "@/app/lib/takeoff/jobs-store";
-import { clientAddSnag, clientAnswer, clientMessage, clientReportPayment, clientSaveInfo, clientSaveReview, clientSetSnag, clientSupply } from "./project-actions";
+import { clientAddSnag, clientAnswer, clientMessage, clientRemoveProfessional, clientReportPayment, clientSaveInfo, clientSaveProfessional, clientSaveReview, clientSetSnag, clientSupply } from "./project-actions";
+import { PRO_ROLES } from "@/app/lib/takeoff/professional-roles";
 
 export interface ClientProjectView {
   quoteId: string; reference: string; title: string; siteAddress: string; status: string; startDate: string | null; finish: string | null;
@@ -28,6 +29,10 @@ export interface ClientProjectView {
   /** The client's review (after handover). */
   reviewOn?: boolean;
   review?: { rating: number; title: string; body: string; displayName: string; area: string; allowPublish: boolean; status: string; reply: string } | null;
+  /** The client's architect, structural engineer, building control … */
+  professionals?: { id: string; role: string; company: string; name: string; phone: string; email: string; reference: string; notes: string }[];
+  /** The contract price (inc VAT) before any changes. */
+  contractGross?: number;
 }
 
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -37,14 +42,18 @@ const input = "w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-base
 const btn = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-bold disabled:opacity-40 sm:min-h-0";
 const stateLabel: Record<DueRow["state"], [string, string]> = { PAID: ["Paid", "bg-emerald-100 text-emerald-800"], PART_PAID: ["Part paid", "bg-sky-100 text-sky-800"], DUE: ["Due soon", "bg-amber-100 text-amber-800"], OVERDUE: ["Overdue", "bg-red-100 text-red-800"], UPCOMING: ["Upcoming", "bg-neutral-100 text-neutral-700"] };
 
-export function ClientProject({ v, quoteView, greetingName = "", initialTab }: { v: ClientProjectView; quoteView: ReactNode; greetingName?: string; initialTab?: string }) {
+export function ClientProject({ v, quoteView, greetingName = "", initialTab, adminPreview = false }: { v: ClientProjectView; quoteView: ReactNode; greetingName?: string; initialTab?: string;
+  /** The office looking at the portal as the client sees it: nothing can be changed. */
+  adminPreview?: boolean }) {
   const router = useRouter();
-  const openActions = v.actions.filter(a => a.status === "OPEN");
+  const variations = v.actions.filter(a => a.kind === "VARIATION" && a.status !== "CANCELLED");
+  const openVariations = variations.filter(a => a.status === "OPEN").length;
+  const openActions = v.actions.filter(a => a.status === "OPEN" && a.kind !== "VARIATION");
   const toOrder = v.supplies.filter(s => s.status === "TO_ORDER");
   const due = v.money.rows.filter(r => r.state === "DUE" || r.state === "OVERDUE");
-  const todo = openActions.length + toOrder.length + due.length;
+  const todo = openActions.length + toOrder.length + due.length + openVariations;
   const openSnags = v.snags.filter(s => s.status === "OPEN").length;
-  const ALL = [["overview", "Overview", House, 0], ["todo", "To do", ListTodo, todo], ["messages", "Messages", MessageSquare, v.unread], ["photos", "Photos", Camera, 0], ["payments", "Payments", Banknote, due.length], ["snags", "Snagging", ClipboardCheck, openSnags], ["details", "Your details", Users, 0], ["quote", "Quote & documents", FileText, 0], ["review", "Your review", Star, 0]] as const;
+  const ALL = [["overview", "Overview", House, 0], ["todo", "To do", ListTodo, todo], ["messages", "Messages", MessageSquare, v.unread], ["photos", "Photos", Camera, 0], ["payments", "Payments", Banknote, due.length], ["variations", "Changes", Receipt, openVariations], ["snags", "Snagging", ClipboardCheck, openSnags], ["details", "Your details", Users, 0], ["quote", "Quote & documents", FileText, 0], ["review", "Your review", Star, 0]] as const;
   const TABS = ALL.filter(([k]) => (k !== "snags" || v.portalOn) && (k !== "review" || (v.reviewOn && v.status === "COMPLETED")));
   type Tab = (typeof ALL)[number][0];
   const [tab, setTabState] = useState<Tab>((TABS.find(([k]) => k === initialTab)?.[0] ?? (todo ? "todo" : "overview")) as Tab);
@@ -66,6 +75,7 @@ export function ClientProject({ v, quoteView, greetingName = "", initialTab }: {
   const officeTel = (v.manager.phone || v.office.siteManagerPhone || v.office.phone).replace(/[^\d+]/g, "");
   const [busy, setBusy] = useState(false);
   const act = async (fn: () => Promise<{ ok: boolean; message?: string }>, done: string) => {
+    if (adminPreview) { setMsg({ ok: false, text: "Preview only – this is what the client sees. Only the client can do this here." }); return false; }
     setBusy(true); const r = await fn(); setBusy(false);
     setMsg(r.ok ? { ok: true, text: done } : { ok: false, text: r.message ?? "Failed" }); if (r.ok) router.refresh(); return r.ok;
   };
@@ -104,8 +114,9 @@ export function ClientProject({ v, quoteView, greetingName = "", initialTab }: {
 
       {tab === "todo" && <div className="space-y-5">
         <section className="rounded-3xl border border-[#071a33]/10 bg-white p-4 shadow-[0_18px_40px_-34px_rgba(7,26,51,.45)] sm:p-6"><h2 className="text-lg font-semibold text-[#071a33]">Questions & decisions for you</h2>
-          {!v.actions.length && <p className="mt-2 text-sm text-neutral-500">Nothing at the moment.</p>}
-          <ul className="mt-3 space-y-4">{v.actions.filter(a => a.status !== "CANCELLED").map(a => <ActionItem key={a.id} a={a} busy={busy} answer={r => act(() => clientAnswer(v.quoteId, a.id, r), "Thank you – your answer has been sent.")} />)}</ul></section>
+          {openVariations > 0 && <button onClick={() => setTab("variations")} className="mt-3 w-full rounded-xl border border-amber-300 bg-amber-50 p-3 text-left text-sm font-semibold text-[#071a33]">{openVariations} change{openVariations === 1 ? "" : "s"} to your contract waiting for you – open Changes</button>}
+          {!v.actions.some(a => a.kind !== "VARIATION") && <p className="mt-2 text-sm text-neutral-500">Nothing at the moment.</p>}
+          <ul className="mt-3 space-y-4">{v.actions.filter(a => a.status !== "CANCELLED" && a.kind !== "VARIATION").map(a => <ActionItem key={a.id} a={a} busy={busy} answer={r => act(() => clientAnswer(v.quoteId, a.id, r), "Thank you – your answer has been sent.")} />)}</ul></section>
         <section className="rounded-3xl border border-[#071a33]/10 bg-white p-4 shadow-[0_18px_40px_-34px_rgba(7,26,51,.45)] sm:p-6"><h2 className="flex items-center gap-2 text-lg font-semibold text-[#071a33]"><ShoppingCart className="h-5 w-5" />Items you order</h2>
           <p className="mt-1 text-sm text-neutral-600">Please order these to the specification shown and tell us when they are ordered and delivered. Not sure? Send us a message before you buy.</p>
           <ul className="mt-3 divide-y">{v.supplies.map(s => (
@@ -129,7 +140,12 @@ export function ClientProject({ v, quoteView, greetingName = "", initialTab }: {
 
       {tab === "review" && <ReviewForm v={v} busy={busy} save={r => act(() => clientSaveReview(v.quoteId, r), "Thank you for your review – it means a lot to us.")} />}
 
-      {tab === "details" && <Details v={v} busy={busy} save={p => act(() => clientSaveInfo(v.quoteId, p), "Saved – thank you.")} />}
+      {tab === "variations" && <Variations v={v} list={variations} busy={busy} answer={(id, r) => act(() => clientAnswer(v.quoteId, id, r), r === "APPROVED" ? "Thank you – the change is approved and added to your payments." : "Thanks – we'll carry on as originally agreed.")} />}
+
+      {tab === "details" && <div className="space-y-5">
+        <Details v={v} busy={busy} save={p => act(() => clientSaveInfo(v.quoteId, p), "Saved – thank you.")} />
+        <Professionals v={v} busy={busy} save={p => act(() => clientSaveProfessional(v.quoteId, p), "Saved – thank you. We've added them to your project.")} remove={id => act(() => clientRemoveProfessional(v.quoteId, id), "Removed.")} />
+      </div>}
 
       {tab === "quote" && <div className="space-y-5">
         {v.documents.length > 0 && <section className="rounded-3xl border border-[#071a33]/10 bg-white p-4 shadow-[0_18px_40px_-34px_rgba(7,26,51,.45)] sm:p-6"><h2 className="text-lg font-semibold text-[#071a33]">Project documents</h2><p className="text-xs text-neutral-500">Plans, certificates and other files we've shared with you.</p>
@@ -363,6 +379,65 @@ function Details({ v, busy, save }: { v: ClientProjectView; busy: boolean; save:
       <button onClick={() => setContacts([...contacts, { name: "", role: "", phone: "", email: "" }])} className="mt-2 text-sm font-semibold text-[#8a6500]">+ Add another contact</button>
       <textarea className={`${input} mt-3`} rows={4} placeholder="Access, parking, key safe, alarm, pets, neighbours…" value={notes} onChange={e => setNotes(e.target.value)} />
       <button disabled={busy} onClick={() => save({ contacts: contacts.filter(c => c.name || c.phone || c.email), accessNotes: notes })} className={`${btn} mt-3 bg-[#071a33] text-white`}><ClipboardList className="h-4 w-4" />Save</button>
+    </section>
+  );
+}
+
+const money2 = (x: number) => Math.round(x * 100) / 100;
+/** Price written on a variation by the office ("Price: £… + VAT at …% = £… including VAT"). */
+const variationGross = (detail: string) => { const m = /= £([\d,]+(?:\.\d{1,2})?) including VAT/.exec(detail); return m ? Number(m[1].replace(/,/g, "")) : null; };
+
+/** Changes to the contract (variations): each with its price, approve or decline, and the new total. */
+function Variations({ v, list, busy, answer }: { v: ClientProjectView; list: ClientProjectView["actions"]; busy: boolean; answer: (id: string, r: string) => Promise<boolean> }) {
+  const approved = list.filter(a => /^APPROVED/.test(a.response));
+  const approvedTotal = money2(approved.reduce((s, a) => s + (variationGross(a.detail) ?? 0), 0));
+  const waiting = list.filter(a => a.status === "OPEN");
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">{([["Original contract", v.contractGross ?? null], ["Approved changes", approvedTotal], ["New total", v.contractGross !== undefined ? money2(v.contractGross + approvedTotal) : null]] as const).map(([l, x]) =>
+        <div key={l} className="min-w-0 rounded-2xl border bg-white p-3 sm:p-4"><p className="truncate text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{l}</p><p className="mt-1 truncate text-lg font-bold tabular-nums text-[#071a33] sm:text-2xl">{x === null ? "—" : gbp(x)}</p><p className="text-[11px] text-neutral-500">inc VAT</p></div>)}</div>
+      <section className="rounded-3xl border border-[#071a33]/10 bg-white p-4 shadow-[0_18px_40px_-34px_rgba(7,26,51,.45)] sm:p-6">
+        <h2 className="text-lg font-semibold text-[#071a33]">Changes to your contract</h2>
+        <p className="mt-1 text-sm text-neutral-600">If something extra is needed, or you ask for a change, we price it here first. Nothing changes until you approve it – approved changes are added to your payments with the next stage payment.</p>
+        {waiting.length > 0 && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-[#8a6500]">{waiting.length} waiting for your answer</p>}
+        <ul className="mt-3 space-y-4">{list.map(a => <ActionItem key={a.id} a={a} busy={busy} answer={r => answer(a.id, r)} />)}
+          {!list.length && <li className="rounded-xl border border-dashed p-4 text-sm text-neutral-500">No changes so far – your price is exactly as agreed.</li>}</ul>
+      </section>
+    </div>
+  );
+}
+
+const blankPro = { role: "ARCHITECT", company: "", name: "", phone: "", email: "", reference: "", notes: "" };
+/** The client's architect, structural engineer, building control and other professionals on the project. */
+function Professionals({ v, busy, save, remove }: { v: ClientProjectView; busy: boolean; save: (p: object) => Promise<boolean>; remove: (id: string) => Promise<boolean> }) {
+  const [edit, setEdit] = useState<(typeof blankPro & { id?: string }) | null>(null);
+  const list = v.professionals ?? [];
+  const label = (r: string) => PRO_ROLES.find(([k]) => k === r)?.[1] ?? r;
+  return (
+    <section className="rounded-3xl border border-[#071a33]/10 bg-white p-4 shadow-[0_18px_40px_-34px_rgba(7,26,51,.45)] sm:p-6"><h2 className="text-lg font-semibold text-[#071a33]">Your architect, engineer & building control</h2>
+      <p className="mt-1 text-sm text-neutral-600">Please add the people working on your project – your architect, structural engineer, building control (with the application number) and party wall surveyor – so we can contact them directly.</p>
+      <ul className="mt-3 divide-y">{list.map(p => (
+        <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+          <span className="min-w-0"><span className="block text-[11px] font-bold uppercase tracking-wide text-[#8a6500]">{label(p.role)}</span>
+            <span className="block font-semibold">{[p.name, p.company].filter(Boolean).join(" – ")}</span>
+            <span className="block text-sm text-neutral-600">{[p.phone, p.email].filter(Boolean).join(" · ")}{p.reference ? ` · Ref ${p.reference}` : ""}</span>
+            {p.notes && <span className="block text-xs text-neutral-500">{p.notes}</span>}</span>
+          <span className="flex gap-2"><button onClick={() => setEdit({ ...blankPro, ...p })} className="text-sm font-semibold text-[#8a6500]">Edit</button>
+            <button disabled={busy} onClick={() => { if (confirm("Remove from your project?")) remove(p.id); }} className="text-sm text-neutral-500">Remove</button></span>
+        </li>))}{!list.length && <li className="py-2 text-sm text-neutral-500">None added yet.</li>}</ul>
+      {edit ? <div className="mt-3 space-y-2 rounded-2xl border p-3">
+        <select className={input} value={edit.role} onChange={e => setEdit({ ...edit, role: e.target.value })}>{PRO_ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <input className={input} placeholder="Name" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
+          <input className={input} placeholder="Company" value={edit.company} onChange={e => setEdit({ ...edit, company: e.target.value })} />
+          <input className={input} type="tel" placeholder="Phone" value={edit.phone} onChange={e => setEdit({ ...edit, phone: e.target.value })} />
+          <input className={input} type="email" placeholder="Email" value={edit.email} onChange={e => setEdit({ ...edit, email: e.target.value })} />
+          <input className={`${input} sm:col-span-2`} placeholder={edit.role === "BUILDING_CONTROL" ? "Application number" : edit.role === "PARTY_WALL_SURVEYOR" ? "Award / notice reference" : "Reference (drawing numbers, job number …)"} value={edit.reference} onChange={e => setEdit({ ...edit, reference: e.target.value })} />
+        </div>
+        <textarea className={input} rows={2} placeholder="Anything else (e.g. best time to call, who the inspector is)" value={edit.notes} onChange={e => setEdit({ ...edit, notes: e.target.value })} />
+        <div className="flex gap-2"><button disabled={busy || !(edit.name.trim() || edit.company.trim())} onClick={async () => { if (await save(edit)) setEdit(null); }} className={`${btn} bg-[#071a33] text-white`}>Save</button>
+          <button onClick={() => setEdit(null)} className={`${btn} border`}>Cancel</button></div>
+      </div> : <button onClick={() => setEdit({ ...blankPro })} className="mt-2 text-sm font-semibold text-[#8a6500]">+ Add architect, engineer, building control …</button>}
     </section>
   );
 }

@@ -15,8 +15,10 @@ export type ChoiceField = { scope: "room" | "package"; id: string; area: string;
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export function ClientQuote({ id, reference, status, version, customer: c, property, siteAddress, clientName, choiceFields, acceptedName, acceptedAt, notices, history, greetingName = "", embedded = false }: {
+export function ClientQuote({ id, reference, status, version, customer: c, property, siteAddress, clientName, choiceFields, acceptedName, acceptedAt, notices, history, greetingName = "", embedded = false, adminPreview = false }: {
   greetingName?: string; embedded?: boolean;
+  /** The office looking at the page as the client sees it: buttons do nothing. */
+  adminPreview?: boolean;
   id: string; reference: string; status: string; version: number; customer: CustomerTakeoff; property: TakeoffInput["property"]; siteAddress: string; clientName: string;
   choiceFields: ChoiceField[]; acceptedName: string | null; acceptedAt: string | null; notices: { message: string; at: string }[]; history: { kind: string; message: string; at: string }[];
 }) {
@@ -37,12 +39,13 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
   const changed = useMemo(() => choiceFields.some(f => (choices[`${f.scope}:${f.id}:${f.key}`] ?? f.value) !== f.value) || extras.some(e => !!picked[e.i] !== e.chosen), [choices, choiceFields, picked, extras]);
   const areas = [...new Set(choiceFields.map(f => f.area))];
 
-  async function check() { setBusy(true); const r = await previewChoices(id, payload()); setBusy(false); if (r.ok) setPreview(r); else setMsg({ ok: false, text: r.message }); }
-  async function confirm() { setBusy(true); const r = await confirmChoices(id, version, payload()); setBusy(false); setMsg(r.ok ? { ok: true, text: "Thank you – your choices are saved and the quote has been updated." } : { ok: false, text: r.message }); setPreview(null); router.refresh(); }
+  const previewOnly = () => { if (adminPreview) setMsg({ ok: false, text: "Preview only – this is what the client sees. Only the client can do this here." }); return adminPreview; };
+  async function check() { if (previewOnly()) return; setBusy(true); const r = await previewChoices(id, payload()); setBusy(false); if (r.ok) setPreview(r); else setMsg({ ok: false, text: r.message }); }
+  async function confirm() { if (previewOnly()) return; setBusy(true); const r = await confirmChoices(id, version, payload()); setBusy(false); setMsg(r.ok ? { ok: true, text: "Thank you – your choices are saved and the quote has been updated." } : { ok: false, text: r.message }); setPreview(null); router.refresh(); }
   const [start, setStart] = useState("");
   const [signature, setSignature] = useState("");
   const [news, setNews] = useState(false);
-  async function accept() { setBusy(true); const r = await acceptClientQuote(id, version, name, agree, start, signature, news); setBusy(false); setMsg(r.ok ? { ok: true, text: `Thank you – you have accepted the quote. ${start ? "We'll confirm your start date shortly." : "We will be in touch to book your start date."}` } : { ok: false, text: r.message }); router.refresh(); }
+  async function accept() { if (previewOnly()) return; setBusy(true); const r = await acceptClientQuote(id, version, name, agree, start, signature, news); setBusy(false); setMsg(r.ok ? { ok: true, text: `Thank you – you have accepted the quote. ${start ? "We'll confirm your start date shortly." : "We will be in touch to book your start date."}` } : { ok: false, text: r.message }); router.refresh(); }
 
   const card = "rounded-2xl border border-[#071a33]/10 bg-white p-5 sm:p-6";
   const h2 = "text-lg font-semibold tracking-[-0.01em] text-[#071a33]";

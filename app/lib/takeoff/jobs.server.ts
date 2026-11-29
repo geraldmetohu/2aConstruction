@@ -1,4 +1,6 @@
 import "server-only";
+import { listProfessionals } from "./professionals";
+import { docShares } from "./doc-share";
 import { prisma } from "@/app/lib/db";
 import type { CustomerTakeoff } from "./engine";
 import { buildDocuments, type QuoteDocs } from "./documents";
@@ -63,8 +65,9 @@ export async function loadJob(quoteId: string, opts: { forClient?: boolean } = {
     }
   }
   const supplyList = clientSupplies(customer, docs.programme, supplies, today);
+  const [professionals, shares] = await Promise.all([listProfessionals(d, quoteId).catch(() => []), docShares(d, quoteId).catch(() => [])]);
   const base = { quote: q.quote, versionNo, job, input, customer, company, docs, today, progress, events, photos, documents, actions, payments, money, supplies: supplyList, portalOn, portal, invoices, snags, schedule,
-    variations: { net: variations.net, gross: variations.gross, count: variations.list.length } };
+    variations: { net: variations.net, gross: variations.gross, count: variations.list.length }, professionals, shares };
   if (opts.forClient) return { ...base, admin: null };
   const result = version.result as TakeoffResult;
   const [savedOrders, expenses, assignments, checkIns, workers, unread, materialRows, materialsOn] = await Promise.all([

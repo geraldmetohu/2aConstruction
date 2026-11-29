@@ -82,6 +82,12 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
     heading("Price");
     for (const a of d.price.areas) line(a.area, gbp(a.net));
   }
+  // The same price by trade (already in the total).
+  if (Lay?.byTrade && Lay.byTrade.length > 1) {
+    room(40 + Lay.byTrade.length * 14); doc.moveDown(0.5);
+    text(Lay.groupBy === "TRADE" ? "Total for each trade" : "The same price by trade – already included in the total, not extra", { size: 9, color: grey, gap: 0.2 });
+    for (const t of Lay.byTrade) line(t.trade, gbp(t.net), { size: 9 });
+  }
   // Totals
   room(90); doc.moveDown(0.3);
   doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(1).strokeColor(ink).stroke(); doc.moveDown(0.3);

@@ -9,6 +9,7 @@ import { addSnag, listSnags, portalReady, setSnagStatus } from "@/app/lib/takeof
 import { notifyOffice } from "@/app/lib/takeoff/notify.server";
 import { getJob, listActions } from "@/app/lib/takeoff/jobs-store";
 import { reviewsReady, saveReview } from "@/app/lib/reviews/reviews";
+import { proRoleLabel, removeProfessional, saveProfessional } from "@/app/lib/takeoff/professionals";
 
 const fail = (e: unknown) => ({ ok: false as const, message: e instanceof StoreError ? e.message : e instanceof z.ZodError ? e.issues.map(i => i.message).join("; ") : "Something went wrong. Please try again or call us." });
 
@@ -111,6 +112,29 @@ export async function clientSaveReview(quoteId: string, raw: unknown) {
     await saveReview(db(), quoteId, p);
     await notifyOffice(db(), quoteId, { kind: "REVIEW", rating: p.rating, body: p.body });
     revalidatePath("/dashboard/reviews");
+    return done(quoteId);
+  } catch (e) { return fail(e); }
+}
+
+/** The client's architect, structural engineer, building control … – saved on the job and in our Contacts. */
+export async function clientSaveProfessional(quoteId: string, raw: unknown) {
+  try {
+    const email = await asClient(quoteId);
+    const isNew = !(raw && typeof raw === "object" && "id" in raw && (raw as { id?: unknown }).id);
+    await saveProfessional(db(), quoteId, raw, "CLIENT");
+    const p = raw as { role?: string; name?: string; company?: string };
+    const who = [p.name, p.company].filter(Boolean).join(", ");
+    await addEvent(db(), quoteId, "CONTACTS", `${isNew ? "Client added" : "Client updated"} their ${proRoleLabel(String(p.role)).toLowerCase()}: ${who}.`, "CLIENT", email, false);
+    if (isNew) await notifyOffice(db(), quoteId, { kind: "PROFESSIONAL", role: proRoleLabel(String(p.role)), name: who });
+    return done(quoteId);
+  } catch (e) { return fail(e); }
+}
+
+export async function clientRemoveProfessional(quoteId: string, id: string) {
+  try {
+    const email = await asClient(quoteId);
+    await removeProfessional(db(), quoteId, z.string().uuid().parse(id));
+    await addEvent(db(), quoteId, "CONTACTS", "Client removed a contact from the project.", "CLIENT", email, false);
     return done(quoteId);
   } catch (e) { return fail(e); }
 }

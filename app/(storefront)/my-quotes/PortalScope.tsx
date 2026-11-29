@@ -55,6 +55,11 @@ export function PortalScope({ layout: L, net, vat, gross, discount, vatBreakdown
           </div>
         ))}
       </div>
+      {L.byTrade && L.byTrade.length > 1 && <div className="mt-6 rounded-xl bg-[#f6f4ef] p-4">
+        <p className="font-semibold text-[#071a33]">{L.groupBy === "TRADE" ? "Total for each trade" : "The same price by trade"}</p>
+        <p className="text-xs text-neutral-500">{L.groupBy === "TRADE" ? "Every room added together for each trade." : "What each trade costs across all the rooms – already included in the total below, not extra."}</p>
+        <dl className="mt-2 space-y-1 text-sm">{L.byTrade.map(t => <div key={t.trade} className="flex justify-between gap-3"><dt>{t.trade}</dt><dd className="tabular-nums font-semibold">{gbp(t.net)}</dd></div>)}</dl>
+      </div>}
       <dl className="mt-6 space-y-1 border-t-2 border-[#071a33] pt-3 text-sm">
         {discount && <><div className="flex justify-between text-neutral-600"><dt>Subtotal</dt><dd className="tabular-nums">{gbp(discount.netBeforeDiscount)}</dd></div>
           <div className="flex justify-between text-emerald-700"><dt>{discount.label}</dt><dd className="tabular-nums">−{gbp(discount.amount)}</dd></div></>}

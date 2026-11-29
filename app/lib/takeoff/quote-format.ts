@@ -53,6 +53,9 @@ export interface QuoteLayout {
   groups: QuoteGroup[];
   options: { title: string; price: number | null; chosen?: boolean }[];
   notes: string;
+  /** The same total split by trade (electrics, plumbing, plastering …), so the client sees what each trade costs
+   *  even when the quote is set out room by room. Adds up to the total ex VAT. Missing on older quotes. */
+  byTrade?: { trade: string; net: number }[];
 }
 
 const SITE_TITLE = "Site set-up & preliminaries";
@@ -215,10 +218,20 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
     if (it) { it.net = money((it.net ?? 0) + drift); it.rate = it.quantity > 0 ? money((it.net ?? 0) / it.quantity) : it.rate; }
   }
 
+  // Totals by trade: every line's selling price under its trade (site set-up on its own), pennies on the largest.
+  const tradeTotals = new Map<string, number>();
+  for (const l of live) {
+    const name = l.phase === "SITE" ? SITE_TITLE : l.trade ? trades[l.trade]?.name ?? l.trade : "General building";
+    tradeTotals.set(name, (tradeTotals.get(name) ?? 0) + (sell.get(l) ?? 0));
+  }
+  const byTrade = [...tradeTotals.entries()].map(([trade, net]) => ({ trade, net: money(net) })).filter(t => t.net !== 0).sort((a, b) => b.net - a.net);
+  const tradeDrift = money(all.reduce((s, r) => s + r.net, 0) - byTrade.reduce((s, t) => s + t.net, 0));
+  if (byTrade.length && tradeDrift) byTrade[0].net = money(byTrade[0].net + tradeDrift);
+
   // What the client sees depends on the format.
   for (const r of all) {
     if (format === "SIMPLE") delete r.items;
     else if (format === "NORMAL") r.items = r.items?.map(({ net: _n, rate: _r, ...i }) => i);
   }
-  return { format, groupBy, intro: wording.intro, groups, options: wording.options, notes: wording.notes };
+  return { format, groupBy, intro: wording.intro, groups, options: wording.options, notes: wording.notes, byTrade };
 }

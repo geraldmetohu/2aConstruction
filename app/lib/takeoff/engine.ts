@@ -81,7 +81,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     let block = new Map<string, number>();
     // The same material twice in one stage (e.g. plasterboard for ceilings, walls and party walls) is one line on the order.
     const merged = new Map<string, { line: TakeoffLine; parts: string[] }>();
-    const mergedLabour = new Map<string, { line: TakeoffLine; formulas: string[] }>();
+    const mergedLabour = new Map<string, { line: TakeoffLine; formulas: (string | undefined)[] }>();
     const touch = (stage: string, weight: number) => { current = stage; block.set(stage, (block.get(stage) ?? 0) + weight); };
     return {
       input, rates,

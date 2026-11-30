@@ -45,25 +45,26 @@ export async function saveSupplierLink(raw: unknown) {
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }
 
-/** Check products not checked in the last 20 hours (up to 40 per click). */
+/** Read every linked product again now (anything not read in the last 15 minutes), 8 at a time. */
 export async function refreshNow() {
   try {
     await requireCatalogueAdmin();
     const db = await ready();
-    const r = await refreshSupplierPrices(db, 40);
+    const r = await refreshSupplierPrices(db, 1000, fetch, 0.25, 8);
     done();
     return { ok: true as const, checked: r.checked, updated: r.ok, failed: r.results.filter(x => !x.ok).map(x => `${x.rateKey} (${supplierName(x.supplier)}): ${x.error}`) };
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }
 
-/** Run the weekly update now (re-check links, then look for unlinked materials) – about 2 minutes. */
+/** Update prices now: read every linked product again, then look for unlinked materials – up to 4 minutes. */
 export async function monthlyRunNow() {
   try {
     await requireCatalogueAdmin();
     const db = await ready();
     const { rates } = await companyRates();
     const materials = Object.entries(rates.materials).filter(([, m]) => m.kind === "MATERIAL" || m.kind === "SUPPORTING").map(([key, m]) => ({ key, name: m.name, unit: m.unit }));
-    const r = await monthlyPriceRun(db, materials, { budgetMs: 100_000 });
+    // Pressing the button reads every linked product again (not just the ones due), then looks for unlinked materials.
+    const r = await monthlyPriceRun(db, materials, { budgetMs: 240_000, recheckHours: 0.25, parallel: 8 });
     done();
     return { ok: true as const, ...r };
   } catch (e) { return { ok: false as const, message: msg(e) }; }

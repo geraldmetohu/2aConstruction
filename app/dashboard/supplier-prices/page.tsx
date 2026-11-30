@@ -8,6 +8,8 @@ import { SupplierLinks } from "./SupplierLinks";
 
 export const metadata: Metadata = { title: "Supplier prices" };
 export const dynamic = "force-dynamic";
+// "Update prices now" reads every linked product again – allow up to 5 minutes.
+export const maxDuration = 300;
 
 export default async function SupplierPricesPage() {
   await requireCatalogueAdmin();

@@ -1504,6 +1504,11 @@ export const defaultRateBook: RateBook = {
     valley_trough_grp: m("GRP valley trough 3 m", "length", 26, "SUPPORTING", false, "Selco: £26.00 ex VAT / £31.20 inc VAT (Nov 2026)"),
     hip_iron: m("Hip iron 300 mm", "each", 3.3, "SUPPORTING", false, "Selco: £3.30 ex VAT / £3.96 inc VAT (Nov 2026)"),
     torch_underlay: m("Torch-on underlay 1 × 16 m", "roll", 71.25, "MATERIAL", false, "Selco: £71.25 ex VAT / £85.50 inc VAT (Nov 2026)"),
+    bitumen_primer_1l: m("Bitumen primer 1 L (≈ 5 m²)", "tin", 10.6, "SUPPORTING", false, "Selco Bond It bitumen primer 1 L: £10.60 ex VAT / £12.72 inc VAT (Nov 2026)"),
+    felt_drip_trim: m("Felt roof drip / fascia trim A200 3 m", "length", 13.25, "SUPPORTING", false, "Selco A200 fascia trim 3 m: £13.25 ex VAT / £15.90 inc VAT (Nov 2026)"),
+    grp_edge_trim: m("GRP raised edge trim B260 3 m", "length", 15.08, "SUPPORTING", false, "Selco B260 raised edge trim 3 m: £15.08 ex VAT / £18.10 inc VAT (Nov 2026)"),
+    grp_fascia_trim: m("GRP drip fascia trim A170 3 m", "length", 12.02, "SUPPORTING", false, "Selco Cure It A170 3 m: £12.02 ex VAT / £14.42 inc VAT (Nov 2026)"),
+    plain_tile: m("Plain roof tile 268 × 165 (tile hanging, to match)", "each", 0.65, "MATERIAL", false, "Selco Redland plain tile 268 × 165: £0.65 ex VAT / £0.78 inc VAT (Nov 2026)"),
     torch_capsheet: m("Torch-on APP cap sheet 1 × 8 m", "roll", 56.97, "MATERIAL", false, "Selco: £56.97 ex VAT / £68.36 inc VAT (Nov 2026)"),
     grp_roof_kit: m("GRP fibreglass roofing kit (Cure It)", "kit", 273.43, "MATERIAL", false, "Selco: £273.43 ex VAT / £328.12 inc VAT (Nov 2026)"),
     grp_resin: m("GRP roofing resin", "tin", 62.9, "MATERIAL", false, "Selco: £62.90 ex VAT / £75.48 inc VAT (Nov 2026)"),
@@ -1676,3 +1681,70 @@ export function mergeRateBook(base: RateBook, overrides: unknown): RateBook {
   }
   return out;
 }
+
+/**
+ * Whole products: how many of a material's units come in one product when no supplier link says so
+ * (a supplier link's pack size always wins). Quantities are rounded up to whole products per job package,
+ * e.g. 52 m² of membrane on 50 m² rolls = 2 rolls.
+ */
+export const PACK_SIZES: Record<string, number> = {
+  vcl: 50, batten_25x50: 4.8, breather_membrane: 50, dpm: 100, render_mesh: 50,
+};
+
+/** Units that are bought whole (a part-used roll, tin or bag is still a whole one). */
+export const WHOLE_UNITS = new Set(["each", "roll", "tin", "bag", "pack", "box", "sheet", "length", "tube", "can", "set", "pair", "kit", "tub", "bottle", "coil", "drum", "pallet", "lengths", "rolls"]);
+
+/**
+ * "Systems" priced per m² are bought as real products: each m² is broken down into rolls, tins, trims and bags,
+ * then rounded up to whole products. a = area in m².
+ */
+export const MATERIAL_KITS: Record<string, (a: number) => [key: string, qty: number, how: string][]> = {
+  felt_system: a => [
+    ["torch_underlay", a * 1.1 / 16, `${fmt1(a)} m² + 10% laps ÷ 16 m² a roll`],
+    ["torch_capsheet", a * 1.1 / 8, `${fmt1(a)} m² + 10% laps ÷ 8 m² a roll`],
+    ["bitumen_primer_1l", a / 5, `${fmt1(a)} m² ÷ 5 m² a litre`],
+    ["felt_drip_trim", 3 * Math.sqrt(a) / 3, `3 edges ≈ ${fmt1(3 * Math.sqrt(a))} m ÷ 3 m lengths`],
+  ],
+  grp_system: a => [
+    ["grp_roof_kit", a / 10, `${fmt1(a)} m² ÷ ≈ 10 m² a kit (resin, matting, topcoat)`],
+    ["grp_fascia_trim", 2 * Math.sqrt(a) / 3, `drip edges ≈ ${fmt1(2 * Math.sqrt(a))} m ÷ 3 m`],
+    ["grp_edge_trim", Math.sqrt(a) / 3, `raised edge ≈ ${fmt1(Math.sqrt(a))} m ÷ 3 m`],
+  ],
+  clad_tile_hanging: a => [
+    ["plain_tile", a * 60 * 1.05, `${fmt1(a)} m² × 60 tiles + 5%`],
+    ["batten_25x50", a * 10, `${fmt1(a)} m² × 10 m (100 mm gauge)`],
+    ["breather_membrane", a * 1.1, `${fmt1(a)} m² + 10% laps`],
+    ["slate_nails", a, `${fmt1(a)} m² nails`],
+  ],
+  clad_slate: a => [
+    ["slate_fibre_cement", a * 13.3 * 1.05, `${fmt1(a)} m² × 13.3 slates + 5%`],
+    ["batten_25x50", a * 4, `${fmt1(a)} m² × 4 m`],
+    ["breather_membrane", a * 1.1, `${fmt1(a)} m² + 10% laps`],
+    ["slate_nails", a, `${fmt1(a)} m² nails & rivets`],
+  ],
+  render_krend: a => [
+    ["hardie_backer_12", a * 1.05 / 0.96, `${fmt1(a)} m² + 5% ÷ 0.96 m² a board`],
+    ["board_screws", a * 25 / 100, `${fmt1(a)} m² × 25 screws ÷ 100 a box`],
+    ["krend_basecoat", a * 6 / 25, `${fmt1(a)} m² × 6 kg ÷ 25 kg a bag`],
+    ["render_mesh", a * 1.1, `${fmt1(a)} m² + 10% laps`],
+    ["krend_silicone_tc15", a * 2.5 / 25, `${fmt1(a)} m² × 2.5 kg ÷ 25 kg a bag`],
+  ],
+  clad_render: a => [
+    ["krend_basecoat", a * 6 / 25, `${fmt1(a)} m² × 6 kg ÷ 25 kg a bag`],
+    ["render_mesh", a * 1.1, `${fmt1(a)} m² + 10% laps`],
+    ["krend_silicone_tc15", a * 2.5 / 25, `${fmt1(a)} m² × 2.5 kg ÷ 25 kg a bag`],
+  ],
+  render_carrier: a => [
+    ["osb_12", a * 1.05 / 2.98, `${fmt1(a)} m² + 5% ÷ 2.98 m² a sheet`],
+    ["breather_membrane", a * 1.1, `${fmt1(a)} m² + 10% laps`],
+    ["batten_25x50", a * 2.5, `${fmt1(a)} m² × 2.5 m (400 mm centres)`],
+    ["hardie_backer_12", a * 1.05 / 0.96, `${fmt1(a)} m² + 5% ÷ 0.96 m² a board`],
+    ["board_screws", a * 25 / 100, `${fmt1(a)} m² × 25 screws ÷ 100 a box`],
+  ],
+  clad_battens: a => [
+    ["breather_membrane", a * 1.1, `${fmt1(a)} m² + 10% laps`],
+    ["batten_25x50", a * 2.5 * 2, `${fmt1(a)} m² × 2.5 m × 2 (battens & counter battens)`],
+  ],
+};
+function fmt1(n: number) { return (Math.round(n * 10) / 10).toString(); }
+

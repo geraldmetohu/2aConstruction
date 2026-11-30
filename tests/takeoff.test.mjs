@@ -55,7 +55,8 @@ test('company demolition price and days depend on house type (one price by house
 test('hip to gable: tile-hung timber gable, front slope re-tiled where needed, scaffold to the side and front', () => {
   const opts = { property: { houseType: 'SEMI_OR_END', width: 5.6, length: 7.8, storeys: 2 } };
   const tile = loft({ loftType: 'HIP_TO_GABLE', gables: 1, loftHeight: 2.3, gableFinish: 'TIMBER_TILE' }, opts);
-  near(key(tile, 'clad_tile_hanging', 'Roof structure').quantity, 7.8 * 2.3 / 2, 'gable area', 0.011);
+  assert.equal(key(tile, 'plain_tile', 'Roof structure').quantity, Math.ceil(Math.round(7.8 * 2.3 / 2 * 100) / 100 * 60 * 1.05), 'gable area × 60 plain tiles + 5%, whole tiles');
+  assert.ok(!key(tile, 'clad_tile_hanging'), 'tile hanging is bought as real products, not one m² line');
   assert.ok(key(tile, 'labour:tile_hanging', 'Roof structure') && !key(tile, 'render_krend'), 'tile hung, not rendered');
   assert.ok(key(tile, 'timber_gable_kit'), 'timber frame');
   const rear = loft({ loftType: 'REAR_DORMER' }, opts);
@@ -1004,7 +1005,7 @@ test('dormer cladding: composite, timber, brick and render on carrier board', ()
   const brick = loft({ cladding: 'BRICK', dormerBrick: 'facing_brick_stock' });
   assert.ok(key(brick, 'facing_brick_stock') && key(brick, 'labour:facing_brickwork'));
   const rend = loft({ cladding: 'RENDER', renderSystem: 'ACRYLIC' });
-  assert.ok(key(rend, 'render_carrier') && key(rend, 'labour:render_board_fit') && key(rend, 'render_acrylic'));
+  assert.ok(key(rend, 'osb_12') && key(rend, 'labour:render_board_fit') && key(rend, 'render_acrylic'));
 });
 
 test('loft fitted out room by room: shell in the loft, finishes from the loft rooms; hatch & ladder option', () => {
@@ -1060,11 +1061,28 @@ test('kitchen in an extension: hob circuit, sockets, spurs, extract and boiler m
   assert.ok(!key(weFit, 'base_unit_mid') && key(weFit, 'labour:kitchen_units'));
 });
 
+test('systems are bought as real products in whole rolls, tins and packs', () => {
+  const felt = loft({ roofFinish: 'FELT' });
+  assert.ok(!key(felt, 'felt_system'), 'no m² felt line');
+  for (const k of ['torch_underlay', 'torch_capsheet', 'bitumen_primer_1l', 'felt_drip_trim']) {
+    const l = key(felt, k); assert.ok(l, k); assert.equal(l.quantity, Math.round(l.quantity), `${k} whole`);
+  }
+  // A supplier link's pack size decides the rolls: 60 m² of membrane on 50 m² rolls = 2 rolls (100 m²).
+  const linked = loft({ roofFinish: 'FELT' }, {}, );
+  const vcl = linked.lines.filter(l => l.rateKey === 'vcl' && l.area === 'Loft conversion');
+  assert.equal(Math.round(sum(vcl, l => l.quantity) % 50), 0, 'vcl in whole 50 m² rolls');
+  const withPack = calc({ packages: { loft: { enabled: true, values: {} } } }, { vcl: { price: 1, source: 'LIVE_SUPPLIER', pack: 25 } });
+  assert.equal(Math.round(sum(withPack.lines.filter(l => l.rateKey === 'vcl'), l => l.quantity) % 25), 0, 'link pack size wins');
+  // The company's own price for the whole system keeps it as one m² line.
+  const own = calc({ packages: { loft: { enabled: true, values: {} } } }, { grp_system: { price: 30, source: 'COMPANY_RATE' } });
+  assert.ok(key(own, 'grp_system') && !key(own, 'grp_roof_kit'));
+});
+
 test('re-roof shapes, valleys, ventilation, structure and stacks', () => {
   const mono = only('roofing', { shape: 'MONO', length: 6, depth: 3 });
   assert.ok(key(mono, 'labour:mono_abutment') && !key(mono, 'ridge_tile'));
   const cx = only('roofing', { shape: 'COMPLEX', roofArea: 150, valleys: 8 });
-  near(key(cx, 'breather_membrane').quantity, Math.ceil(150 * 1.1));
+  near(key(cx, 'breather_membrane').quantity, Math.ceil(150 * 1.1 / 50) * 50, 'membrane in whole 50 m² rolls');
   assert.ok(key(cx, 'grp_valley'));
   assert.ok(key(only('roofing', { structure: 'RENEW' }), 'labour:roof_restructure'));
   assert.ok(key(only('roofing', { chimneyRemove: 1, ventTiles: 3, loftInsulation: true }), 'labour:chimney_stack_remove'));

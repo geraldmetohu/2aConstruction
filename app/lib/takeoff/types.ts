@@ -96,6 +96,8 @@ export interface ResolvedPrice {
   label?: string;       // e.g. "Selco · 28 Oct 2026"
   observedAt?: string;
   imageUrl?: string;
+  /** How many of this material's units come in one product from the supplier (e.g. 50 m² a roll). */
+  pack?: number;
 }
 
 export type PriceTable = Record<string, ResolvedPrice>;

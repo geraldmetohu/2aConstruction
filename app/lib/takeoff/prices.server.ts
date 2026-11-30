@@ -99,7 +99,7 @@ export async function resolveTakeoffPrices(now = new Date()): Promise<{ rates: R
     if (await storageReady(db)) {
       const live = await currentSupplierPrices(db, LIVE_MAX_AGE_DAYS);
       for (const p of live) if (rates.materials[p.rateKey])
-        prices[p.rateKey] = { price: Math.round(p.unitPriceExVat * 100) / 100, source: "LIVE_SUPPLIER", label: `${supplierName(p.supplier)} · ${dateLabel(p.observedAt)}`, observedAt: new Date(p.observedAt).toISOString(), imageUrl: p.imageUrl ?? undefined };
+        prices[p.rateKey] = { price: Math.round(p.unitPriceExVat * 100) / 100, source: "LIVE_SUPPLIER", label: `${supplierName(p.supplier)} · ${dateLabel(p.observedAt)}`, observedAt: new Date(p.observedAt).toISOString(), imageUrl: p.imageUrl ?? undefined, pack: p.packQuantity > 0 ? p.packQuantity : undefined };
       if (!live.length) notes.push("No live supplier prices yet. Link products (or let the weekly run find them) on the Supplier prices page.");
     } else notes.push("Quote saving, saved rates and live supplier prices need the new database tables (migration 20261101120000_add_takeoff_quotes).");
   } catch { notes.push("Live supplier prices are not available right now."); }

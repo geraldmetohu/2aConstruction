@@ -63,11 +63,16 @@ export async function fetchSupplierPrice(link: Pick<LinkRow, "supplier" | "url">
 }
 
 /** Check links not checked for `hours` hours. One request per product, a few at a time, a second apart. */
-export async function refreshSupplierPrices(db: Db, limit = 40, fetcher: typeof fetch = fetch, hours = 20) {
+export async function refreshSupplierPrices(db: Db, limit = 40, fetcher: typeof fetch = fetch, hours = 20, parallel = 4) {
   const due = await linksDue(db, hours, limit);
   const results: { rateKey: string; supplier: string; ok: boolean; price?: number; error?: string }[] = [];
-  for (let i = 0; i < due.length; i += 4) {
-    await Promise.all(due.slice(i, i + 4).map(async link => {
+  // Different merchants in each batch, so no one site gets more than a couple of requests at once.
+  due.sort((a, b) => a.supplier.localeCompare(b.supplier));
+  const order: typeof due = []; const by = new Map<string, typeof due>();
+  for (const l of due) by.set(l.supplier, [...(by.get(l.supplier) ?? []), l]);
+  while (order.length < due.length) for (const list of by.values()) { const l = list.shift(); if (l) order.push(l); }
+  for (let i = 0; i < order.length; i += parallel) {
+    await Promise.all(order.slice(i, i + parallel).map(async link => {
       try {
         const r = await fetchSupplierPrice(link, fetcher);
         // Selco's search gives the ex-VAT price; keep it consistent with how the link was saved.
@@ -80,7 +85,7 @@ export async function refreshSupplierPrices(db: Db, limit = 40, fetcher: typeof 
         results.push({ rateKey: link.rateKey, supplier: link.supplier, ok: false, error });
       }
     }));
-    if (i + 4 < due.length) await sleep(1000);
+    if (i + parallel < order.length) await sleep(parallel > 4 ? 400 : 1000);
   }
   return { checked: results.length, ok: results.filter(r => r.ok).length, results };
 }
@@ -126,13 +131,15 @@ export async function findProduct(db: Db, material: { key: string; name: string;
  * The weekly run (every Monday, and Tuesday to finish): re-check every linked product not checked in the last 6 days,
  * then look for unlinked materials on the merchants chosen, until the time budget runs out.
  */
-export async function monthlyPriceRun(db: Db, materials: { key: string; name: string; unit: string }[], opts: { budgetMs?: number; suppliers?: SupplierId[]; fetcher?: typeof fetch } = {}) {
+export async function monthlyPriceRun(db: Db, materials: { key: string; name: string; unit: string }[], opts: { budgetMs?: number; suppliers?: SupplierId[]; fetcher?: typeof fetch; recheckHours?: number; parallel?: number } = {}) {
   const t0 = Date.now(), budget = opts.budgetMs ?? 250_000, fetcher = opts.fetcher ?? fetch;
+  // Weekly run: products not read for 6 days. "Update prices now": every product not read in the last 15 minutes.
+  const hours = opts.recheckHours ?? 6 * 24, parallel = opts.parallel ?? 4, batch = parallel * 5;
   let checked = 0, updated = 0; const failed: string[] = [];
-  while (Date.now() - t0 < budget * 0.6) {
-    const r = await refreshSupplierPrices(db, 20, fetcher, 6 * 24);
+  while (Date.now() - t0 < budget * 0.75) {
+    const r = await refreshSupplierPrices(db, batch, fetcher, hours, parallel);
     checked += r.checked; updated += r.ok; failed.push(...r.results.filter(x => !x.ok).map(x => `${x.rateKey} (${supplierName(x.supplier)}): ${x.error}`));
-    if (r.checked < 20) break;
+    if (r.checked < batch) break;
   }
   const found: string[] = [], notFound: string[] = [];
   if (await suggestionsReady(db)) {

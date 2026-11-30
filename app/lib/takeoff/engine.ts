@@ -1,4 +1,4 @@
-import { defaultRateBook, isClientFinish, variantGroupOf } from "./ratebook";
+import { defaultRateBook, isClientFinish, variantGroupOf, MATERIAL_KITS, PACK_SIZES, WHOLE_UNITS } from "./ratebook";
 import { takeoffInputSchema, type RoomInput, type TakeoffInput } from "./schema";
 import { fieldVisible, readValues, type Field, type Values, type WorkPackage } from "./package";
 import { workPackages } from "./modules/index";
@@ -95,6 +95,13 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
         const chosen = input.materialChoices[materialKey];
         const useKey = chosen && group && group.keys.includes(chosen) && rates.materials[chosen] ? chosen : rateKey;
         const rate = rates.materials[useKey];
+        // A "system" priced per m² (felt roof, GRP, tile hanging, render…) is bought as real products: rolls, tins, trims, bags.
+        // Kept as one line only when the company has set its own price for the whole system.
+        const kit = MATERIAL_KITS[useKey];
+        if (kit && rate.unit === "m2" && input.priceEdits[useKey] === undefined && prices[useKey]?.source !== "COMPANY_RATE" && prices[useKey]?.source !== "MANUAL") {
+          for (const [k, q, how] of kit(quantity)) if (rates.materials[k] && q > 0) this.material(stage, k, q, `${how} (${rate.name.toLowerCase()}: ${formula})`, undefined, opts);
+          return;
+        }
         const r = resolve(useKey, rate.price, rate.confirmed);
         const buyable = rate.kind === "MATERIAL" || rate.kind === "SUPPORTING";
         const clientSupplied = buyable && (input.labourOnly || (input.clientSupply[materialKey] ?? (opts?.byClient ?? (input.finishesByClient && isClientFinish(useKey)))));
@@ -307,6 +314,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     if (input.terms.startDate && input.terms.startDate > "2027-03-31" && !ewi) warnings.push("The 0% VAT relief for energy-saving materials is due to end on 31 March 2027 – check the VAT rate for work after that date.");
   }
 
+  // Materials are bought whole: a part roll, bag or tin is a whole one (e.g. 52 m² of membrane on 50 m² rolls = 2 rolls).
+  roundToWholeProducts(lines, prices, rates);
+
   const stages = summariseStages(lines);
   const totals = summariseTotals(lines, input);
   const workOnly = Math.ceil(stages.reduce((s, x) => s + x.days, 0));
@@ -507,3 +517,44 @@ export type CustomerTakeoff = ReturnType<typeof customerTakeoff>;
 export function skippedStages(values: Record<string, unknown> | undefined): Set<string> {
   return new Set(String(values?._skip ?? "").split(",").map(x => x.trim()).filter(Boolean));
 }
+
+/**
+ * Rounds each material up to whole products for each area: the pack size comes from the supplier link
+ * (e.g. 50 m² a roll), else the rate book's usual pack, else 1 for things bought by the roll, bag, tin, sheet…
+ * The extra goes on the largest line of that material, with a note in its working.
+ */
+export function roundToWholeProducts(lines: TakeoffLine[], prices: PriceTable, rates: RateBook) {
+  const groups = new Map<string, TakeoffLine[]>();
+  for (const l of lines) {
+    if ((l.kind !== "MATERIAL" && l.kind !== "SUPPORTING") || l.excluded || l.clientSupplied || l.customId || !(l.quantity > 0)) continue;
+    const k = `${l.area}::${l.rateKey}`;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(l);
+  }
+  for (const group of groups.values()) {
+    const L0 = group[0], unit = rates.materials[L0.rateKey]?.unit ?? L0.unit;
+    const linked = prices[L0.rateKey]?.pack;
+    const pack = linked && linked > 0 ? linked : PACK_SIZES[L0.rateKey] ?? (WHOLE_UNITS.has(unit) ? 1 : 0);
+    if (!(pack > 0)) continue;
+    if (pack === 1) {
+      // Bought one at a time (tiles, sheets, rolls, bags): every line is a whole number.
+      for (const L of group) {
+        const whole = Math.ceil(L.quantity - 1e-6);
+        if (whole - L.quantity < 0.005) { L.quantity = whole; continue; }
+        L.quantity = whole;
+        L.total = money(L.quantity * L.unitPrice);
+        L.formula += ` · rounded up to ${whole}${wholeWord(L.unit, whole)}`;
+      }
+      continue;
+    }
+    const sum = group.reduce((s, l) => s + l.quantity, 0);
+    const count = Math.ceil(sum / pack - 1e-6);
+    const extra = Math.round((count * pack - sum) * 100) / 100;
+    if (extra < 0.005) continue;
+    const L = group.reduce((a, b) => (b.quantity > a.quantity ? b : a));
+    L.quantity = Math.round((L.quantity + extra) * 100) / 100;
+    L.total = money(L.quantity * L.unitPrice);
+    L.formula += pack === 1 ? ` · rounded up to ${count} whole` : ` · rounded up to ${count} × ${fmt(pack)} ${unit} (whole products)`;
+  }
+}
+
+const wholeWord = (unit: string, n: number) => unit === "each" || unit === "item" ? " whole" : ` whole ${n === 1 || unit.endsWith("s") ? unit : /(x|sh|ch)$/.test(unit) ? unit + "es" : unit + "s"}`;

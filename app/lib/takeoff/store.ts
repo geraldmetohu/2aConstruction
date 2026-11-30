@@ -284,8 +284,8 @@ export async function latestObservations(db: Sql) {
 
 /** Lowest current ex-VAT price per rate key from successful observations no older than maxAgeDays. */
 export async function currentSupplierPrices(db: Sql, maxAgeDays = 8) {
-  return db.query<{ rateKey: string; supplier: string; unitPriceExVat: number; observedAt: Date; imageUrl: string | null }>(`
-    SELECT DISTINCT ON (o."rateKey") o."rateKey", o."supplier", o."unitPriceExVat"::float8 AS "unitPriceExVat", o."observedAt", o."imageUrl"
+  return db.query<{ rateKey: string; supplier: string; unitPriceExVat: number; observedAt: Date; imageUrl: string | null; packQuantity: number }>(`
+    SELECT DISTINCT ON (o."rateKey") o."rateKey", o."supplier", o."unitPriceExVat"::float8 AS "unitPriceExVat", o."observedAt", o."imageUrl", l."packQuantity"::float8 AS "packQuantity"
     FROM (SELECT DISTINCT ON ("linkId") * FROM "TakeoffPriceObservation" WHERE "status" = 'OK' AND "observedAt" > now() - ($1::int * interval '1 day') ORDER BY "linkId", "observedAt" DESC, ctid DESC) o
     JOIN "TakeoffSupplierLink" l ON l."id" = o."linkId" AND l."active"
     ORDER BY o."rateKey", o."unitPriceExVat" ASC`, [maxAgeDays]);
@@ -297,7 +297,7 @@ export async function linksDue(db: Sql, hours = 20, limit = 40) {
     SELECT l."id"::text AS "id", l."rateKey", l."supplier", l."url", l."packQuantity"::float8 AS "packQuantity", l."vatIncluded", l."active"
     FROM "TakeoffSupplierLink" l
     LEFT JOIN LATERAL (SELECT max("observedAt") AS "at" FROM "TakeoffPriceObservation" o WHERE o."linkId" = l."id") last ON true
-    WHERE l."active" AND (last."at" IS NULL OR last."at" < now() - ($1::int * interval '1 hour'))
+    WHERE l."active" AND (last."at" IS NULL OR last."at" < now() - ($1::float8 * interval '1 hour'))
     ORDER BY last."at" ASC NULLS FIRST LIMIT $2::int`, [hours, limit]);
 }
 

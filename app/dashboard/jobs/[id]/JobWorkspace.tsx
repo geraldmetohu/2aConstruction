@@ -3,14 +3,14 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, Banknote, Boxes, FolderKanban, Sparkles, Camera, CircleCheck, ClipboardCheck, ClipboardList, Receipt, UserCog, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Search, HardHat, LogIn, LogOut, Mail, MapPin, MessageSquare, Package, Phone, Printer, Send, Star, Trash2, TriangleAlert, Users, X,
+  ArrowDown, ArrowLeft, ArrowUp, Banknote, Pin, Boxes, FolderKanban, Sparkles, Camera, CircleCheck, ClipboardCheck, ClipboardList, Receipt, UserCog, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Search, HardHat, LogIn, LogOut, Mail, MapPin, MessageSquare, Package, Phone, Printer, Send, Star, Trash2, TriangleAlert, Users, X,
 } from "lucide-react";
 import { UploadDropzone } from "@/app/lib/uploadthing";
 import type { DueRow, OrderNeed, PayOwed, StageProgress, SupplyNeed } from "@/app/lib/takeoff/jobs";
 import { daysWorked, outOfPhase } from "@/app/lib/takeoff/jobs";
 import type { ExtraRow } from "@/app/lib/takeoff/extras-store";
 import type { MaterialItem, MaterialStage, MaterialStatus } from "@/app/lib/takeoff/materials";
-import { DOC_CATEGORIES, docCategoryLabel, type DocCategory } from "@/app/lib/takeoff/job-documents";
+import { DOC_CATEGORIES, docCategoryLabel, type DocCategory } from "@/app/lib/takeoff/doc-categories";
 import { docKinds } from "@/app/componets/takeoff/QuoteDocuments";
 import { SnagList, type SnagView } from "@/app/componets/takeoff/SnagList";
 import { ConfirmDelete } from "@/app/componets/dashboard/ConfirmDelete";
@@ -18,7 +18,7 @@ import { deleteProjectAction, deleteRecordAction } from "../../delete-actions";
 import type { ActionRow, CheckInRow, ClientContact, ExpenseRow, JobEvent, JobStatus, PaymentRow, AssignmentRow } from "@/app/lib/takeoff/jobs-store";
 import {
   addClientActionAction, addExpenseAction, addPhotosAction, adminCheckInAction, assignWorkerAction, postMessageAction, rateWorkerAction, recordPaymentAction, reviewPaymentAction,
-  addDocumentsAction, addSnagAction, issueInvoiceAction, resendInvoiceAction, saveClientInfoAction, setManagerAction, setSnagAction, setClientActionStatusAction, updateDocumentAction, setOrderAction, setStageAction, setSupplyAction, updateJobAction, updatePhotoAction, voidExpenseAction, addExtraAction, removeExtraAction,
+  addDocumentsAction, addSnagAction, issueInvoiceAction, resendInvoiceAction, saveClientInfoAction, setManagerAction, setSnagAction, setClientActionStatusAction, updateDocumentAction, reorderDocumentsAction, setOrderAction, setStageAction, setSupplyAction, updateJobAction, updatePhotoAction, voidExpenseAction, addExtraAction, removeExtraAction,
   setMaterialsAction, addExtraMaterialAction, removeExtraMaterialAction,
   saveProfessionalAction, removeProfessionalAction, shareDocumentsAction,
 } from "../actions";
@@ -32,7 +32,9 @@ export interface JobView {
   quoteId: string; reference: string; status: string; clientName: string; clientEmail: string; siteAddress: string; jobStatus: JobStatus; startDate: string; contacts: ClientContact[]; accessNotes: string; phone: string;
   progress: { stages: StageProgress[]; percent: number; behind: number };
   events: Iso<JobEvent, "createdAt">[]; photos: { id: string; url: string; caption: string; stage: string; visibleToClient: boolean; favourite: boolean; createdAt: string }[];
-  documents: { id: string; category: string; title: string; fileName: string; url: string; mimeType: string; sizeBytes: number; note: string; visibleToClient: boolean; createdAt: string }[]; docsReady: boolean;
+  documents: { id: string; category: string; title: string; fileName: string; url: string; mimeType: string; sizeBytes: number; note: string; visibleToClient: boolean; createdAt: string; pinned?: boolean; fromClient?: boolean }[]; docsReady: boolean;
+  /** Pinning, own order and client uploads are on (migration 20261201120000_document_order). */
+  docsOrderReady?: boolean;
   actions: (Omit<ActionRow, "createdAt" | "respondedAt"> & { createdAt: string; respondedAt: string | null })[]; supplies: SupplyNeed[];
   money: { rows: DueRow[]; received: number; outstanding: number; reported: number }; payments: Iso<PaymentRow, "createdAt">[];
   finance: { contract: number; net: number; plannedCost: number; spent: number; received: number; profitSoFar: number };
@@ -344,13 +346,30 @@ function PhotosTab({ j, act, busy }: P) {
 const fileSize = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const ext = (name: string) => (name.split(".").pop() || "file").slice(0, 4).toUpperCase();
 
+type DocSort = "ORDER" | "NEWEST" | "OLDEST" | "NAME";
+
 function DocumentsTab({ j, act, busy }: P) {
   const [err, setErr] = useState("");
   const [category, setCategory] = useState<DocCategory>("PLANS");
   const [share, setShare] = useState(false);
   const [q, setQ] = useState("");
-  const shown = j.documents.filter(d => !q || `${d.title} ${d.fileName} ${docCategoryLabel(d.category)}`.toLowerCase().includes(q.toLowerCase()));
+  const [only, setOnly] = useState<string>("");
+  const [sort, setSort] = useState<DocSort>("ORDER");
+  const ordered = j.documents; // pinned first, then our order, then newest (from the server)
+  const sorted = sort === "ORDER" ? ordered : [...ordered].sort((a, b) => sort === "NAME" ? a.title.localeCompare(b.title, "en-GB", { numeric: true })
+    : sort === "NEWEST" ? b.createdAt.localeCompare(a.createdAt) : a.createdAt.localeCompare(b.createdAt));
+  const shown = sorted.filter(d => (!only || (only === "CLIENT" ? d.fromClient : d.category === only)) && (!q || `${d.title} ${d.fileName} ${docCategoryLabel(d.category)}`.toLowerCase().includes(q.toLowerCase())));
   const groups = DOC_CATEGORIES.map(([k, label]) => ({ k, label, docs: shown.filter(d => d.category === k) })).filter(g => g.docs.length);
+  const counts = DOC_CATEGORIES.map(([k, label]) => ({ k, label, n: j.documents.filter(d => d.category === k).length })).filter(c => c.n);
+  const fromClient = j.documents.filter(d => d.fromClient).length;
+  // Move a document up or down within its type: saves the whole type's order.
+  const move = (cat: string, id: string, by: -1 | 1) => {
+    const ids = ordered.filter(d => d.category === cat).map(d => d.id), i = ids.indexOf(id), k = i + by;
+    if (i < 0 || k < 0 || k >= ids.length) return;
+    [ids[i], ids[k]] = [ids[k], ids[i]];
+    act(() => reorderDocumentsAction(j.quoteId, ids));
+  };
+  const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs font-semibold ${on ? "border-neutral-900 bg-neutral-900 text-white" : "bg-white hover:bg-neutral-50"}`;
   return (
     <div className="space-y-4">
       <SharingCard j={j} act={act} busy={busy} />
@@ -378,11 +397,25 @@ function DocumentsTab({ j, act, busy }: P) {
       </Card>
 
       {j.documents.length > 0 && (
-        <div className="relative max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" /><input className={`${input} pl-9`} placeholder="Search documents" value={q} onChange={e => setQ(e.target.value)} /></div>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative w-full max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" /><input className={`${input} pl-9`} placeholder="Search documents" value={q} onChange={e => setQ(e.target.value)} /></div>
+            <label className="flex items-center gap-2 text-xs font-semibold">Sort
+              <select className="rounded-lg border px-2 py-1.5 text-xs" value={sort} onChange={e => setSort(e.target.value as DocSort)}>
+                <option value="ORDER">Pinned & your order</option><option value="NEWEST">Newest first</option><option value="OLDEST">Oldest first</option><option value="NAME">Name A–Z</option></select></label>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button onClick={() => setOnly("")} className={chip(!only)}>All ({j.documents.length})</button>
+            {counts.map(c => <button key={c.k} onClick={() => setOnly(only === c.k ? "" : c.k)} className={chip(only === c.k)}>{c.label} ({c.n})</button>)}
+            {fromClient > 0 && <button onClick={() => setOnly(only === "CLIENT" ? "" : "CLIENT")} className={chip(only === "CLIENT")}>From the client ({fromClient})</button>}
+          </div>
+          {sort === "ORDER" && j.docsOrderReady && <p className="text-[11px] text-neutral-500">Pin the ones you open most; use the arrows to put each type in the order you want. The client sees the same order.</p>}
+          {!j.docsOrderReady && <p className="text-[11px] text-amber-800">Pinning, your own order and client uploads need migration <code>20261201120000_document_order</code>.</p>}
+        </div>
       )}
       {groups.map(g => (
         <Card key={g.k} title={`${g.label} (${g.docs.length})`}>
-          <ul className="divide-y">{g.docs.map(d => (
+          <ul className="divide-y">{g.docs.map((d, i) => (
             <li key={d.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
               <a href={d.url} target="_blank" rel="noreferrer" className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-neutral-900 text-[10px] font-black text-amber-400">
                 {/^image\//.test(d.mimeType) ? <img src={d.url} alt="" className="h-full w-full object-cover" loading="lazy" /> : ext(d.fileName)}
@@ -390,19 +423,28 @@ function DocumentsTab({ j, act, busy }: P) {
               <ConfirmDelete small label="" word="DELETE" title="Delete this document?" what={[d.title || d.fileName, "It disappears from the client's portal too"]} run={t => deleteRecordAction("document", d.id, t)} />
               <div className="min-w-0 flex-1">
                 <input className={`${input} font-semibold`} defaultValue={d.title} onBlur={e => e.target.value.trim() && e.target.value !== d.title && act(() => updateDocumentAction(j.quoteId, d.id, { title: e.target.value }))} />
-                <p className="mt-1 truncate text-[11px] text-neutral-500">{d.fileName} · {fileSize(d.sizeBytes)} · {when(d.createdAt)}</p>
+                <p className="mt-1 truncate text-[11px] text-neutral-500">{d.fromClient && <span className="mr-1 rounded bg-sky-100 px-1.5 py-0.5 font-bold text-sky-800">From the client</span>}{d.pinned && <span className="mr-1 rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-800">Pinned</span>}{d.fileName} · {fileSize(d.sizeBytes)} · {when(d.createdAt)}</p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
+                {j.docsOrderReady && <>
+                  <button disabled={busy} onClick={() => act(() => updateDocumentAction(j.quoteId, d.id, { pinned: !d.pinned }), d.pinned ? "Unpinned." : "Pinned to the top.")} title={d.pinned ? "Unpin" : "Pin to the top"} className={`${btn} ${d.pinned ? "bg-amber-400" : "border"}`}><Pin className="h-3.5 w-3.5" /></button>
+                  {sort === "ORDER" && <>
+                    <button disabled={busy || i === 0} onClick={() => move(g.k, d.id, -1)} title="Move up" aria-label="Move up" className={`${btn} border disabled:opacity-30`}><ArrowUp className="h-3.5 w-3.5" /></button>
+                    <button disabled={busy || i === g.docs.length - 1} onClick={() => move(g.k, d.id, 1)} title="Move down" aria-label="Move down" className={`${btn} border disabled:opacity-30`}><ArrowDown className="h-3.5 w-3.5" /></button>
+                  </>}
+                </>}
                 <select aria-label="Type" className="rounded-lg border px-2 py-1 text-xs" value={d.category} disabled={busy} onChange={e => act(() => updateDocumentAction(j.quoteId, d.id, { category: e.target.value }))}>{DOC_CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
                 <a href={d.url} target="_blank" rel="noreferrer" className={`${btn} border`}><FolderOpen className="h-3.5 w-3.5" />Open</a>
-                <button disabled={busy} onClick={() => act(() => updateDocumentAction(j.quoteId, d.id, { visibleToClient: !d.visibleToClient }), d.visibleToClient ? "Hidden from the client." : "Shared – the client has been notified in their panel.")} className={`${btn} ${d.visibleToClient ? "bg-emerald-600 text-white" : "border"}`}>{d.visibleToClient ? <><Eye className="h-3.5 w-3.5" />Client sees</> : <><EyeOff className="h-3.5 w-3.5" />Private</>}</button>
+                {d.fromClient ? <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800"><Eye className="h-3.5 w-3.5" />Client's own</span>
+                  : <button disabled={busy} onClick={() => act(() => updateDocumentAction(j.quoteId, d.id, { visibleToClient: !d.visibleToClient }), d.visibleToClient ? "Hidden from the client." : "Shared – the client has been notified in their panel.")} className={`${btn} ${d.visibleToClient ? "bg-emerald-600 text-white" : "border"}`}>{d.visibleToClient ? <><Eye className="h-3.5 w-3.5" />Client sees</> : <><EyeOff className="h-3.5 w-3.5" />Private</>}</button>}
                 <button disabled={busy} onClick={() => confirm("Remove this document from the job? (It is hidden, not deleted.)") && act(() => updateDocumentAction(j.quoteId, d.id, { hidden: true }))} className={`${btn} border text-red-700`} aria-label="Remove"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
             </li>
           ))}</ul>
         </Card>
       ))}
-      {j.docsReady && !j.documents.length && <p className="text-sm text-neutral-500">No documents uploaded yet. Add the drawings, structural calcs, Building Control approvals, signed contract and certificates as they arrive.</p>}
+      {j.docsReady && !j.documents.length && <p className="text-sm text-neutral-500">No documents uploaded yet. Add the drawings, structural calcs, Building Control approvals, signed contract and certificates as they arrive – the client can upload their plans from their client area too.</p>}
+      {j.documents.length > 0 && !groups.length && <p className="text-sm text-neutral-500">Nothing matches.</p>}
     </div>
   );
 }

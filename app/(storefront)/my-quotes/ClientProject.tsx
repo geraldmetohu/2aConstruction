@@ -10,12 +10,13 @@ import type { DueRow, StageProgress, SupplyNeed } from "@/app/lib/takeoff/jobs";
 import type { ClientContact } from "@/app/lib/takeoff/jobs-store";
 import { clientAddSnag, clientAnswer, clientMessage, clientRemoveProfessional, clientReportPayment, clientSaveInfo, clientSaveProfessional, clientSaveReview, clientSetSnag, clientSupply } from "./project-actions";
 import { PRO_ROLES } from "@/app/lib/takeoff/professional-roles";
+import { ClientDocuments, type ClientDocumentView } from "@/app/componets/takeoff/ClientDocuments";
 
 export interface ClientProjectView {
   quoteId: string; reference: string; title: string; siteAddress: string; status: string; startDate: string | null; finish: string | null;
   progress: { stages: StageProgress[]; percent: number }; events: { id: string; kind: string; message: string; actorKind: string; createdAt: string }[];
   photos: { id: string; url: string; caption: string; stage: string; createdAt: string }[];
-  documents: { id: string; title: string; category: string; categoryLabel: string; url: string; fileName: string; sizeBytes: number; createdAt: string }[];
+  documents: ClientDocumentView[];
   actions: { id: string; kind: string; title: string; detail: string; dueDate: string | null; status: string; response: string }[];
   supplies: SupplyNeed[]; money: { rows: DueRow[]; received: number; outstanding: number; reported: number };
   payments: { id: string; amount: number; paidOn: string; status: string; reference: string }[];
@@ -148,11 +149,7 @@ export function ClientProject({ v, quoteView, greetingName = "", initialTab, adm
       </div>}
 
       {tab === "quote" && <div className="space-y-5">
-        {v.documents.length > 0 && <section className="rounded-3xl border border-[#071a33]/10 bg-white p-4 shadow-[0_18px_40px_-34px_rgba(7,26,51,.45)] sm:p-6"><h2 className="text-lg font-semibold text-[#071a33]">Project documents</h2><p className="text-xs text-neutral-500">Plans, certificates and other files we've shared with you.</p>
-          <ul className="mt-3 divide-y">{v.documents.map(d => <li key={d.id}><a href={d.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 py-3 hover:bg-neutral-50">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-neutral-900 text-[10px] font-bold uppercase text-amber-400">{(d.fileName.split(".").pop() || "file").slice(0, 4)}</span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{d.title}</span><span className="block text-xs text-neutral-500">{d.categoryLabel} · {when(d.createdAt)}{d.sizeBytes ? ` · ${d.sizeBytes > 1048576 ? `${(d.sizeBytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(d.sizeBytes / 1024))} KB`}` : ""}</span></span>
-            <span className="text-xs font-bold text-[#8a6500]">Open</span></a></li>)}</ul></section>}
+        <ClientDocuments quoteId={v.quoteId} documents={v.documents} adminPreview={adminPreview} />
         {quoteView}</div>}
     </main>
 

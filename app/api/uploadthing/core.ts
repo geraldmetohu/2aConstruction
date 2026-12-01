@@ -120,6 +120,15 @@ export const ourFileRouter = {
     .middleware(requireAdmin)
     .onUploadComplete(onComplete),
 
+  /* Plans and documents from the client's portal: any signed-in account (the save checks the project is theirs). */
+  clientDocumentUploader: f({
+    pdf: { maxFileSize: "64MB", maxFileCount: 10 },
+    image: { maxFileSize: "32MB", maxFileCount: 10 },
+    blob: { maxFileSize: "64MB", maxFileCount: 10 },
+  })
+    .middleware(requireSignedIn)
+    .onUploadComplete(onComplete),
+
   snagPhotoRoute: f({
     image: { maxFileSize: "16MB", maxFileCount: 1 }, // shrunk in the browser before upload
   })

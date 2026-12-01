@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, Calculator, ChevronDown, ChevronUp, ClipboardList, Copy, FileText, HardHat, History, House, LayoutList,
+  AlertTriangle, Calculator, ChevronDown, ChevronUp, ClipboardList, Copy, FileText, FolderOpen, HardHat, History, House, LayoutList,
   Eye, EyeOff, Lock, PenLine, Plus, Printer, RotateCcw, Save, Send, Settings2, Trash2, Users, Wrench,
 } from "lucide-react";
 import { calculateTakeoff, customerTakeoff } from "@/app/lib/takeoff/engine";
@@ -200,6 +200,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
           {!accepted && <button disabled={!storage || !!saving || (saved ? !dirty || reason.trim().length < 3 : false)} onClick={save} className={`${btn} ${sent ? "bg-amber-500 text-neutral-950" : "bg-neutral-950 text-white"}`} title={storage ? "" : "Needs the new database tables"}>
             <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? "Save & notify client" : "Save draft"}</button>}
           {saved && saved.status === "DRAFT" && <button disabled={dirty || !!saving} onClick={send} className={`${btn} border border-amber-500 text-amber-700`} title={dirty ? "Save first" : ""}><Send className="h-4 w-4" />{saving === "send" ? "Sending…" : "Send to client"}</button>}
+          {saved && <a href={`/dashboard/jobs/${saved.id}?tab=documents`} className={`${btn} border`} title="Plans, drawings and files – yours and the client's"><FolderOpen className="h-4 w-4" />Plans &amp; files</a>}
           {saved && <a href={`/dashboard/calculator/pdf?quote=${saved.id}`} target="_blank" rel="noopener noreferrer" className={`${btn} border`} title={dirty ? "PDF of the last saved version" : ""}><FileText className="h-4 w-4" />PDF</a>}
           <button onClick={() => { if (!dirty || confirm("Start a new quote? Unsaved changes will be lost.")) { try { localStorage.removeItem(STORAGE); } catch { /* */ } router.push("/dashboard/calculator"); if (!saved) { setInput(fresh()); setClient({ name: "", email: "", address: "" }); setDirty(false); } } }} className={`${btn} border`}><RotateCcw className="h-4 w-4" />New</button>
         </div>

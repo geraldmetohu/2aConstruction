@@ -56,4 +56,57 @@ await test('upload, share and hide', async () => {
   await assert.rejects(docs.addDocuments(db, Q, [{ url: 'http://bad', fileName: 'x', mimeType: '', sizeBytes: 0, category: 'OTHER' }], 'admin'));
 });
 
+await test('before the ordering migration: no client uploads, office order still works by date', async () => {
+  assert.equal(await docs.documentOrderReady(db), false);
+  await assert.rejects(docs.addDocuments(db, Q, [{ url: 'https://x/c.pdf', fileName: 'c.pdf', mimeType: 'application/pdf', sizeBytes: 1, category: 'PLANS' }], 'jane@example.com', 'CLIENT'), /email your plans/);
+  await assert.rejects(docs.reorderDocuments(db, Q, []), /20261201120000_document_order/);
+  const list = await docs.listDocuments(db, Q);
+  assert.ok(list.every(d => d.pinned === false && d.uploadedByKind === 'ADMIN'));
+});
+
+const order = mig('20261201120000_document_order');
+await pg.exec(order); await pg.exec(order);
+
+await test('ordering migration only adds', async () => {
+  assert.equal(/\b(DROP|DELETE FROM|TRUNCATE|RENAME)\b/i.test(order), false);
+  assert.equal(await docs.documentOrderReady(db), true);
+  assert.equal((await db.query(`SELECT count(*)::int n FROM "TakeoffJobDocument"`))[0].n, 2, 'existing documents kept');
+});
+
+await test('the client uploads plans: they see them, the office is told, private office files stay private', async () => {
+  await docs.addDocuments(db, Q, [{ url: 'https://x/private.pdf', fileName: 'private.pdf', mimeType: 'application/pdf', sizeBytes: 1, category: 'CONTRACT' }], 'admin');
+  await docs.addDocuments(db, Q, [{ url: 'https://x/architect-plans.pdf', fileName: 'architect-plans.pdf', mimeType: 'application/pdf', sizeBytes: 5, category: 'PLANS', visibleToClient: false }], 'jane@example.com', 'CLIENT');
+  const mine = (await docs.listDocuments(db, Q, true)).filter(d => d.uploadedByKind === 'CLIENT');
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].visibleToClient, true, 'a client always sees their own upload');
+  assert.ok(!(await docs.listDocuments(db, Q, true)).some(d => d.title === 'private'));
+  assert.ok((await docs.listDocuments(db, Q)).some(d => d.title === 'private'), 'the office sees everything');
+  const ev = await jobs.listEvents(db, Q);
+  assert.ok(ev.some(e => e.actorKind === 'CLIENT' && /You uploaded 1 document \(Architectural plans/.test(e.message)));
+});
+
+await test('the office pins and orders documents; the client sees the same order', async () => {
+  await docs.addDocuments(db, Q, [
+    { url: 'https://x/p1.pdf', fileName: 'p1.pdf', mimeType: 'application/pdf', sizeBytes: 1, category: 'PLANS', visibleToClient: true },
+    { url: 'https://x/p2.pdf', fileName: 'p2.pdf', mimeType: 'application/pdf', sizeBytes: 1, category: 'PLANS', visibleToClient: true },
+  ], 'admin');
+  const plans = async (client = false) => (await docs.listDocuments(db, Q, client)).filter(d => d.category === 'PLANS').map(d => d.title);
+  const ids = Object.fromEntries((await docs.listDocuments(db, Q)).map(d => [d.title, d.id]));
+  await docs.reorderDocuments(db, Q, [ids.p1, ids['architect plans'], ids.p2]);
+  assert.deepEqual(await plans(), ['p1', 'architect plans', 'p2']);
+  await docs.updateDocument(db, Q, ids.p2, { pinned: true }, 'admin');
+  assert.deepEqual(await plans(), ['p2', 'p1', 'architect plans'], 'pinned first');
+  assert.deepEqual(await plans(true), ['p2', 'p1', 'architect plans'], 'client sees the same order');
+  await assert.rejects(docs.reorderDocuments(db, Q, [ids.p1, '00000000-0000-0000-0000-000000000000']), /not found/);
+  const other = await store.createQuote(db, { clientName: 'Bob', clientEmail: 'bob@example.com', siteAddress: '2 Low St' }, { input: {}, result: { totals: { gross: 1 } }, customer: { gross: 1 }, rates: {}, prices: {} }, 'admin');
+  await assert.rejects(docs.reorderDocuments(db, other.id, [ids.p1]), /not found/, "another project's documents can't be moved");
+});
+
+await test('the office can still delete a client upload for good', async () => {
+  const del = load('app/lib/takeoff/delete-store.ts');
+  const d = (await docs.listDocuments(db, Q)).find(x => x.uploadedByKind === 'CLIENT');
+  await del.deleteRecord(db, 'document', d.id);
+  assert.equal((await docs.listDocuments(db, Q)).some(x => x.id === d.id), false);
+});
+
 console.log(`\n${passed} job document tests passed`);

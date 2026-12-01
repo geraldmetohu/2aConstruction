@@ -8,7 +8,8 @@ import { getClientQuote, markSeen, prismaDb, storageReady } from "@/app/lib/take
 import { ClientQuote, type ChoiceField } from "../ClientQuote";
 import { ClientProject } from "../ClientProject";
 import { firstName } from "../PortalParts";
-import { docCategoryLabel } from "@/app/lib/takeoff/job-documents";
+import { docCategoryLabel, listDocuments } from "@/app/lib/takeoff/job-documents";
+import { ClientDocuments, type ClientDocumentView } from "@/app/componets/takeoff/ClientDocuments";
 import { jobsAvailable, loadJob } from "@/app/lib/takeoff/jobs.server";
 import { unreadSince } from "@/app/lib/takeoff/jobs-store";
 import { getReview, reviewsReady } from "@/app/lib/reviews/reviews";
@@ -43,8 +44,15 @@ export async function clientPortalView({ id, email, tab, givenName, adminPreview
     notices: q.unseen.map(u => ({ message: u.message, at: new Date(u.createdAt).toISOString() })),
     history: q.updates.map(u => ({ kind: u.kind, message: u.message, at: new Date(u.createdAt).toISOString() })),
   };
+  // Plans & documents: what we shared plus what the client uploaded (before and after accepting).
+  const docView = (d: Awaited<ReturnType<typeof listDocuments>>[number]): ClientDocumentView => ({ id: d.id, title: d.title, category: d.category, categoryLabel: docCategoryLabel(d.category), url: d.url, fileName: d.fileName,
+    sizeBytes: d.sizeBytes, createdAt: new Date(d.createdAt).toISOString(), mine: d.uploadedByKind === "CLIENT", pinned: d.pinned });
+  if (!jobsOn) {
+    const docs = q.quote.status === "DRAFT" ? [] : await listDocuments(db, id, true).catch(() => []);
+    return <ClientQuote {...quoteProps} greetingName={greetingName} adminPreview={adminPreview}
+      plans={q.quote.status === "DRAFT" ? undefined : <ClientDocuments quoteId={id} documents={docs.map(docView)} adminPreview={adminPreview} />} />;
+  }
   const quoteView = <ClientQuote {...quoteProps} greetingName={greetingName} adminPreview={adminPreview} />;
-  if (!jobsOn) return quoteView;
 
   // Accepted: the client's project panel. Only client-safe data goes to the browser (no costs, margins or internal notes).
   const job = await loadJob(id, { forClient: true });
@@ -57,7 +65,7 @@ export async function clientPortalView({ id, email, tab, givenName, adminPreview
     extType: input.packages?.extension?.enabled ? String(input.packages.extension.values?.extType ?? "REAR") : null,
     events: job.events.map(e => ({ id: e.id, kind: e.kind, message: e.message, actorKind: e.actorKind, createdAt: new Date(e.createdAt).toISOString() })),
     photos: job.photos.map(p => ({ id: p.id, url: p.url, caption: p.caption, stage: p.stage, createdAt: new Date(p.createdAt).toISOString() })),
-    documents: job.documents.map(d => ({ id: d.id, title: d.title, category: d.category, categoryLabel: docCategoryLabel(d.category), url: d.url, fileName: d.fileName, sizeBytes: d.sizeBytes, createdAt: new Date(d.createdAt).toISOString() })),
+    documents: job.documents.map(docView),
     actions: job.actions.map(a => ({ id: a.id, kind: a.kind, title: a.title, detail: a.detail, dueDate: a.dueDate, status: a.status, response: a.response })),
     supplies: job.supplies, money: job.money,
     payments: job.payments.map(p => ({ id: p.id, amount: p.amount, paidOn: p.paidOn, status: p.status, reference: p.reference })),

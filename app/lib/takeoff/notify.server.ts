@@ -97,7 +97,8 @@ export type OfficeEvent =
   | { kind: "SUPPLY"; label: string; status: string }
   | { kind: "QUOTE_SENT"; emailed: boolean; pdf?: Buffer | null }
   | { kind: "REVIEW"; rating: number; body: string }
-  | { kind: "PROFESSIONAL"; role: string; name: string };
+  | { kind: "PROFESSIONAL"; role: string; name: string }
+  | { kind: "DOCUMENTS"; category: string; titles: string[] };
 
 /** Tell the office (CONTACT_TO / ADMIN_EMAILS) about something the client did that needs us. */
 export async function notifyOffice(db: Sql, quoteId: string, e: OfficeEvent) {
@@ -117,6 +118,7 @@ export async function notifyOffice(db: Sql, quoteId: string, e: OfficeEvent) {
         case "SNAG_REOPENED": return { subject: `Snag reopened by ${c}: ${e.title}`, heading: `${q.clientName} reopened a snag`, paragraphs: [`“${e.title}” isn't right yet – please take another look.`], button: { label: "Open the snagging list", url: `${job}?tab=snags` } };
         case "SUPPLY": return { subject: `${e.label}: ${e.status.toLowerCase().replace("_", " ")} – ${c}`, heading: `${q.clientName} updated an item they supply`, paragraphs: [`${e.label} is now ${e.status === "DELIVERED" ? "delivered to site" : e.status === "ORDERED" ? "ordered" : "still to order"}.`], button: { label: "Open the job", url: `${job}?tab=orders` } };
         case "PROFESSIONAL": return { subject: `${e.role} added by ${c}: ${e.name}`, heading: `${q.clientName} added their ${e.role.toLowerCase()}`, paragraphs: [e.name, "Saved on the job and in Contacts & trades."], button: { label: "Open the job", url: `${job}?tab=client` } };
+        case "DOCUMENTS": return { subject: `${e.titles.length} file${e.titles.length === 1 ? "" : "s"} uploaded by ${c}`, heading: `${q.clientName} uploaded ${e.titles.length === 1 ? "a file" : `${e.titles.length} files`} (${e.category})`, paragraphs: [clip(e.titles.join(", "), 800), "Pin, sort or file them under the right type on the job's Documents tab."], button: { label: "Open the documents", url: `${job}?tab=documents` } };
         case "REVIEW": return { subject: `New ${e.rating}★ review from ${c}`, heading: `${q.clientName} left a ${e.rating}-star review`, paragraphs: [`“${clip(e.body, 1500)}”`, "Approve it on the Reviews page to show it on the website."], button: { label: "Open Reviews", url: `${base()}/dashboard/reviews` } };
         case "QUOTE_SENT": return { subject: `Quote sent: ${q.reference} – ${q.clientName}`, heading: `Quote ${q.reference} sent`, paragraphs: [`To ${q.clientName} (${q.clientEmail})${q.siteAddress ? ` for ${q.siteAddress.replace(/\n/g, ", ")}` : ""}.`, e.emailed ? "The client has been emailed the quotation (PDF attached here for your records)." : "The client email did NOT go out – send them the link to their client area, or the attached PDF."], button: { label: "Open the quote", url: `${base()}/dashboard/calculator?quote=${quoteId}` } };
       }

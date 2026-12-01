@@ -5,7 +5,7 @@ import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { db, jobsAvailable, loadJob } from "@/app/lib/takeoff/jobs.server";
 import { markSeen } from "@/app/lib/takeoff/store";
 import { JobWorkspace } from "./JobWorkspace";
-import { documentsReady } from "@/app/lib/takeoff/job-documents";
+import { documentOrderReady, documentsReady } from "@/app/lib/takeoff/job-documents";
 import { extrasReady, listExtras } from "@/app/lib/takeoff/extras-store";
 import { resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
 import { latestRateSet } from "@/app/lib/takeoff/store";
@@ -24,7 +24,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   if (!job?.admin) notFound();
   await markSeen(db(), id, "ADMIN");
   const a = job.admin;
-  const [docsReady, extrasOn, extras, rates, savedJobs] = await Promise.all([documentsReady(db()), extrasReady(db()), listExtras(db(), id).catch(() => []),
+  const [docsReady, docsOrderReady, extrasOn, extras, rates, savedJobs] = await Promise.all([documentsReady(db()), documentOrderReady(db()), extrasReady(db()), listExtras(db(), id).catch(() => []),
     resolveTakeoffPrices().then(r => r.rates).catch(() => null),
     latestRateSet(db()).then(r => z.array(customItemSchema).catch([]).parse((r?.overrides as { savedJobs?: unknown } | null)?.savedJobs ?? [])).catch(() => [])]);
   // For variations: anything from the price list or your saved jobs, priced with this job's margins.
@@ -34,8 +34,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     jobStatus: job.job.status, startDate: job.job.startDate ?? job.input.terms.startDate ?? "", contacts: job.job.clientContacts, accessNotes: job.job.accessNotes, phone: job.input.terms.clientPhone,
     progress: job.progress, events: job.events.map(e => ({ ...e, createdAt: new Date(e.createdAt).toISOString() })),
     photos: job.photos.map(p => ({ id: p.id, url: p.url, caption: p.caption, stage: p.stage, visibleToClient: p.visibleToClient, favourite: p.favourite, createdAt: new Date(p.createdAt).toISOString() })),
-    documents: job.documents.map(d => ({ id: d.id, category: d.category, title: d.title, fileName: d.fileName, url: d.url, mimeType: d.mimeType, sizeBytes: d.sizeBytes, note: d.note, visibleToClient: d.visibleToClient, createdAt: new Date(d.createdAt).toISOString() })),
-    docsReady,
+    documents: job.documents.map(d => ({ id: d.id, category: d.category, title: d.title, fileName: d.fileName, url: d.url, mimeType: d.mimeType, sizeBytes: d.sizeBytes, note: d.note, visibleToClient: d.visibleToClient, createdAt: new Date(d.createdAt).toISOString(), pinned: d.pinned, fromClient: d.uploadedByKind === "CLIENT" })),
+    docsReady, docsOrderReady,
     actions: job.actions.map(x => ({ ...x, createdAt: new Date(x.createdAt).toISOString(), respondedAt: x.respondedAt ? new Date(x.respondedAt).toISOString() : null })),
     supplies: job.supplies, money: job.money, variations: job.variations, payments: job.payments.map(p => ({ ...p, createdAt: new Date(p.createdAt).toISOString() })),
     finance: a.finance, expenses: a.expenses.map(e => ({ ...e, createdAt: new Date(e.createdAt).toISOString() })),

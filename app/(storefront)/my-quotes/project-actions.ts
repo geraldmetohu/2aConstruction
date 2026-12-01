@@ -10,6 +10,7 @@ import { notifyOffice } from "@/app/lib/takeoff/notify.server";
 import { getJob, listActions } from "@/app/lib/takeoff/jobs-store";
 import { reviewsReady, saveReview } from "@/app/lib/reviews/reviews";
 import { proRoleLabel, removeProfessional, saveProfessional } from "@/app/lib/takeoff/professionals";
+import { addDocuments, CLIENT_DOC_CATEGORIES, docCategoryLabel, type DocCategory } from "@/app/lib/takeoff/job-documents";
 
 const fail = (e: unknown) => ({ ok: false as const, message: e instanceof StoreError ? e.message : e instanceof z.ZodError ? e.issues.map(i => i.message).join("; ") : "Something went wrong. Please try again or call us." });
 
@@ -135,6 +136,24 @@ export async function clientRemoveProfessional(quoteId: string, id: string) {
     const email = await asClient(quoteId);
     await removeProfessional(db(), quoteId, z.string().uuid().parse(id));
     await addEvent(db(), quoteId, "CONTACTS", "Client removed a contact from the project.", "CLIENT", email, false);
+    return done(quoteId);
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * The client uploads plans, drawings or other files – before or after accepting (not on a draft).
+ * They always see their own uploads; the office is told and files, pins or deletes them.
+ */
+export async function clientAddDocuments(quoteId: string, raw: unknown) {
+  try {
+    const email = await asClient(quoteId, false);
+    const cats = CLIENT_DOC_CATEGORIES.map(([k]) => k) as [DocCategory, ...DocCategory[]];
+    const p = z.object({
+      category: z.enum(cats),
+      files: z.array(z.object({ url: z.string().url().max(1000).refine(u => u.startsWith("https://"), "Upload the file first"), fileName: z.string().max(300), mimeType: z.string().max(120), sizeBytes: z.number().int().min(0) })).min(1).max(20),
+    }).parse(raw);
+    await addDocuments(db(), quoteId, p.files.map(f => ({ ...f, category: p.category })), email, "CLIENT");
+    await notifyOffice(db(), quoteId, { kind: "DOCUMENTS", category: docCategoryLabel(p.category), titles: p.files.map(f => f.fileName) });
     return done(quoteId);
   } catch (e) { return fail(e); }
 }

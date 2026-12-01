@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Bell, CalendarDays, Check, FileText, ShoppingCart } from "lucide-react";
 import { HelpCard, PortalHero, Steps } from "./PortalParts";
@@ -15,8 +15,10 @@ export type ChoiceField = { scope: "room" | "package"; id: string; area: string;
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export function ClientQuote({ id, reference, status, version, customer: c, property, siteAddress, clientName, choiceFields, acceptedName, acceptedAt, notices, history, greetingName = "", embedded = false, adminPreview = false }: {
+export function ClientQuote({ id, reference, status, version, customer: c, property, siteAddress, clientName, choiceFields, acceptedName, acceptedAt, notices, history, greetingName = "", embedded = false, adminPreview = false, plans }: {
   greetingName?: string; embedded?: boolean;
+  /** Plans & documents (shared and uploaded), shown under the quote before it is accepted. */
+  plans?: ReactNode;
   /** The office looking at the page as the client sees it: buttons do nothing. */
   adminPreview?: boolean;
   id: string; reference: string; status: string; version: number; customer: CustomerTakeoff; property: TakeoffInput["property"]; siteAddress: string; clientName: string;
@@ -192,7 +194,7 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
         <Steps current={step} />
       </PortalHero>
       <main className="mx-auto grid max-w-6xl gap-8 px-5 py-10 sm:px-8 md:py-12 lg:grid-cols-[1fr_320px]">
-        {content}
+        {plans ? <div className="min-w-0 space-y-6">{content}{plans}</div> : content}
         <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
           {docs}
           {pdfLink}

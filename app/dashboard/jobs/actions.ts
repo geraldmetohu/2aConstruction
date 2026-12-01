@@ -14,7 +14,7 @@ import { StoreError } from "@/app/lib/takeoff/store";
 import { notifyClient } from "@/app/lib/takeoff/notify.server";
 import { hashCrewToken, newCrewToken } from "@/app/lib/takeoff/crew-token.server";
 import { sendMail, siteUrl } from "@/app/lib/takeoff/mail.server";
-import { addDocuments, updateDocument } from "@/app/lib/takeoff/job-documents";
+import { addDocuments, updateDocument, reorderDocuments } from "@/app/lib/takeoff/job-documents";
 import { addExtra, removeExtra } from "@/app/lib/takeoff/extras-store";
 import { addExtraMaterial, materialsReady, removeExtraMaterial, setMaterials, updateExtraMaterial } from "@/app/lib/takeoff/materials";
 import { removeProfessional, saveProfessional } from "@/app/lib/takeoff/professionals";
@@ -224,8 +224,15 @@ export async function addDocumentsAction(quoteId: string, raw: unknown) {
 
 export async function updateDocumentAction(quoteId: string, id: string, raw: unknown) {
   return run(quoteId, async actor => {
-    const p = z.object({ title: z.string().trim().min(1).max(200).optional(), category: docCategory.optional(), note: z.string().trim().max(1000).optional(), visibleToClient: z.boolean().optional(), hidden: z.boolean().optional() }).parse(raw);
+    const p = z.object({ title: z.string().trim().min(1).max(200).optional(), category: docCategory.optional(), note: z.string().trim().max(1000).optional(), visibleToClient: z.boolean().optional(), hidden: z.boolean().optional(), pinned: z.boolean().optional() }).parse(raw);
     await updateDocument(db(), uuid.parse(quoteId), uuid.parse(id), p, actor);
+  });
+}
+
+/** The office's order for documents (the ids in the order to show them). */
+export async function reorderDocumentsAction(quoteId: string, ids: unknown) {
+  return run(quoteId, async () => {
+    await reorderDocuments(db(), uuid.parse(quoteId), z.array(uuid).min(1).max(500).parse(ids));
   });
 }
 

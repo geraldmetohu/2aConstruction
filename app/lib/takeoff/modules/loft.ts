@@ -201,8 +201,8 @@ export function buildLoft(ctx: Ctx, v: Values) {
     ctx.scope(`Chimneys: ${p.join("; ")}; make good walls, floor and roof.`, S);
   }
   extraStructure(ctx, v);
-  roofAlterations(ctx, v);
-  if (bool(v, "frontRetile") && !velux) frontRetile(ctx, v, { W, frontSlope: g.rafterLength, h2g, hips: h2g ? Math.max(0, (ctx.input.property.houseType === "DETACHED" ? 2 : 1) - num(v, "gables")) : 0, parts });
+  roofAlterations(ctx, v, bool(v, "frontRetile") && !velux);
+  if (bool(v, "frontRetile") && !velux) frontRetile(ctx, v, { W, L, frontSlope: g.rafterLength, h2g, extended: h2g && bool(v, "roofStructure") ? num(v, "gables") : 0, hips: h2g ? Math.max(0, (ctx.input.property.houseType === "DETACHED" ? 2 : 1) - num(v, "gables")) : 0, parts });
   if (beams > 0) {
     const S1 = "Beam preparation";
     const bearingText = bearings(ctx, S1, beamList.flatMap(b => [str(v, `beam${b.n}EndA`), str(v, `beam${b.n}EndB`)]), `${beams} beam${beams > 1 ? "s" : ""}`);
@@ -648,16 +648,19 @@ function extraStructure(ctx: Ctx, v: Values) {
 }
 
 /** Strip and re-tile the front slope (and any hips kept) where needed, re-using sound tiles – a watertight roof to match. */
-function frontRetile(ctx: Ctx, v: Values, o: { W: number; frontSlope: number; h2g: boolean; hips: number; parts: boolean }) {
+function frontRetile(ctx: Ctx, v: Values, o: { W: number; L: number; frontSlope: number; h2g: boolean; extended: number; hips: number; parts: boolean }) {
   const S = "Front roof re-tiling";
-  const area = qty2(o.W * o.frontSlope), pct = Math.min(100, Math.max(0, num(v, "retileNewTiles"))) / 100;
-  ctx.labour(S, "strip_roof_cover", area, `front slope ${fmt(o.W)} × ${fmt(o.frontSlope)} m – tiles set aside for re-use`);
+  // Hip to gable: the new front slope where the hip was (and its ridge) is already built and tiled with new tiles in
+  // the roof structure, so only the existing part of the front slope is stripped and re-tiled here (not priced twice).
+  const newFront = qty2(o.extended * (o.L / 2) * o.frontSlope / 2), newRidge = o.extended * o.L / 2;
+  const area = qty2(Math.max(0, o.W * o.frontSlope - newFront)), ridge = qty2(Math.max(0, o.W - newRidge)), pct = Math.min(100, Math.max(0, num(v, "retileNewTiles"))) / 100;
+  ctx.labour(S, "strip_roof_cover", area, `front slope ${fmt(o.W)} × ${fmt(o.frontSlope)} m${newFront ? ` − new slope at the gable ${fmt(newFront)} m² (priced with the roof structure)` : ""} – tiles set aside for re-use`);
   ctx.material(S, "breather_membrane", Math.ceil(area * 1.1), `${fmt(area)} m² + 10%`);
   ctx.material(S, "batten_25x50", Math.ceil(area * 3.3), `${fmt(area)} m² × 3.3 m`);
   ctx.material(S, "tile_concrete", Math.ceil(area * 10 * Math.max(0.05, pct) * 1.05), `${fmt(area)} m² × 10 × ${Math.round(pct * 100)}% new + 5%`, "Roof tiles to match (sound tiles re-used)");
   ctx.material(S, "slate_nails", area, `${fmt(area)} m² – nails & tile clips`);
-  ctx.material(S, "ridge_tile", Math.ceil(o.W / 0.45), `${fmt(o.W)} m ridge re-bedded / renewed`);
-  ctx.material(S, "dry_ridge", qty2(o.W), `${fmt(o.W)} m dry ridge`);
+  if (ridge > 0) ctx.material(S, "ridge_tile", Math.ceil(ridge / 0.45), `${fmt(ridge)} m existing ridge re-bedded / renewed${newRidge ? ` (ridge tiles for the ${fmt(newRidge)} m extension are with the roof structure)` : ""}`);
+  ctx.material(S, "dry_ridge", qty2(o.W), `${fmt(o.W)} m dry ridge – the whole ridge`);
   if (o.hips) { ctx.material(S, "ridge_tile", Math.ceil(o.hips * 2 * o.frontSlope * 1.2 / 0.45), `${o.hips} hip${o.hips > 1 ? "s" : ""} × 2 hip lines re-bedded`, "Hip tiles"); ctx.material(S, "hip_iron", o.hips * 2, `${o.hips * 2} hip lines`); }
   ctx.material(S, "over_fascia_vent", qty2(o.W), `${fmt(o.W)} m eaves`);
   ctx.material(S, "eaves_protector", Math.ceil(o.W / 1.5), `${fmt(o.W)} m ÷ 1.5 m trays`);
@@ -673,8 +676,10 @@ function frontRetile(ctx: Ctx, v: Values, o: { W: number; frontSlope: number; h2
 }
 
 /** Changes to the existing roof: crown roof, cut back and re-tile, lead work, fire board near the boundary. */
-function roofAlterations(ctx: Ctx, v: Values) {
-  const crown = num(v, "crownRoof"), retile = num(v, "cutRetile"), lead = num(v, "leadValleys"), fire = num(v, "supalux");
+function roofAlterations(ctx: Ctx, v: Values, frontRetiled = false) {
+  // The front slope re-tiling already strips and re-tiles where the new work meets the existing roof: not priced twice.
+  if (frontRetiled && num(v, "cutRetile") > 0) ctx.assume("Cutting back and re-tiling the existing roof where it meets the new work is included in the front slope re-tiling (not priced twice).");
+  const crown = num(v, "crownRoof"), retile = frontRetiled ? 0 : num(v, "cutRetile"), lead = num(v, "leadValleys"), fire = num(v, "supalux");
   if (!crown && !retile && !lead && !fire) return;
   const S = "Roof alterations", p: string[] = [];
   if (crown) {

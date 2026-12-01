@@ -47,7 +47,9 @@ const wholeDays = (d: number) => Math.ceil(d - 1e-9);
 /** Which part of the job a stage belongs to (for the price summary). */
 export function phaseOf(stage: string): Phase {
   if (stage.startsWith("Site ·")) return "SITE";
-  return /second fix|decoration|tiling|kitchen fit-out|flooring|doors$/i.test(stage) ? "SECOND_FIX" : "FIRST_FIX";
+  // Roof tiling is part of the structure (the house is made watertight first); windows and outside doors go in before plastering.
+  if (/roof|re-tiling/i.test(stage)) return "FIRST_FIX";
+  return /second fix|decoration|tiling|kitchen fit-out|flooring|finishing|cleaning$|· doors$/i.test(stage) ? "SECOND_FIX" : "FIRST_FIX";
 }
 
 export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rates: RateBook = defaultRateBook): TakeoffResult {
@@ -81,7 +83,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     let block = new Map<string, number>();
     // The same material twice in one stage (e.g. plasterboard for ceilings, walls and party walls) is one line on the order.
     const merged = new Map<string, { line: TakeoffLine; parts: string[] }>();
-    const mergedLabour = new Map<string, { line: TakeoffLine; formulas: (string | undefined)[] }>();
+    const mergedLabour = new Map<string, { line: TakeoffLine; formulas: (string | undefined)[]; parts: string[] }>();
     const touch = (stage: string, weight: number) => { current = stage; block.set(stage, (block.get(stage) ?? 0) + weight); };
     return {
       input, rates,
@@ -152,12 +154,16 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
           return { days, charged, working };
         };
         // The same job twice in one stage (e.g. board & skim for ceilings, walls and party walls) is one line.
-        const labKey = `${st(stage)}::labour:${key}::${description ?? ""}`;
+        // Different wording for the same job (e.g. hand dig the foundations and the slab) is still one line, naming each part.
+        const labKey = `${st(stage)}::labour:${key}`;
         const prevLab = mergedLabour.get(labKey);
         if (prevLab && !prevLab.line.excluded) {
           const L = prevLab.line, before = L.days ?? 0;
           L.quantity = Math.round((L.quantity + quantity) * 100) / 100;
           prevLab.formulas.push(formula);
+          const part = description && description !== item.name ? description : "";
+          if (part && !prevLab.parts.includes(part)) prevLab.parts.push(part);
+          if (prevLab.parts.length > 1) L.description = `${item.name} (${prevLab.parts.map(x => x.toLowerCase().startsWith(item.name.toLowerCase()) ? x.slice(item.name.length).replace(/^\s*[–-]\s*/, "") : x).join("; ")})`;
           const w = work(L.quantity);
           L.total = money(w.charged * L.unitPrice);
           L.days = w.days;
@@ -171,7 +177,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
           description: description ?? item.name, quantity, unit: item.unit, unitPrice: r.unitPrice, total: excluded ? 0 : money(charged * r.unitPrice),
           formula: (formula ? `${formula} → ${working}` : working) + (excluded ? " · removed from this quote" : ""), source: r.source, sourceLabel: r.label, confirmed: r.confirmed,
           days: excluded ? 0 : days, crew: item.gang.reduce((s, m) => s + m.n, 0), gang: item.gang, excluded });
-        mergedLabour.set(labKey, { line: lines[lines.length - 1], formulas: [formula] });
+        mergedLabour.set(labKey, { line: lines[lines.length - 1], formulas: [formula], parts: description && description !== item.name ? [description] : [] });
         return excluded ? 0 : days;
       },
       scope: (t, stage) => {

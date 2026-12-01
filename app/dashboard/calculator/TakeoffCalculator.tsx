@@ -16,6 +16,7 @@ import {
 } from "@/app/lib/takeoff/schema";
 import { phaseLabels, priceSourceLabels, type PriceSource, type PriceTable, type RateBook, type TakeoffLine, type TakeoffResult, type Trade } from "@/app/lib/takeoff/types";
 import { isClientFinish, materialVariants } from "@/app/lib/takeoff/ratebook";
+import { mergeMaterials, stepName } from "@/app/lib/takeoff/merge-view";
 import { PackageFields } from "@/app/componets/takeoff/PackageFields";
 import { DocumentsViewer } from "@/app/componets/takeoff/DocumentsViewer";
 import { buildDocuments } from "@/app/lib/takeoff/documents";
@@ -123,9 +124,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
     if (on === byDefault) delete clientSupply[materialKey]; else clientSupply[materialKey] = on;
     return { ...i, clientSupply };
   });
-  const setExcluded = (lineId: string, off: boolean) => update(i => {
+  const setExcluded = (lineId: string | string[], off: boolean) => update(i => {
     const excluded = { ...i.excluded };
-    if (off) excluded[lineId] = true; else delete excluded[lineId];
+    for (const id of Array.isArray(lineId) ? lineId : [lineId]) if (off) excluded[id] = true; else delete excluded[id];
     return { ...i, excluded };
   });
   const editPrice = (key: string, value: number | null) => update(i => {
@@ -600,12 +601,14 @@ function PriceSummary({ result }: { result: TakeoffResult }) {
   );
 }
 
-function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientSupply, setExcluded, groupBy = "area", onGroupBy }: { result: TakeoffResult; input: TakeoffInput; rates: RateBook; editPrice: (k: string, v: number | null) => void; chooseMaterial: (mk: string, key: string | null) => void; setClientSupply: (mk: string, on: boolean, byDefault: boolean) => void; setExcluded: (id: string, off: boolean) => void; groupBy?: "area" | "process"; onGroupBy?: (g: "area" | "process") => void }) {
+function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientSupply, setExcluded, groupBy = "area", onGroupBy }: { result: TakeoffResult; input: TakeoffInput; rates: RateBook; editPrice: (k: string, v: number | null) => void; chooseMaterial: (mk: string, key: string | null) => void; setClientSupply: (mk: string, on: boolean, byDefault: boolean) => void; setExcluded: (id: string | string[], off: boolean) => void; groupBy?: "area" | "process"; onGroupBy?: (g: "area" | "process") => void }) {
   const t = result.totals, c = input.commercial;
   // In order of work: site set-up, then first fix, then second fix; stages in programme order inside each.
   const stageOrder = new Map(result.stages.map((s, i) => [s.stage, i]));
   const byStage = (a: string, b: string) => (stageOrder.get(a) ?? 999) - (stageOrder.get(b) ?? 999);
   const cost = (ls: TakeoffLine[]) => ls.filter(l => !l.excluded).reduce((s, l) => s + l.total, 0);
+  // The same material in one room / project at several steps is one line here (what to buy), with where each part goes.
+  const { merged, hidden } = mergeMaterials(result.lines, s => stageOrder.get(s) ?? 999);
   const groups = groupBy === "area"
     ? result.areas.map(a => ({ key: a.area, title: a.area, lines: result.lines.filter(l => l.area === a.area), cost: a.cost, full: false }))
     : (["SITE", "FIRST_FIX", "SECOND_FIX"] as const).map((ph, i) => {
@@ -629,16 +632,19 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
                 <p className="border-t bg-white px-4 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{group.full ? stage : stage.replace(/^[^·]+· /, "")}</p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm"><tbody>
-                    {lines.filter(l => l.stage === stage).map(l => (
+                    {lines.filter(l => l.stage === stage && !hidden.has(l.lineId)).map(l => { const mm = merged.get(l.lineId); return (
                       <tr key={l.key} className={`align-top ${l.excluded ? "bg-neutral-50 opacity-40" : ""}`}>
                         <td className="px-4 py-2">
                           <div className="flex gap-3">
                             {l.imageUrl && <img src={l.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded border object-contain" loading="lazy" />}
                             <div className="min-w-0">
                               <p className={`font-medium ${l.excluded ? "line-through" : ""}`}>{l.kind === "LABOUR" && <HardHat className="mr-1 inline h-3.5 w-3.5 text-amber-600" />}{l.description}{l.excluded && <span className="ml-1 rounded bg-neutral-200 px-1.5 text-xs font-semibold text-neutral-700 no-underline">not in quote</span>} {!l.confirmed && <span title="Researched default – confirm" className="ml-1 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">confirm</span>}{l.clientSupplied && <span className="ml-1 rounded bg-sky-100 px-1.5 text-xs font-semibold text-sky-800">client supplies</span>}</p>
-                              <p className="mt-0.5 text-xs text-neutral-500">{l.formula}</p>
+                              {mm ? <div className="mt-1 space-y-0.5 text-xs text-neutral-500">
+                                <p className="font-semibold text-neutral-700">Needed for {mm.parts.length} steps – one order of {mm.quantity} {l.unit}:</p>
+                                {mm.parts.map(p => <p key={p.lineId}><span className="font-medium text-neutral-700">{stepName(p.stage)}</span>{p.description !== l.description ? ` (${p.description})` : ""}: {p.quantity} {p.unit} · {gbp(p.total)} – {p.formula}</p>)}
+                              </div> : <p className="mt-0.5 text-xs text-neutral-500">{l.formula}</p>}
                               <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
-                                <button onClick={() => setExcluded(l.lineId, !l.excluded)} title={l.excluded ? "Put back in the quote" : "Not needed – take out of the quote"} className="inline-flex items-center gap-1 rounded border border-neutral-200 px-1.5 py-0.5 text-neutral-600 hover:border-neutral-500">
+                                <button onClick={() => setExcluded(mm ? mm.parts.map(p => p.lineId) : l.lineId, !l.excluded)} title={l.excluded ? "Put back in the quote" : "Not needed – take out of the quote"} className="inline-flex items-center gap-1 rounded border border-neutral-200 px-1.5 py-0.5 text-neutral-600 hover:border-neutral-500">
                                   {l.excluded ? <><Eye className="h-3 w-3" />Put back</> : <><EyeOff className="h-3 w-3" />Not needed</>}
                                 </button>
                                 {!l.excluded && <LineOptions line={l} rates={rates} input={input} chooseMaterial={chooseMaterial} setClientSupply={setClientSupply} />}
@@ -646,14 +652,14 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
                             </div>
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right">{l.quantity} {l.unit}</td>
+                        <td className="whitespace-nowrap px-2 py-2 text-right">{mm ? mm.quantity : l.quantity} {l.unit}</td>
                         <td className="px-2 py-2">
                           <PriceInput value={l.unitPrice} edited={input.priceEdits[l.rateKey] !== undefined} onChange={v => editPrice(l.rateKey, v)} />
                           <span title={l.sourceLabel} className={`mt-1 inline-block rounded px-1.5 text-[10px] font-semibold ${sourceTone[l.source]}`}>{l.sourceLabel ?? priceSourceLabels[l.source]}</span>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-2 text-right font-semibold">{gbp(l.total)}</td>
+                        <td className="whitespace-nowrap px-4 py-2 text-right font-semibold">{gbp(mm ? mm.total : l.total)}</td>
                       </tr>
-                    ))}
+                    ); })}
                   </tbody></table>
                 </div>
               </div>

@@ -13,6 +13,8 @@ const { roomFields, roomGeometry } = load('app/lib/takeoff/modules/rooms.ts');
 const { readValues, toSpec } = load('app/lib/takeoff/package.ts');
 const { defaultRateBook, mergeRateBook, materialVariants, variantGroupOf } = load('app/lib/takeoff/ratebook.ts');
 const { takeoffToQuoteLines } = load('app/lib/takeoff/quote-lines.ts');
+const { mergeMaterials } = load('app/lib/takeoff/merge-view.ts');
+const { phaseOf } = load('app/lib/takeoff/engine.ts');
 const { quoteLineSchema } = load('app/lib/quotes/schema.ts');
 const { buildDocuments, workingDate } = load('app/lib/takeoff/documents.ts');
 const { defaultCompany } = load('app/lib/takeoff/company.ts');
@@ -64,7 +66,9 @@ test('hip to gable: tile-hung timber gable, front slope re-tiled where needed, s
   assert.ok(scaff(tile) > scaff(rear), 'hip to gable scaffolds the side elevation too');
   assert.ok(!key(tile, 'labour:roof_tiling_concrete', 'Front roof re-tiling'));
   const re = loft({ loftType: 'HIP_TO_GABLE', gables: 1, loftHeight: 2.3, gableFinish: 'TIMBER_TILE', frontRetile: true, retileNewTiles: 30 }, opts);
-  const front = 5.6 * 2.3 / Math.sin(Math.PI / 4);
+  const slope = 2.3 / Math.sin(Math.PI / 4);
+  // The new slope where the hip was is built and tiled with the roof structure: only the existing front slope is re-tiled.
+  const front = 5.6 * slope - (7.8 / 2) * slope / 2;
   near(key(re, 'labour:roof_tiling_concrete', 'Front roof re-tiling').quantity, front, 'front slope', 0.02);
   near(key(re, 'labour:strip_roof_cover', 'Front roof re-tiling').quantity, front, 'stripped', 0.02);
   assert.equal(key(re, 'tile_concrete', 'Front roof re-tiling').quantity, Math.ceil(Math.round(front * 100) / 100 * 10 * 0.3 * 1.05), '30% new tiles + 5%');
@@ -204,7 +208,9 @@ test('extension 5 × 6: foundations take well over 5 labour days, spoil is loade
 test('extension without digger access: hand dig, slower and dearer', () => {
   const dig = only('extension', { width: 5, depth: 6, diggerAccess: true });
   const hand = only('extension', { width: 5, depth: 6, diggerAccess: false });
-  assert.ok(!key(hand, 'mini_digger') && lines(hand, l => l.rateKey === 'labour:excavate_hand').length === 2);
+  const dug = lines(hand, l => l.rateKey === 'labour:excavate_hand');
+  assert.ok(!key(hand, 'mini_digger') && dug.length === 1, 'one hand dig line for the stage');
+  assert.match(dug[0].description, /foundations.*floor slab/i, 'naming both parts');
   const days = r => r.stages.find(s => s.stage === 'Extension · Foundations').days;
   assert.ok(days(hand) > days(dig));
   assert.ok(hand.totals.net > dig.totals.net);
@@ -1076,6 +1082,50 @@ test('systems are bought as real products in whole rolls, tins and packs', () =>
   // The company's own price for the whole system keeps it as one m² line.
   const own = calc({ packages: { loft: { enabled: true, values: {} } } }, { grp_system: { price: 30, source: 'COMPANY_RATE' } });
   assert.ok(key(own, 'grp_system') && !key(own, 'grp_roof_kit'));
+});
+
+test('no duplicate lines in any project, option or room; roofing is structure, not second fix', () => {
+  const check = (r, label) => {
+    const seen = new Set();
+    for (const l of r.lines) {
+      const k = `${l.area}|${l.stage}|${l.rateKey}|${l.clientSupplied ? 'c' : 'u'}`;
+      assert.ok(!seen.has(k), `${label}: ${k} twice`); seen.add(k);
+      assert.ok(Number.isFinite(l.total) && l.total >= 0 && Number.isFinite(l.quantity), `${label}: ${l.rateKey} bad number`);
+      if (/roof|re-tiling/i.test(l.stage)) assert.equal(l.phase, 'FIRST_FIX', `${label}: ${l.stage}`);
+    }
+    assert.ok(!r.warnings.some(w => /Missing/.test(w)), `${label}: ${r.warnings.join('; ')}`);
+  };
+  for (const p of workPackages) {
+    check(run({ [p.id]: { enabled: true, values: {} } }), p.id);
+    for (const f of p.fields ?? []) {
+      if (f.type === 'select') for (const [o] of f.options) check(run({ [p.id]: { enabled: true, values: { [f.key]: o } } }), `${p.id} ${f.key}=${o}`);
+      if (f.type === 'boolean') check(run({ [p.id]: { enabled: true, values: { [f.key]: !f.default } } }), `${p.id} ${f.key}`);
+      if (f.type === 'number' || f.type === 'int') check(run({ [p.id]: { enabled: true, values: { [f.key]: Math.max(2, (f.default ?? 0) + 2) } } }), `${p.id} ${f.key}`);
+    }
+  }
+  check(run(Object.fromEntries(workPackages.map(p => [p.id, { enabled: true, values: {} }]))), 'every project');
+  for (const t of ['BEDROOM', 'LIVING', 'KITCHEN', 'BATHROOM', 'ENSUITE', 'WC', 'HALL', 'STAIRS', 'UTILITY']) check(rooms([room(t)]), t);
+  assert.equal(phaseOf('Loft · Front roof re-tiling'), 'FIRST_FIX');
+  assert.equal(phaseOf('Extension · Windows & doors'), 'FIRST_FIX');
+  assert.equal(phaseOf('Windows & doors · Doors'), 'SECOND_FIX');
+  assert.equal(phaseOf('Rooms · Tiling'), 'SECOND_FIX');
+  assert.equal(phaseOf('Loft · En-suite tiling'), 'SECOND_FIX');
+});
+
+test('the same material at several steps is one line to buy, showing where each part goes', () => {
+  const r = loft({ loftType: 'HIP_TO_GABLE', gables: 1, gableFinish: 'TIMBER_TILE' });
+  const order = new Map(r.stages.map((s, i) => [s.stage, i]));
+  const { merged, hidden } = mergeMaterials(r.lines, s => order.get(s) ?? 999);
+  const timber = [...merged.values()].find(m => m.line.rateKey === 'timber_47x175' && m.line.area === 'Loft conversion');
+  assert.ok(timber && timber.parts.length >= 2, 'joist timber needed for several steps');
+  near(timber.quantity, sum(timber.parts, l => l.quantity), 'total to buy');
+  assert.equal(timber.line.lineId, timber.parts[0].lineId);
+  for (const p of timber.parts.slice(1)) assert.ok(hidden.has(p.lineId));
+  // Nothing is lost: every material line is either shown or part of a merged line.
+  const shown = r.lines.filter(l => !hidden.has(l.lineId));
+  near(sum(shown, l => merged.get(l.lineId)?.total ?? l.total), sum(r.lines, l => l.total), 'same cost', 0.05);
+  // The client's quote keeps each step separate.
+  assert.ok(r.lines.filter(l => l.rateKey === 'timber_47x175' && l.area === 'Loft conversion').length >= 2);
 });
 
 test('re-roof shapes, valleys, ventilation, structure and stacks', () => {

@@ -1613,6 +1613,7 @@ export const materialVariants: { id: string; label: string; keys: string[] }[] =
   { id: "glazed_doors", label: "Rear doors", keys: ["bifold_alu", "sliding_alu", "french_upvc"] },
   { id: "timber", label: "Timber size", keys: ["timber_47x100", "timber_47x150", "timber_47x175", "timber_47x200", "timber_47x225"] },
   { id: "beam", label: "Steel size", keys: ["beam_152x89", "beam_152x152", "beam_178x102", "beam_203x133", "beam_203x203", "beam_254x146"] },
+  { id: "bearing_plate", label: "Bearing plate size", keys: ["bearing_plate", "bearing_plate_250x100x15", "bearing_plate_300x100x20", "bearing_plate_350x100x20"] },
   { id: "fascia", label: "Fascia width", keys: ["fascia_150", "fascia_175", "fascia_200", "fascia_225", "fascia_250"] },
   { id: "soffit", label: "Soffit width", keys: ["soffit_100", "soffit_150", "soffit_200", "soffit_300"] },
   { id: "gutter", label: "Gutter profile", keys: ["gutter_halfround", "gutter_square", "gutter_deepflow", "gutter_ogee"] },

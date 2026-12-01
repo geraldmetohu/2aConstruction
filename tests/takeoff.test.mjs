@@ -1146,6 +1146,17 @@ test('demolition package: structural items, asbestos, waste route', () => {
   assert.ok(key(bld, 'demolition_notice') && key(bld, 'utility_disconnect'));
 });
 
+test("chimney breast on the engineer's steel: size from the calcs, pockets, props, fire protection, waste in the site skips", () => {
+  const d = only('demolition', { asbestosSurvey: false, isolate: false, chimneyBreasts: 1, breastSupport: 'STEEL', breastSteelLength: 3.7, breastSteelSize: '152x152', breastBearing: 'PLATE', waste: 'SITE' });
+  near(key(d, 'beam_152x152').quantity, 3.7, "engineer's 152 × 152 × 23 UC, 3.7 m");
+  assert.ok(!key(d, 'beam_203x133'), 'not the rule-of-thumb size');
+  assert.equal(key(d, 'bearing_plate').quantity, 2);
+  for (const k of ['labour:chimney_breast_remove', 'labour:beam_propping', 'labour:beam_pocket', 'labour:beam_fix', 'intumescent', 'props_hire', 'beam_transport', 'labour:load_spoil']) assert.ok(key(d, k), `missing ${k}`);
+  assert.equal(key(d, 'labour:beam_pocket').quantity, 2);
+  assert.ok(!key(d, 'skip_8yd'), 'waste goes in the skips already on site');
+  assert.ok(only('demolition', { chimneyBreasts: 1, breastSupport: 'STEEL', breastSteelLength: 3.7 }).lines.some(l => l.rateKey === 'beam_203x133'), 'auto size still works');
+});
+
 test('acrylic and polymer renders in the external walls project', () => {
   assert.ok(key(only('external', { system: 'ACRYLIC' }), 'render_acrylic'));
   assert.ok(key(only('external', { system: 'POLYMER' }), 'render_polymer'));

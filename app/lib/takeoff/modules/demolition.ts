@@ -45,6 +45,8 @@ export const demolitionPackage: WorkPackage = {
     { key: "breastSupport", label: "What holds up the chimney above", type: "select", default: "STEEL", group: "Chimneys", when: [{ key: "chimneyBreasts", gt: 0 }], options: [
       ["STEEL", "Steel beam on padstones (engineer's design)"], ["GALLOWS", "Gallows brackets (only where Building Control accepts)"], ["NONE", "Nothing – whole breast and stack removed"]] },
     { key: "breastSteelLength", label: "Steel length under each chimney", type: "number", unit: "m", default: 1.6, min: 0.8, max: 6, group: "Chimneys", hint: "From the engineer's drawing", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", is: "STEEL" }] },
+    { key: "breastSteelSize", label: "Steel size under the chimney", type: "select", default: "AUTO", group: "Chimneys", hint: "As the engineer's calculations say", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", is: "STEEL" }],
+      options: [["AUTO", "Sized from the span (until the engineer's calcs)"], ...Object.entries(beamSizes).map(([k, b]): [string, string] => [k, b.label])] },
     { key: "breastBearing", label: "Chimney steels sit on", type: "select", default: "PADSTONE", options: bearingOptions, group: "Chimneys", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", is: "STEEL" }] },
     cnt("stacks", "Chimney stacks to take down", "Chimneys", 4),
 
@@ -61,7 +63,7 @@ export const demolitionPackage: WorkPackage = {
     { key: "asbestosArea", label: "Non-licensed asbestos to remove (artex, floor tiles, cement sheet)", type: "number", unit: "m²", default: 0, min: 0, max: 2000, group: "Asbestos" },
     { key: "asbestosSum", label: "Licensed asbestos removal – provisional sum", type: "number", unit: "£", default: 0, min: 0, max: 100000, group: "Asbestos", hint: "From the specialist's quote after the survey" },
 
-    { key: "waste", label: "Waste removal", type: "select", default: "SKIPS", group: "Waste", options: [["SKIPS", "Skips (8 yd ≈ 6 m³ of demolition waste)"], ["GRAB", "Grab lorry (≈ 8 m³ a load, needs road access)"], ["VAN", "Man & van loads (≈ 3 m³, tight streets)"]] },
+    { key: "waste", label: "Waste removal", type: "select", default: "SKIPS", group: "Waste", options: [["SKIPS", "Skips (8 yd ≈ 6 m³ of demolition waste)"], ["GRAB", "Grab lorry (≈ 8 m³ a load, needs road access)"], ["VAN", "Man & van loads (≈ 3 m³, tight streets)"], ["SITE", "In the skips already on site (no extra skip)"]] },
   ],
   needsScaffold: v => Number(v.stacks) > 0,
   build(ctx, v) {
@@ -114,7 +116,19 @@ export const demolitionPackage: WorkPackage = {
     if (cb) {
       ctx.labour(S2, "chimney_breast_remove", cb, n(cb, "breast"));
       if (sup === "GALLOWS") ctx.material(S2, "gallows_brackets", cb, n(cb, "pair"));
-      if (sup === "STEEL") { const sl = num(v, "breastSteelLength") || 1.6, bm = beamSizes[beamForSpan(sl)]; ctx.material(S2, bm.key, qty2(cb * sl), `${cb} × ${fmt(sl)} m`, `Steel under the chimney – ${bm.label}`); bearings(ctx, S2, Array.from({ length: cb * 2 }, () => str(v, "breastBearing")), "chimney steels"); ctx.material(S2, "props_hire", cb, `${cb} week${cb > 1 ? "s" : ""}`); }
+      if (sup === "STEEL") {
+        // Engineer's steel under the chimney that stays: needled and propped, built into pockets at both ends, fire protected.
+        const sl = num(v, "breastSteelLength") || 1.6, size = str(v, "breastSteelSize"), bm = beamSizes[(size in beamSizes ? size : beamForSpan(sl)) as keyof typeof beamSizes];
+        ctx.material(S2, bm.key, qty2(cb * sl), `${cb} × ${fmt(sl)} m`, `Steel under the chimney – ${bm.label}`);
+        bearings(ctx, S2, Array.from({ length: cb * 2 }, () => str(v, "breastBearing")), "chimney steels");
+        ctx.material(S2, "beam_transport", 1, "1 delivery");
+        ctx.material(S2, "props_hire", cb, `${cb} week${cb > 1 ? "s" : ""}`);
+        ctx.material(S2, "intumescent", qty2(cb * sl), `${fmt(cb * sl)} m`, "Fire protection to steel");
+        ctx.labour(S2, "beam_propping", cb, `${n(cb, "chimney")} needled & propped while the breast comes out`);
+        ctx.labour(S2, "beam_pocket", cb * 2, `${cb} steel${cb > 1 ? "s" : ""} × 2 ends`);
+        ctx.labour(S2, "beam_bearing_set", cb * 2, `${cb} steel${cb > 1 ? "s" : ""} × 2 ends`);
+        ctx.labour(S2, "beam_fix", cb, `${n(cb, "steel")} ${bm.label}, ${fmt(sl)} m`);
+      }
       add(cb * WASTE.breast);
       did.push(`remove ${n(cb, "chimney breast")}${sup === "STEEL" ? " with a steel beam supporting the chimney above" : sup === "GALLOWS" ? " on gallows brackets" : " (whole breast and stack)"}, making good floor, wall and ceiling`);
       ctx.assume("Chimney breast removal needs Building Control approval and, on a shared breast, a party wall notice; the flue of any neighbour must stay working.");
@@ -152,10 +166,11 @@ export const demolitionPackage: WorkPackage = {
       const per = route === "GRAB" ? 8 : route === "VAN" ? 3 : 6, loads = Math.max(1, ceil(loose / per));
       if (route === "GRAB") ctx.material(W, "muck_away", loads, `${fmt(loose)} m³ ÷ 8 m³`);
       else if (route === "VAN") ctx.labour(W, "rubbish_removal", loads, `${fmt(loose)} m³ ÷ 3 m³`, "Waste removal – man & van loads");
-      else ctx.material(W, "skip_8yd", loads, `${fmt(loose)} m³ ÷ 6 m³ per skip`, "Skips for demolition waste (8 yd)");
+      else if (route !== "SITE") ctx.material(W, "skip_8yd", loads, `${fmt(loose)} m³ ÷ 6 m³ per skip`, "Skips for demolition waste (8 yd)");
       const slow = ctx.input.property.access !== "EASY" ? 1.5 : 1;
       ctx.labour(W, "load_spoil", qty2(loose * slow), `${fmt(loose)} m³${slow > 1 ? " × 1.5 (barrowed through the house)" : ""}`, "Barrow & load demolition waste");
-      did.push(`remove about ${fmt(loose)} m³ of waste (${loads} ${route === "GRAB" ? "grab loads" : route === "VAN" ? "van loads" : "skips"}), recycling where possible`);
+      did.push(route === "SITE" ? `remove about ${fmt(loose)} m³ of waste in the skips already on site, recycling where possible`
+        : `remove about ${fmt(loose)} m³ of waste (${loads} ${route === "GRAB" ? "grab loads" : route === "VAN" ? "van loads" : "skips"}), recycling where possible`);
     }
 
     if (did.length) ctx.scope(`Demolition & strip-out: ${did.join("; ")}.`);

@@ -81,8 +81,8 @@ export function sellingPrices(result: TakeoffResult, input?: Pick<TakeoffInput, 
   const c = input?.commercial;
   const sell = new Map<TakeoffLine, number>();
   if (c) {
-    const cm = (1 + c.contingencyPercent / 100) * (1 + c.markupPercent / 100), w = 1 + c.wastePercent / 100;
-    for (const l of result.lines) sell.set(l, l.total * (l.kind === "MATERIAL" || l.kind === "SUPPORTING" ? w : 1) * cm);
+    // Each line at its own waste (by material) and contingency (by project risk) when the quote sets them.
+    for (const l of result.lines) sell.set(l, l.total * (1 + (l.kind === "MATERIAL" || l.kind === "SUPPORTING" ? l.wastePercent ?? c.wastePercent : 0) / 100) * (1 + (l.contingencyPercent ?? c.contingencyPercent) / 100) * (1 + c.markupPercent / 100));
   } else {
     const f = direct > 0 ? (result.totals.netBeforeDiscount ?? result.totals.net) / direct : 0;
     for (const l of result.lines) sell.set(l, l.total * f);

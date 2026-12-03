@@ -1,4 +1,4 @@
-import { defaultRateBook, isClientFinish, variantGroupOf, MATERIAL_KITS, PACK_SIZES, WHOLE_UNITS } from "./ratebook";
+import { defaultRateBook, isClientFinish, variantGroupOf, wastePercentFor, MATERIAL_KITS, PACK_SIZES, WHOLE_UNITS } from "./ratebook";
 import { takeoffInputSchema, type RoomInput, type TakeoffInput } from "./schema";
 import { fieldVisible, readValues, type Field, type Values, type WorkPackage } from "./package";
 import { workPackages } from "./modules/index";
@@ -71,6 +71,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     if (p) return { unitPrice: p.price, source: p.source, confirmed: true, label: p.label };
     return { unitPrice: fallback, source: "DEFAULT" as const, confirmed: fallbackConfirmed, label: undefined };
   };
+  // Day rates: this quote's own (if set), else the company's.
+  const dayRateOf = (t: Trade) => input.tradeRates[t] ?? rates.trades[t]?.dayRate ?? 0;
+  const gangDayOf = (gang: { trade: Trade; n: number }[]) => gang.reduce((s, m) => s + m.n * dayRateOf(m.trade), 0);
   const gangText = (gang: { trade: Trade; n: number }[]) => gang.map(m => `${m.n} ${rates.trades[m.trade].name.toLowerCase()}${m.n > 1 ? "s" : ""}`).join(" + ");
 
   // Stable line ids: same area, stage and rate key are numbered in order of appearance.
@@ -157,6 +160,12 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
           }
           return { days, charged, working };
         };
+        // The same job priced by days: days on site × difficulty (hard jobs are charged for more days) × the gang's day rates.
+        const diff = item.difficulty ?? 1, gangDay = gangDayOf(item.gang);
+        const both = (charged: number, days: number) => {
+          const chargedDays = Math.round(Math.max(days, item.minDays ?? 0) * diff * 100) / 100;
+          return { byUnit: money(charged * r.unitPrice), chargedDays, byDay: money(chargedDays * gangDay) };
+        };
         // The same job twice in one stage (e.g. board & skim for ceilings, walls and party walls) is one line.
         // Different wording for the same job (e.g. hand dig the foundations and the slab) is still one line, naming each part.
         const labKey = `${st(stage)}::labour:${key}`;
@@ -168,19 +177,20 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
           const part = description && description !== item.name ? description : "";
           if (part && !prevLab.parts.includes(part)) prevLab.parts.push(part);
           if (prevLab.parts.length > 1) L.description = `${item.name} (${prevLab.parts.map(x => x.toLowerCase().startsWith(item.name.toLowerCase()) ? x.slice(item.name.length).replace(/^\s*[–-]\s*/, "") : x).join("; ")})`;
-          const w = work(L.quantity);
-          L.total = money(w.charged * L.unitPrice);
+          const w = work(L.quantity), b = both(w.charged, w.days);
+          L.total = b.byUnit; L.byUnit = b.byUnit; L.byDay = b.byDay; L.chargedDays = b.chargedDays;
           L.days = w.days;
           L.formula = `${prevLab.formulas.filter(Boolean).join(" + ")} → ${w.working}`;
           return w.days - before;
         }
-        const { days, working } = work(quantity), charged = work(quantity).charged;
+        const { days, working } = work(quantity), charged = work(quantity).charged, b = both(charged, days);
         const lineId = lineIdFor(area, stage, `labour:${key}`);
         const excluded = input.excluded[lineId] === true;
         lines.push({ key: `labour:${key}#${++n}`, lineId, area, package: area, stage: st(stage), phase: phaseOf(st(stage)), kind: "LABOUR", rateKey: `labour:${key}`,
           description: description ?? item.name, quantity, unit: item.unit, unitPrice: r.unitPrice, total: excluded ? 0 : money(charged * r.unitPrice),
           formula: (formula ? `${formula} → ${working}` : working) + (excluded ? " · removed from this quote" : ""), source: r.source, sourceLabel: r.label, confirmed: r.confirmed,
-          days: excluded ? 0 : days, crew: item.gang.reduce((s, m) => s + m.n, 0), gang: item.gang, excluded });
+          days: excluded ? 0 : days, crew: item.gang.reduce((s, m) => s + m.n, 0), gang: item.gang, excluded,
+          byUnit: excluded ? 0 : b.byUnit, byDay: excluded ? 0 : b.byDay, chargedDays: b.chargedDays, gangDayCost: gangDay, ...(diff !== 1 ? { difficulty: diff } : {}) });
         mergedLabour.set(labKey, { line: lines[lines.length - 1], formulas: [formula], parts: description && description !== item.name ? [description] : [] });
         return excluded ? 0 : days;
       },
@@ -366,6 +376,55 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     if (best) { s.process = best[0]; s.workPhase = best[1].workPhase; }
   }
 
+  // Labour priced two ways; the quote uses the basis chosen for the line, its process, its project / room, else the quote.
+  const c0 = input.commercial;
+  const basisSet = (l: TakeoffLine) => input.labourBasisBy[l.lineId] ?? input.labourBasisBy[`${l.area}::${l.process}`] ?? input.labourBasisBy[l.area];
+  for (const l of lines) {
+    if (l.kind !== "LABOUR" || l.byUnit === undefined) continue;
+    const edit = input.daysEdits[l.lineId];
+    if (edit !== undefined) { l.chargedDays = edit; l.byDay = money(edit * (l.gangDayCost ?? 0)); }
+    if (l.excluded) { l.byUnit = 0; l.byDay = 0; }
+    const b = basisSet(l) ?? (c0.labourBasis === "HIGHER" ? ((l.byDay ?? 0) > l.byUnit ? "DAY" : "UNIT") : c0.labourBasis);
+    l.basis = b;
+    l.total = b === "DAY" ? l.byDay ?? 0 : l.byUnit;
+    if (b === "DAY") l.formula += ` → by day rates: ${fmt(l.chargedDays ?? 0)} day${l.chargedDays === 1 ? "" : "s"}${l.difficulty ? ` (${fmt(l.days ?? 0)} on site × ${fmt(l.difficulty)} for a hard job)` : ""}${edit !== undefined ? " (set on this quote)" : ""} × £${fmt(l.gangDayCost ?? 0)} a day (${gangText(l.gang ?? [])})`;
+  }
+  // Minimum charge: a trade that comes to site is paid at least half a day.
+  const leadOf = (l: TakeoffLine) => l.gang?.[0]?.trade ?? l.trade;
+  const tradeValue = new Map<Trade, { v: number; last: TakeoffLine }>();
+  for (const l of lines) {
+    if (l.kind !== "LABOUR" || l.excluded || l.customId || l.workPhase === "SITE_PREP" || l.workPhase === "SNAGGING" || !l.total) continue;
+    const t = leadOf(l); if (!t) continue;
+    const cur = tradeValue.get(t) ?? { v: 0, last: l };
+    tradeValue.set(t, { v: cur.v + l.total, last: l });
+  }
+  for (const [t, { v, last }] of tradeValue) {
+    const half = money(dayRateOf(t) / 2);
+    if (v >= half) continue;
+    const lineId = lineIdFor(last.area, last.stage, `labour:minimum_${t}`);
+    const top = money(half - v), excluded = input.excluded[lineId] === true;
+    lines.splice(lines.indexOf(last) + 1, 0, { key: `labour:minimum_${t}#${++n}`, lineId, area: last.area, package: last.area, stage: last.stage, phase: last.phase, workPhase: last.workPhase, process: last.process,
+      kind: "LABOUR", rateKey: `labour:minimum_${t}`, trade: t, description: `Minimum charge – ${rates.trades[t].name.toLowerCase()} (half a day)`, quantity: 1, unit: "visit", unitPrice: top, total: excluded ? 0 : top,
+      formula: `½ day at £${fmt(dayRateOf(t))} = £${fmt(half)} minimum, less £${fmt(v)} of work = £${fmt(top)}${excluded ? " · removed from this quote" : ""}`, source: "DEFAULT", confirmed: true, days: 0, crew: 1, gang: [{ trade: t, n: 1 }], excluded });
+  }
+
+  // Waste by material type and contingency by the risk of each project (custom and optional items keep the flat rates
+  // their client prices were worked back from).
+  const riskOfPkg: Record<string, number> = { loft: 2, extension: 2, basement: 2, demolition: 2, conversion: 2, damp: 2, roofing: 1.4, internal: 1.4, outbuilding: 1.4, external: 1.4, windows: 1.2, heating: 1.2, energy: 0.8, aircon: 0.8, joinery: 0.8, garden: 0.8, cleaning: 0.6 };
+  const areaRisk = new Map<string, number>();
+  for (const a of active) areaRisk.set(a.pkg.label, riskOfPkg[a.pkg.id] ?? 1);
+  for (const r of input.rooms) {
+    const v = roomValues(r), ls = lines.filter(l => l.area === r.name && l.kind === "LABOUR");
+    areaRisk.set(r.name, v.kitchenRefit === true || v.bathroomRefit === true || v.strip === "FULL" || v.ceiling === "REPLACE" ? 1.4 : ls.length && ls.every(l => ["DECORATOR", "CLEANER"].includes(leadOf(l) ?? "")) ? 0.6 : 1);
+  }
+  for (const l of lines) {
+    const flat = !!l.customId;
+    const isMat = l.kind === "MATERIAL" || l.kind === "SUPPORTING";
+    l.wastePercent = !isMat ? 0 : flat || c0.wasteMode === "FLAT" ? c0.wastePercent : wastePercentFor(l.rateKey, l.kind, l.unit, c0.wastePercent);
+    const f = flat || c0.contingencyMode === "FLAT" ? 1 : l.kind === "PRELIM" || l.kind === "HEALTH_SAFETY" ? 0.5 : areaRisk.get(l.area) ?? 1;
+    l.contingencyPercent = Math.round(c0.contingencyPercent * f * 100) / 100;
+  }
+
   // Site set-up, waste and handover of a project stay at the standard rate (only the installation itself is relieved).
   const siteCost = (l: TakeoffLine) => l.kind === "PRELIM" || l.kind === "HEALTH_SAFETY" || l.workPhase === "SITE_PREP" || l.workPhase === "SNAGGING" || l.rateKey === "skip_8yd";
   // Energy-saving materials relief: installing external wall insulation in a home is zero-rated (GB, to 31 March 2027).
@@ -395,6 +454,35 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   if (input.terms.programmeWeeks > 0 && workingDays < workOnly) warnings.push(`${input.terms.programmeWeeks} weeks is shorter than the work itself (${workOnly} working days) – add more people or more weeks.`);
   const unconfirmedRates = [...new Set(lines.filter(l => !l.confirmed && !l.excluded && !l.clientSupplied).map(l => l.description))];
 
+  // CDM 2015: notify HSE (F10) when the work lasts over 30 working days with more than 20 people on site at once, or over 500 person-days.
+  const personDays = stages.reduce((s, x) => s + x.personDays, 0), peakCrew = Math.max(0, ...stages.map(x => x.crew));
+  if ((workingDays > 30 && peakCrew > 20) || personDays > 500) warnings.push(`This project is notifiable to HSE (F10) under CDM 2015: ${Math.round(personDays)} person-days${peakCrew > 20 ? `, up to ${peakCrew} on site` : ""}. Send the F10 before the start and display it on site.`);
+
+  // Ordering, inspections and sign-offs the programme waits on.
+  const liveLines = lines.filter(l => !l.excluded && l.total > 0);
+  const hasKey = (re: RegExp) => liveLines.some(l => re.test(l.rateKey));
+  const holdPoints: string[] = [];
+  // The site set-up's own asbestos survey covers the demolition too.
+  if (hasKey(/^asbestos_survey/)) for (let i = warnings.length - 1; i >= 0; i--) if (/^No asbestos survey: one is required before demolition/.test(warnings[i])) warnings.splice(i, 1);
+  if (hasKey(/^asbestos_survey/)) holdPoints.push("Asbestos survey before anything is stripped out; if asbestos is found, it is removed first.");
+  if (hasKey(/^bat_survey/)) holdPoints.push("Bat survey before the roof is opened (any further surveys only run May–September).");
+  if (hasKey(/^(ldc_fee|planning_fee|prior_approval_fee)/)) holdPoints.push("Planning / lawful development certificate granted before the start (about 8 weeks from the application).");
+  if (hasKey(/^party_wall/)) holdPoints.push("Party wall notices served at least 2 months before work on the party wall (1 month for excavations); awards agreed before that work starts.");
+  if (hasKey(/^structural_engineer/) || hasKey(/^beam_\d/)) holdPoints.push("Structural calculations approved by Building Control before the steel is ordered; steel takes about 1–2 weeks to make and deliver.");
+  if (hasKey(/^building_control/)) holdPoints.push("Building Control inspections – the work waits for each: start, foundations before concrete, drains before backfilling, steel and structure before covering, insulation before boarding, and completion.");
+  if (hasKey(/^scaffold_licence/)) holdPoints.push("Scaffold licence and any parking suspensions applied for at least 2 weeks before the scaffold or skip arrives.");
+  if (hasKey(/^(window_|roof_window|rooflight_|lantern_|sliding_|bifold|door_set|patio_door|front_door)/)) holdPoints.push("Windows, doors and roof windows ordered at the start – allow 3–6 weeks to make.");
+  if (hasKey(/^(staircase|labour:staircase)/)) holdPoints.push("New staircase measured once the floor is in – allow 2–3 weeks to make.");
+  if (hasKey(/^(base_unit|wall_unit|worktop)/)) holdPoints.push("Kitchen ordered after the final measure – allow 4–8 weeks; worktops templated once the units are fixed.");
+  if (clientChoices.length) holdPoints.push("Your choices (tiles, sanitaryware, colours and finishes) are needed at least 2 weeks before second fix so nothing waits.");
+  if (hasKey(/^labour:elec_/)) holdPoints.push("Electrics: first fix checked before plastering; tested and certified at the end.");
+  if (hasKey(/^labour:(boiler|gas_pipe|heat_pump)/)) holdPoints.push("Gas and heating work by a Gas Safe / MCS engineer, notified to Building Control; commissioning certificate at handover.");
+
+  // Day-work rates for extra work charged by time: day rate + contingency + markup, rounded to £5.
+  const cm = (1 + input.commercial.contingencyPercent / 100) * (1 + input.commercial.markupPercent / 100);
+  const dayTrades = [...new Set<Trade>(["GENERAL_BUILDER", "LABOURER", ...lines.filter(l => l.kind === "LABOUR" && l.gang?.length && !l.excluded).flatMap(l => l.gang!.map(g => g.trade))])];
+  const dayworks = dayTrades.filter(t => rates.trades[t]).map(t => ({ trade: t, name: rates.trades[t].name, rate: Math.round(dayRateOf(t) * cm / 5) * 5 }));
+
   const scaffoldCost = money(lines.filter(l => l.rateKey.startsWith("scaffold_") || l.rateKey === "chimney_scaffold").reduce((s, l) => s + l.total, 0));
   const clientOrders: ClientOrderItem[] = lines.filter(l => l.clientSupplied && !l.excluded).map(l => ({ area: l.area, description: l.description, quantity: l.quantity, unit: l.unit, estimate: money(l.quantity * l.unitPrice), imageUrl: l.imageUrl, materialKey: l.materialKey!,
     stage: l.stage, spec: specFor(l.rateKey, l.description, clientChoices.filter(c => c.area === l.area)) }));
@@ -403,14 +491,14 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     phases: summarisePhases(lines),
     scaffolding: { included: scaffoldCost > 0, cost: scaffoldCost },
     areas: summariseAreas(lines),
-    trades: summariseTrades(lines, rates),
+    trades: summariseTrades(lines, input.tradeRates && Object.keys(input.tradeRates).length ? { ...rates, trades: Object.fromEntries(Object.entries(rates.trades).map(([k, t]) => [k, { ...t, dayRate: dayRateOf(k as Trade) }])) as RateBook["trades"] } : rates),
     programme: {
       workingDays, workDays: workOnly, bufferDays: Math.max(0, workingDays - workOnly), daysPerWeek, fixedWeeks: input.terms.programmeWeeks > 0,
       weeks: input.terms.programmeWeeks > 0 ? input.terms.programmeWeeks : Math.max(1, Math.ceil(workingDays / daysPerWeek)),
       personDays: Math.round(stages.reduce((s, x) => s + x.personDays, 0) * 10) / 10,
       peakCrew: Math.max(0, ...stages.map(s => s.crew)),
     },
-    scope, scopeItems, assumptions, warnings, unconfirmedRates,
+    scope, scopeItems, assumptions, warnings, unconfirmedRates, holdPoints, dayworks,
   };
 }
 
@@ -517,25 +605,33 @@ function summariseTrades(lines: TakeoffLine[], rates: RateBook): TradeSummary[] 
   return [...map.values()].sort((a, b) => b.cost - a.cost);
 }
 
+/** A line's waste and contingency (by material type / project risk when set on the line, else the quote's flat %). */
+export const lineWaste = (l: TakeoffLine, c: { wastePercent: number }) => l.kind === "MATERIAL" || l.kind === "SUPPORTING" ? (l.wastePercent ?? c.wastePercent) : 0;
+export const lineContingency = (l: TakeoffLine, c: { contingencyPercent: number }) => l.contingencyPercent ?? c.contingencyPercent;
+/** Selling price of a line before any discount: cost + waste, + contingency, + markup. */
+export const lineSell = (l: TakeoffLine, c: { wastePercent: number; contingencyPercent: number; markupPercent: number }) =>
+  l.total * (1 + lineWaste(l, c) / 100) * (1 + lineContingency(l, c) / 100) * (1 + c.markupPercent / 100);
+
 function summariseTotals(lines: TakeoffLine[], input: TakeoffInput): TakeoffTotals {
   const by = (k: CostKind) => money(lines.filter(l => l.kind === k).reduce((s, l) => s + l.total, 0));
   const c = input.commercial;
   const material = by("MATERIAL"), supporting = by("SUPPORTING"), labour = by("LABOUR"), prelim = by("PRELIM"), healthSafety = by("HEALTH_SAFETY");
-  const waste = money((material + supporting) * c.wastePercent / 100);
+  const waste = money(lines.reduce((s, l) => s + l.total * lineWaste(l, c) / 100, 0));
   const costSubtotal = money(material + supporting + waste + labour + prelim + healthSafety);
-  const contingency = money(costSubtotal * c.contingencyPercent / 100);
+  const contingency = money(lines.reduce((s, l) => s + l.total * (1 + lineWaste(l, c) / 100) * lineContingency(l, c) / 100, 0));
   const markup = money((costSubtotal + contingency) * c.markupPercent / 100);
+  const labourByUnit = money(lines.filter(l => l.kind === "LABOUR").reduce((s, l) => s + (l.byUnit ?? l.total), 0));
+  const labourByDay = money(lines.filter(l => l.kind === "LABOUR").reduce((s, l) => s + (l.byDay ?? l.total), 0));
   const netBeforeDiscount = money(costSubtotal + contingency + markup);
   const discount = money(Math.min(netBeforeDiscount, netBeforeDiscount * c.discountPercent / 100 + c.discountAmount));
   const net = money(netBeforeDiscount - discount);
   // VAT by rate: each line's selling price (margins applied, discount spread evenly) at its own rate.
-  const cm = (1 + c.contingencyPercent / 100) * (1 + c.markupPercent / 100), w = 1 + c.wastePercent / 100;
-  const sellRaw = lines.reduce((s, l) => s + l.total * (l.kind === "MATERIAL" || l.kind === "SUPPORTING" ? w : 1) * cm, 0);
+  const sellRaw = lines.reduce((s, l) => s + lineSell(l, c), 0);
   const scale = sellRaw > 0 ? net / sellRaw : 0;
   const byRate = new Map<number, number>();
   for (const l of lines) {
     const rate = l.vatPercent ?? c.vatPercent;
-    byRate.set(rate, (byRate.get(rate) ?? 0) + l.total * (l.kind === "MATERIAL" || l.kind === "SUPPORTING" ? w : 1) * cm * scale);
+    byRate.set(rate, (byRate.get(rate) ?? 0) + lineSell(l, c) * scale);
   }
   if (!byRate.size) byRate.set(c.vatPercent, 0);
   const vatBreakdown = [...byRate.entries()].sort((a, b) => b[0] - a[0]).map(([percent, n]) => ({ percent, net: money(n), vat: money(n * percent / 100) }));
@@ -543,7 +639,7 @@ function summariseTotals(lines: TakeoffLine[], input: TakeoffInput): TakeoffTota
   const nd = money(net - vatBreakdown.reduce((s, x) => s + x.net, 0));
   if (nd) { vatBreakdown[0].net = money(vatBreakdown[0].net + nd); vatBreakdown[0].vat = money(vatBreakdown[0].net * vatBreakdown[0].percent / 100); }
   const vat = money(vatBreakdown.reduce((s, x) => s + x.vat, 0));
-  return { material, supporting, waste, labour, prelim, healthSafety, costSubtotal, contingency, markup, netBeforeDiscount, discount, net, vat, gross: money(net + vat), vatBreakdown };
+  return { material, supporting, waste, labour, prelim, healthSafety, costSubtotal, contingency, markup, netBeforeDiscount, discount, net, vat, gross: money(net + vat), vatBreakdown, labourByUnit, labourByDay };
 }
 
 /**
@@ -573,6 +669,9 @@ export function customerTakeoff(result: TakeoffResult, input?: TakeoffInput) {
     scopeItems: result.scopeItems,
     activities: activitiesOf(result.lines.filter(l => !l.excluded && (l.total > 0 || l.clientSupplied)).map(l => l.rateKey)),
     assumptions: result.assumptions,
+    /** Ordering, inspections and sign-offs the programme waits on; day-work rates for extras. Missing on older versions. */
+    holdPoints: result.holdPoints ?? [],
+    dayworks: result.dayworks ?? [],
     clientChoices: result.clientChoices,
     phases: result.phases.map(p => ({ phase: p.phase, materials: money(p.materials * factor), labour: money(p.labour * factor), siteCosts: money(p.siteCosts * factor), total: money(p.total * factor) })),
     clientOrders: result.clientOrders.map(o => ({ area: o.area, description: o.description, quantity: o.quantity, unit: o.unit, imageUrl: o.imageUrl, stage: o.stage, spec: o.spec })),

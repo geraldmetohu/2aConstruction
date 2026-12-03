@@ -68,10 +68,16 @@ export interface LabourItem {
   perDay?: number;        // units completed per day
   daysPerUnit?: number;   // or a fixed allowance per unit (company jobs)
   minDays?: number;       // minimum charge / allowance in days (default ½ day for perDay items)
+  /** Hard jobs are charged for more days than they take (skill, risk, certification): charged days = days × difficulty. */
+  difficulty?: number;
   group: string;          // price-list section, e.g. "Painting & decorating"
   confirmed: boolean;
   note?: string;
 }
+
+/** How labour is priced: by the trade's unit price (m², each…), by the gang's days × day rates, or whichever is higher. */
+export type LabourBasis = "UNIT" | "DAY" | "HIGHER";
+export const labourBasisLabels: Record<LabourBasis, string> = { UNIT: "Unit prices (m², each…)", DAY: "Day rates (gang × days)", HIGHER: "Whichever is higher" };
 
 export interface RateBook {
   materials: Record<string, MaterialRate>;
@@ -133,6 +139,19 @@ export interface TakeoffLine {
   materialKey?: string;
   /** Alternatives the user can switch to (same unit), when the material has types/sizes. */
   variantGroup?: string;
+  /** Labour priced both ways: by unit price, and by the gang's charged days × day rates. `total` is the one chosen (`basis`). */
+  byUnit?: number;
+  byDay?: number;
+  /** Days charged on the day-rate basis: days on site × difficulty (or as edited on the quote). */
+  chargedDays?: number;
+  /** The gang's cost per day (sum of its day rates). */
+  gangDayCost?: number;
+  difficulty?: number;
+  basis?: "UNIT" | "DAY";
+  /** Waste % added to this material (by material type). */
+  wastePercent?: number;
+  /** Contingency % for this line (by the risk of its project). */
+  contingencyPercent?: number;
   /** Client buys this item: shown for ordering, excluded from our price. */
   clientSupplied?: boolean;
   /** Stable id of this line for removing it: "<area>::<stage>::<rateKey>::<n>". */
@@ -212,6 +231,9 @@ export interface TakeoffTotals {
   costSubtotal: number;
   contingency: number;
   markup: number;
+  /** Labour both ways, for comparison: the whole quote's labour by unit prices and by day rates. */
+  labourByUnit?: number;
+  labourByDay?: number;
   /** Price before any discount. */
   netBeforeDiscount: number;
   discount: number;
@@ -254,4 +276,8 @@ export interface TakeoffResult {
   assumptions: string[];
   warnings: string[];
   unconfirmedRates: string[];
+  /** What to order early, inspections and sign-offs the programme waits on. */
+  holdPoints?: string[];
+  /** Day-work rates for extra work charged by time (selling price per day, ex VAT). */
+  dayworks?: { trade: Trade; name: string; rate: number }[];
 }

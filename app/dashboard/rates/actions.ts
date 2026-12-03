@@ -9,7 +9,8 @@ import { latestRateSet, prismaDb, saveRateSet, storageReady, StoreError } from "
 const price = z.number().finite().min(0).max(1_000_000);
 const schema = z.object({
   materials: z.record(z.object({ price }).strict()).default({}),
-  labour: z.record(z.object({ price, perDay: z.number().finite().positive().max(10000).optional(), daysPerUnit: z.number().finite().min(0).max(100).optional() }).strict()).default({}),
+  labour: z.record(z.object({ price, perDay: z.number().finite().positive().max(10000).optional(), daysPerUnit: z.number().finite().min(0).max(100).optional(), difficulty: z.number().finite().min(1).max(5).optional() }).strict()).default({}),
+  trades: z.record(z.object({ dayRate: z.number().finite().min(0).max(5000) }).strict()).default({}),
 }).strict();
 
 /** Save a new version of the company rates. Only values that differ from the defaults are stored. */
@@ -21,6 +22,7 @@ export async function saveRates(expectedVersion: number, raw: unknown, reason: s
     const data = schema.parse(raw);
     for (const k of Object.keys(data.materials)) if (!defaultRateBook.materials[k]) delete data.materials[k];
     for (const k of Object.keys(data.labour)) if (!defaultRateBook.labour[k]) delete data.labour[k];
+    for (const k of Object.keys(data.trades)) if (!(k in defaultRateBook.trades)) delete data.trades[k];
     // Keep everything else saved in the same versioned set (company details, saved jobs); only the prices are replaced.
     const current = ((await latestRateSet(db))?.overrides ?? {}) as Record<string, unknown>;
     const r = await saveRateSet(db, expectedVersion, { ...current, ...data }, z.string().trim().min(3, "Say briefly what changed").max(500).parse(reason), actor);

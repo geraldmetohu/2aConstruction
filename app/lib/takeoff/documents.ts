@@ -62,6 +62,8 @@ export interface QuoteDocs {
   price: { areas: { area: string; net: number }[]; phases: { label: string; total: number }[]; net: number; vat: number; gross: number; scaffolding: boolean;
     discount?: { label: string; amount: number; netBeforeDiscount: number }; vatBreakdown?: { percent: number; net: number; vat: number }[] };
   payments: PaymentRow[]; paymentDays: number; supplies: SupplyRow[]; exclusions: string[]; assumptions: string[];
+  /** What we order early, inspections and sign-offs the programme waits on; day-work rates for extras (missing on older documents). */
+  holdPoints?: string[]; dayworks?: { name: string; rate: number }[];
   contract: DocSection[]; cancellationForm: string[]; guarantee: { years: number; sections: DocSection[] };
   cpp: DocSection[]; risks: { id: HazardId; title: string; who: string; harm: string; before: number; after: number; beforeBand: string; afterBand: string; controls: string[]; activities: string[]; beforeLS?: [number, number]; afterLS?: [number, number] }[];
   methods: { id: ActivityId; title: string; steps: string[]; plant: string[]; ppe: string[]; competence: string; hazards: string[] }[];
@@ -260,11 +262,12 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       `We will carry out the Works described in quotation ${d.reference} version ${d.version} dated ${longDate(d.issueDate)} in a good and workmanlike manner, with reasonable care and skill, using materials of satisfactory quality and fit for purpose, in accordance with the Building Regulations 2010 and current British Standards and manufacturers' instructions.`,
       "The contract is made up of, in order of priority: (a) any written variation agreed by both of us; (b) these contract particulars and terms; (c) the quotation; (d) drawings, specifications and the structural engineer's design (where applicable); (e) the health & safety documents.",
       "Anything not described in the quotation is not included. Provisional sums and allowances (for example Building Control fees and party wall surveyors) are adjusted to the actual cost, with the invoice shown to you.",
-      "All project documents – this contract, the health & safety documents, guarantees, certificates we issue and the handover pack – are included in the price at no extra charge. Council permits for skips, scaffolds on the road and parking suspensions are your responsibility unless the quotation says otherwise.",
+      "All project documents – this contract, the health & safety documents, guarantees, certificates we issue and the handover pack – are included in the price at no extra charge. Council permits for skips, scaffolds on the road and parking suspensions are included where the quotation lists them; any others are your responsibility.",
       "Where the quotation offers a choice of finish or grade, the one you confirm in writing or in your portal forms part of the Works.",
     ] },
     { title: "Price and payment", items: [
       `The contract price is ${pounds(d.price.gross)} including VAT at the current rate (${pounds(d.price.net)} plus VAT). The price is fixed for the Works as described, except for agreed variations, provisional sums and changes in the rate of VAT.`,
+      `The prices in the quotation are held for ${t.validityDays} days. If the work starts more than 3 months after you accept, we may update the price of materials to the merchants' prices at the time (we will show you the evidence); labour prices stay as quoted.`,
       `You will pay in line with the payment schedule in the quotation: a deposit of ${t.depositPercent}% on signing, stage payments on completion of each stage, and the final ${t.finalPercent}% on practical completion. We will send an invoice for each payment, payable within ${t.paymentDays} days by bank transfer${co.accountNumber ? ` to ${co.accountName || co.registeredName}, sort code ${co.sortCode}, account ${co.accountNumber}` : ""}.`,
       "We will never ask you to change our bank details by email or text. If you receive such a request, do not pay – phone us on the number in this contract first.",
       "Payments are for work completed and materials delivered to the Site. We do not ask for payment in advance of the work beyond the deposit, which secures your start date and pays for materials and specialist items ordered for you.",
@@ -275,6 +278,7 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "Any change you ask for, and any extra work, will be agreed in writing (a variation order, email or your portal) with its price and effect on the programme before we carry it out. We will not charge for a variation you have not agreed.",
       "If we find something that could not reasonably have been seen at survey (for example rotten timbers, defective drains, poor ground, asbestos, hidden services, structural defects or previous non-compliant work), we will stop that part of the work, show you with photographs, and agree the remedy and cost with you before continuing.",
       "We will only carry out unagreed work if it is urgently needed to keep the property safe, secure or weathertight; we will tell you the same day and charge it at the rates in the quotation.",
+      d.dayworks?.length ? `Where a variation is charged by time rather than a fixed price, our day-work rates are: ${d.dayworks.map(x => `${x.name.toLowerCase()} ${pounds(x.rate)}`).join(", ")} a day plus VAT; materials at cost plus ${input.commercial.markupPercent}%.` : "Where a variation is charged by time, it is at our standard day rates; materials at cost plus our usual margin.",
       "Variations are paid with the next stage payment unless agreed otherwise.",
     ] },
     { title: "Start, programme and completion", items: [
@@ -529,6 +533,8 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
       "Decoration of areas not listed; moving or storing furniture.",
     ],
     assumptions: c.assumptions,
+    holdPoints: c.holdPoints ?? [],
+    dayworks: (c.dayworks ?? []).map(x => ({ name: x.name, rate: x.rate })),
   };
   const acts = (c.activities?.length ? c.activities : ORDER) as ActivityId[];
   const hazardActs = new Map<HazardId, string[]>();

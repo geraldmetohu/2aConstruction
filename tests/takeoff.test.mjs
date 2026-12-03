@@ -345,7 +345,10 @@ test('a line marked "not needed" stays visible at £0 and drops out of price, da
   const x = rooms([room('BEDROOM', { walls: 'SKIM' })], { excluded: { [pva.lineId]: true, [skimL.lineId]: true } });
   const pva2 = x.lines.find(l => l.lineId === pva.lineId), skim2 = x.lines.find(l => l.lineId === skimL.lineId);
   assert.ok(pva2.excluded && pva2.total === 0 && skim2.excluded && skim2.days === 0);
-  near(x.totals.net, r.totals.net - (pva.total + skimL.total) * (r.totals.net / sum(r.lines, l => l.total)), 'net', r.totals.net * 0.002);
+  // The work lines drop by exactly the two lines; the site costs follow the (smaller) job.
+  const work = res => sum(res.lines.filter(l => l.kind !== 'PRELIM' && l.kind !== 'HEALTH_SAFETY' && !l.rateKey.startsWith('labour:minimum_')), l => l.total);
+  near(work(x), work(r) - pva.total - skimL.total, 'work lines', 0.01);
+  assert.ok(x.totals.net < r.totals.net);
   assert.ok(lines(x, l => l.lineId === pva.lineId).length === 1, 'still listed');
 });
 
@@ -1262,6 +1265,107 @@ test('Joinery: wardrobes, sliding, alcoves, floating shelves, fit-only — board
   assert.equal(key(us, 'pullout_hardware').quantity, 4);
   const media = only('joinery', { items: 2, j1Type: 'MEDIA', j1W: 3.2, j1Led: true, j2Type: 'WINDOW_SEAT', j2W: 1.6, strip: 1 });
   assert.ok(key(media, 'labour:joinery_frame') && key(media, 'led_strip_kit') && key(media, 'lid_stay_set') && key(media, 'labour:strip_wardrobe'));
+});
+
+// ---------------- Labour both ways, job size, overheads, permits, regulations ----------------
+test('every labour line is priced by unit and by day rates; the quote, a project, a process or a line can choose', () => {
+  const r = loft();
+  const lab = lines(r, l => l.kind === 'LABOUR' && l.byUnit !== undefined && !l.excluded);
+  assert.ok(lab.length > 10);
+  for (const l of lab) {
+    near(l.byDay, Math.round(l.chargedDays * l.gangDayCost * 100) / 100, l.rateKey, 0.011);
+    assert.equal(l.basis, 'UNIT'); assert.equal(l.total, l.byUnit);
+  }
+  near(r.totals.labourByUnit, sum(lab, l => l.byUnit) + sum(lines(r, l => l.kind === 'LABOUR' && l.byUnit === undefined), l => l.total), 'unit total', 1);
+  const d = loft({}, { commercial: { labourBasis: 'DAY' } });
+  for (const l of lines(d, l => l.kind === 'LABOUR' && l.byUnit !== undefined && !l.excluded)) assert.equal(l.total, l.byDay);
+  const h = loft({}, { commercial: { labourBasis: 'HIGHER' } });
+  for (const l of lines(h, l => l.kind === 'LABOUR' && l.byUnit !== undefined && !l.excluded)) assert.equal(l.total, Math.max(l.byUnit, l.byDay));
+  // One process by days, the rest by unit.
+  const one = lab.find(l => l.process === 'Floor structure') ?? lab[0];
+  const p = loft({}, { labourBasisBy: { [`${one.area}::${one.process}`]: 'DAY' } });
+  for (const l of lines(p, l => l.kind === 'LABOUR' && l.byUnit !== undefined && !l.excluded)) assert.equal(l.basis, l.process === one.process && l.area === one.area ? 'DAY' : 'UNIT');
+  // One line by days with its days set by hand.
+  const x = loft({}, { labourBasisBy: { [one.lineId]: 'DAY' }, daysEdits: { [one.lineId]: 3 } });
+  const xl = x.lines.find(l => l.lineId === one.lineId);
+  assert.equal(xl.chargedDays, 3); near(xl.total, 3 * xl.gangDayCost, 'edited days', 0.011);
+});
+
+test('hard jobs are charged for more days than they take on day rates; quote day rates change the day price', () => {
+  const r = calc({ packages: {}, rooms: [room('LIVING', { electrics: 'ADD' })], prelims: { consumerUnit: true } });
+  const cu = key(r, 'labour:consumer_unit_fit');
+  assert.equal(cu.difficulty, 2); assert.equal(cu.days, 1); assert.equal(cu.chargedDays, 2);
+  near(cu.byDay, 2 * defaultRateBook.trades.ELECTRICIAN.dayRate, 'fuse board = 2 electrician days', 0.01);
+  const own = calc({ packages: {}, rooms: [room('LIVING', { electrics: 'ADD' })], prelims: { consumerUnit: true }, tradeRates: { ELECTRICIAN: 400 } });
+  near(key(own, 'labour:consumer_unit_fit').byDay, 800, 'this quote\'s rate', 0.01);
+  assert.ok(own.dayworks.find(d => d.trade === 'ELECTRICIAN').rate > r.dayworks.find(d => d.trade === 'ELECTRICIAN').rate);
+});
+
+test('a small job is not a project: per-room protection and clean, no site toilet, no supervision, no snagging', () => {
+  const r = rooms([room('LIVING', { paintWalls: true, paintCeiling: true })]);
+  assert.ok(key(r, 'site_protection_room')); assert.ok(!key(r, 'site_protection'));
+  for (const k of ['welfare', 'final_clean', 'dust_control', 'site_supervision', 'labour:snagging', 'fire_safety', 'ppe_first_aid']) assert.ok(!key(r, k), k);
+  const site = sum(lines(r, l => l.kind === 'PRELIM' || l.kind === 'HEALTH_SAFETY'), l => l.total);
+  assert.ok(site < 150, `small job site costs £${site}`);
+  // A loft is a project: full set-up, supervision a day a week, van, plant, deliveries, snagging.
+  const L = loft();
+  for (const k of ['site_protection', 'welfare', 'final_clean', 'site_supervision', 'van_travel', 'small_plant', 'delivery_charge', 'labour:snagging']) assert.ok(key(L, k), k);
+  near(key(L, 'site_supervision').quantity, Math.round(L.programme.workingDays / L.programme.daysPerWeek * 2) / 2, 'a day a week', 1);
+});
+
+test('minimum charge: a trade on site is paid at least half a day', () => {
+  const r = rooms([room('BEDROOM', { newRadiators: 1 })]);
+  const tap = lines(r, l => l.kind === 'LABOUR' && l.gang?.[0]?.trade === 'PLUMBER' && !l.rateKey.startsWith('labour:minimum'));
+  const min = key(r, 'labour:minimum_PLUMBER');
+  const half = defaultRateBook.trades.PLUMBER.dayRate / 2;
+  assert.ok(tap.length, 'plumber on site');
+  if (sum(tap, l => l.total) < half) { assert.ok(min); near(sum(tap, l => l.total) + min.total, half, 'half a day', 0.02); }
+  else assert.ok(!min);
+  // A big job never needs it.
+  assert.ok(!lines(loft(), l => l.rateKey.startsWith('labour:minimum_') && l.gang[0].trade === 'CARPENTER').length);
+});
+
+test('permits & parking follow the site: skip licences, bay suspensions, scaffold licence, parking, congestion charge', () => {
+  const street = loft({}, { property: { parking: 'PERMIT', houseType: 'TERRACED', postcode: 'SW1P 3AB' } });
+  assert.ok(key(street, 'skip_permit')); assert.ok(key(street, 'bay_suspension')); assert.ok(key(street, 'suspension_admin'));
+  assert.ok(key(street, 'parking_daily')); assert.ok(key(street, 'congestion_charge'));
+  const drive = loft({}, { property: { parking: 'DRIVEWAY', houseType: 'TERRACED', postcode: 'RM11 1XH' } });
+  for (const k of ['skip_permit', 'bay_suspension', 'parking_daily', 'congestion_charge', 'scaffold_licence']) assert.ok(!key(drive, k), k);
+  const front = loft({ frontRetile: true }, { property: { parking: 'STREET', houseType: 'TERRACED' } });
+  assert.ok(key(front, 'scaffold_licence'), 'front scaffold on the pavement');
+  const off = loft({}, { property: { parking: 'PERMIT', postcode: 'SW1P 3AB' }, prelims: { permits: false } });
+  for (const k of ['skip_permit', 'bay_suspension', 'parking_daily', 'congestion_charge']) assert.ok(!key(off, k), k);
+});
+
+test('waste by material type and contingency by project risk', () => {
+  const r = rooms([room('BATHROOM', { bathroomRefit: true })]);
+  const tile = r.lines.find(l => /^(wall_tile_|floor_tile)/.test(l.rateKey) && l.total > 0);
+  if (tile) assert.equal(tile.wastePercent, 12);
+  for (const l of lines(r, l => l.kind === 'LABOUR')) assert.equal(l.wastePercent, 0);
+  const L = loft();
+  const struct = L.lines.find(l => l.area === 'Loft conversion' && l.kind === 'LABOUR');
+  assert.equal(struct.contingencyPercent, 10, 'loft: 5% × 2');
+  const site = L.lines.find(l => l.kind === 'PRELIM');
+  assert.equal(site.contingencyPercent, 2.5, 'site costs: 5% × 0.5');
+  const flat = loft({}, { commercial: { contingencyMode: 'FLAT', wasteMode: 'FLAT' } });
+  near(flat.totals.contingency, (flat.totals.costSubtotal) * 0.05, 'flat contingency', 0.05);
+  near(flat.totals.waste, (flat.totals.material + flat.totals.supporting) * 0.10, 'flat waste', 0.05);
+  // VAT and the scope prices still add up to the net.
+  near(sum(L.totals.vatBreakdown, v => v.net), L.totals.net, 'vat nets', 0.02);
+});
+
+test('regulations: asbestos survey before disturbing an old house, planning fee, neighbour surveyors, loft escape route, hold points', () => {
+  const L = loft({}, { property: { age: '1919_1945' } });
+  assert.ok(key(L, 'asbestos_survey'), 'survey on a 1930s loft');
+  assert.ok(!key(loft({}, { property: { age: 'POST_2000' } }), 'asbestos_survey'));
+  const P = loft({}, { prelims: { planning: 'LDC', partyWallNeighbours: 1, partyWallSurveyors: 'OWN' } });
+  assert.equal(key(P, 'ldc_fee').total, 274); assert.ok(key(P, 'party_wall_neighbour'));
+  assert.ok(P.holdPoints.some(h => /Building Control inspections/.test(h)));
+  assert.ok(P.holdPoints.some(h => /Party wall notices/.test(h)));
+  const K = loft({ kitchenOpen: true });
+  assert.ok(key(K, 'heat_alarm')); assert.ok(K.warnings.some(w => /escape route/.test(w)));
+  const docs = customerTakeoff(P, takeoffInputSchema.parse({ ...base(), packages: { loft: { enabled: true, values: {} } } }));
+  assert.ok(docs.holdPoints.length > 2 && docs.dayworks.length >= 2);
 });
 
 console.log(`\n${passed} takeoff tests passed`);

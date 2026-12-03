@@ -123,6 +123,7 @@ export const loftPackage: WorkPackage = {
     { key: "ensuiteGrade", label: "En-suite grade", type: "select", default: "MID", clientChoice: true, options: [["STANDARD", "Standard"], ["MID", "Mid range"], ["PREMIUM", "Premium"]], group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }, { key: "ensuite", is: true }] },
     { key: "fireDoors", label: "FD30 fire doors (protected stair)", type: "int", default: 3, min: 0, max: 10, group: "Fit-out", when: [{ key: "fitOut", is: true }] },
     { key: "smokeAlarms", label: "Mains interlinked smoke / heat alarms", type: "int", default: 3, min: 0, max: 10, group: "Fit-out", when: [{ key: "fitOut", is: true }] },
+    { key: "kitchenOpen", label: "Kitchen opens onto the hall / stairs (no door between)", type: "boolean", default: false, group: "Fit-out", hint: "A new storey then needs a heat alarm in the kitchen and a fire-separated escape route (door, partition or sprinkler)", when: [{ key: "fitOut", is: true }] },
     { key: "internalWalls", label: "Internal stud walls (landing / en-suite)", type: "number", unit: "m", default: 5, min: 0, max: 30, group: "Fit-out", when: [{ key: "fitOut", is: true }] },
     { key: "radiators", label: "Radiators", type: "int", default: 2, min: 0, max: 8, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
     { key: "extraSockets", label: "Extra double sockets (on top of 4 per bedroom)", type: "int", default: 0, min: 0, max: 30, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
@@ -559,6 +560,12 @@ export function buildLoft(ctx: Ctx, v: Values) {
   else electricsItems(ctx, S1, elec, { label: `loft – ${bedrooms} bedroom${bedrooms > 1 ? "s" : ""}, landing${bool(v, "ensuite") ? ", en-suite" : ""}` });
   const alarms = num(v, "smokeAlarms");
   if (alarms) { ctx.material(S1, "smoke_alarm", alarms, `${alarms} alarms`); ctx.labour(S1, "smoke_alarms_fit", 1, "Interlinked on all floors"); }
+  // Approved Document B: a new storey needs a protected escape route down to the front door.
+  if (bool(v, "kitchenOpen")) {
+    ctx.material(S1, "heat_alarm", 1, "kitchen open to the hall: heat alarm interlinked with the smoke alarms");
+    ctx.warn("The kitchen opens onto the hall: a loft conversion needs the escape route separated (a fire door or partition to the kitchen, or a sprinkler / fire engineered solution agreed with Building Control) – price it as an extra.");
+  }
+  if (bool(v, "fitOut") && num(v, "fireDoors") === 0) ctx.warn("No fire doors: a new storey needs a protected stair – the doors to the rooms off the stairs on every floor should be fire doors (FD20 / FD30) or upgraded.");
   ctx.labour(S1, "heating_extend", 1, "Extend heating to loft");
   if (!byRooms) radiators(ctx, S1, num(v, "radiators"));
   if (beams > 0) ctx.material(S1, "intumescent", beamMetres, `${beams} beams, ${fmt(beamMetres)} m total`, "Fire protection to steel beams");

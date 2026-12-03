@@ -164,6 +164,8 @@ function Quotation({ d }: { d: QuoteDocs }) {
           <table className="mt-3 w-full text-xs"><thead><tr className="border-b border-neutral-300 text-left text-[10px] uppercase tracking-wide text-neutral-500"><th className="py-1.5">Stage</th><th className="text-right">Days</th><th className="text-right">{d.start ? "Dates" : "When"}</th></tr></thead>
             <tbody>{d.programme.filter(r => r.days > 0).map(r => <tr key={r.stage} className="border-b border-neutral-100"><td className="py-1.5">{r.label}</td><td className="text-right tabular-nums text-neutral-700">{r.days}</td><td className="text-right text-neutral-700">{r.start ? (r.start === r.end ? longDate(r.start) : `${longDate(r.start)} – ${longDate(r.end!)}`) : dayRange(r.startDay, r.endDay)}</td></tr>)}</tbody></table>
           <p className="mt-1 text-[11px] text-neutral-500">The programme is our planned sequence; stages may overlap and dates move with weather, inspections and any changes you ask for.</p>
+          {!!d.holdPoints?.length && <div className="mt-3"><p className="text-xs font-semibold">Ordering, inspections and sign-offs the programme waits on</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[11px] text-neutral-700">{d.holdPoints.map(h => <li key={h}>{h}</li>)}</ul></div>}
         </div>
 
         {!d.layout && <div className="break-inside-avoid"><SectionTitle n={no("Price")}>Price</SectionTitle>

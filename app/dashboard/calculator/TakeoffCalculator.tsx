@@ -106,6 +106,10 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   const setPrelims = (v: Partial<TakeoffInput["prelims"]>) => update(i => ({ ...i, prelims: { ...i.prelims, ...v } }));
   const setTerms = (v: Partial<TakeoffInput["terms"]>) => update(i => ({ ...i, terms: { ...i.terms, ...v } }));
   const setCommercial = (v: Partial<TakeoffInput["commercial"]>) => update(i => ({ ...i, commercial: { ...i.commercial, ...v } }));
+  // Labour basis for one line / process / project (null = back to the quote's basis); charged days for one line; this quote's day rates.
+  const setBasis = (key: string, b: "UNIT" | "DAY" | null) => update(i => { const m = { ...i.labourBasisBy }; if (b) m[key] = b; else delete m[key]; return { ...i, labourBasisBy: m }; });
+  const setDays = (lineId: string, v: number | null) => update(i => { const m = { ...i.daysEdits }; if (v === null) delete m[lineId]; else m[lineId] = v; return { ...i, daysEdits: m }; });
+  const setTradeRate = (t: Trade, v: number | null) => update(i => { const m = { ...i.tradeRates }; if (v === null) delete m[t]; else m[t] = v; return { ...i, tradeRates: m }; });
   const setPkg = (id: string, p: Partial<{ enabled: boolean; values: Record<string, number | boolean | string> }>) =>
     update(i => ({ ...i, packages: { ...i.packages, [id]: { enabled: i.packages[id]?.enabled ?? false, values: i.packages[id]?.values ?? {}, ...p } } }));
   const setRoom = (id: string, r: Partial<RoomInput>) => update(i => {
@@ -340,6 +344,20 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 <Num label="Party wall neighbours" int value={input.prelims.partyWallNeighbours} onChange={v => setPrelims({ partyWallNeighbours: v })} />
               </div>
             </Card>
+            <Card title="Running the job, permits & approvals">
+              <p className="text-xs text-neutral-500">Sized from the job: a small job gets per-room protection and cleaning, a project gets its site set-up, supervision and snagging.</p>
+              <div className="grid gap-x-4 sm:grid-cols-2">
+                <Check label="Running the job: supervision, company van, small plant, deliveries" value={input.prelims.overheads} onChange={v => setPrelims({ overheads: v })} />
+                <Check label="Council permits & parking (skip licences, bay suspensions, scaffold licence, parking, congestion charge)" value={input.prelims.permits} onChange={v => setPrelims({ permits: v })} />
+                <Check label="Bat survey before the roof is opened (≈ £450)" value={input.prelims.batSurvey} onChange={v => setPrelims({ batSurvey: v })} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select label="Scaffold on the pavement (licence)" value={input.prelims.scaffoldOnPavement} options={[["AUTO", "Automatic – front scaffold on a terraced house without a driveway"], ["YES", "Yes – on the pavement"], ["NO", "No – on our own land"]]} onChange={v => setPrelims({ scaffoldOnPavement: v as TakeoffInput["prelims"]["scaffoldOnPavement"] })} />
+                <Select label="Asbestos survey" value={input.prelims.asbestosSurvey} options={[["AUTO", "Automatic – house built before 2000 and the work disturbs it"], ["YES", "Always include"], ["NO", "Not needed (survey already done)"]]} onChange={v => setPrelims({ asbestosSurvey: v as TakeoffInput["prelims"]["asbestosSurvey"] })} />
+                <Select label="Planning" value={input.prelims.planning} options={[["NONE", "Permitted development – no application"], ["LDC", "Lawful development certificate (£274)"], ["HOUSEHOLDER", "Householder planning application (£548)"], ["PRIOR_APPROVAL", "Prior approval – larger home extension (£249)"]]} onChange={v => setPrelims({ planning: v as TakeoffInput["prelims"]["planning"] })} />
+                <Select label="Party wall surveyors" value={input.prelims.partyWallSurveyors} options={[["AGREED", "One agreed surveyor"], ["OWN", "Neighbours appoint their own (we pay both)"]]} onChange={v => setPrelims({ partyWallSurveyors: v as TakeoffInput["prelims"]["partyWallSurveyors"] })} />
+              </div>
+            </Card>
             <Card title="House services (plumbing)">
               <div className="grid gap-3 sm:grid-cols-3">
                 <Num label="New water main (m, 0 = none)" value={input.prelims.waterMainRun} onChange={v => setPrelims({ waterMainRun: v })} />
@@ -390,6 +408,19 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 <Num label="Markup %" value={input.commercial.markupPercent} onChange={v => setCommercial({ markupPercent: v })} />
                 <Num label="VAT %" value={input.commercial.vatPercent} onChange={v => setCommercial({ vatPercent: v })} />
               </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Select label="Price labour by" value={input.commercial.labourBasis} options={[["UNIT", "Unit prices (m², each…)"], ["DAY", "Day rates (gang × days)"], ["HIGHER", "Whichever is higher"]]} onChange={v => setCommercial({ labourBasis: v as TakeoffInput["commercial"]["labourBasis"] })} />
+                <Select label="Waste" value={input.commercial.wasteMode} options={[["BY_MATERIAL", "By material (tiles 12%, board 10%…)"], ["FLAT", `One rate (${input.commercial.wastePercent}%)`]]} onChange={v => setCommercial({ wasteMode: v as TakeoffInput["commercial"]["wasteMode"] })} />
+                <Select label="Contingency" value={input.commercial.contingencyMode} options={[["BY_RISK", "By project risk (structural ×2, decorating ×0.6)"], ["FLAT", `One rate (${input.commercial.contingencyPercent}%)`]]} onChange={v => setCommercial({ contingencyMode: v as TakeoffInput["commercial"]["contingencyMode"] })} />
+              </div>
+              <details className="rounded-lg border p-2 text-xs"><summary className="cursor-pointer font-semibold text-neutral-700">Day rates for this quote{Object.keys(input.tradeRates).length ? ` (${Object.keys(input.tradeRates).length} changed)` : ""}</summary>
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">{(Object.keys(rates.trades) as Trade[]).map(t => (
+                  <label key={t} className="block text-neutral-600">{rates.trades[t].name}
+                    <span className="mt-0.5 flex items-center gap-1">£<input inputMode="decimal" className="w-20 rounded border px-1.5 py-0.5 text-right" placeholder={String(rates.trades[t].dayRate)} value={input.tradeRates[t] ?? ""}
+                      onChange={e => { const v = e.target.value.trim(); const n = Number(v); setTradeRate(t, v === "" ? null : Number.isFinite(n) && n >= 0 ? n : null); }} />/day</span></label>))}
+                </div>
+                <p className="mt-2 text-neutral-500">Blank = your standard rate (Rates page). Used for labour priced by day rates and for the day-work rates in the contract.</p>
+              </details>
               <Check label="0% VAT on external wall insulation (energy-saving materials relief, to 31 March 2027)" value={input.commercial.esmZeroRate} onChange={v => setCommercial({ esmZeroRate: v })} />
               <p className="text-xs text-neutral-500">Custom jobs can carry their own VAT rate. Check unusual cases with your accountant.</p>
             </Card>
@@ -430,6 +461,12 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                   ))}
                 </div>
               </div>
+              {result.totals.labourByUnit !== undefined && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-neutral-400">Labour</span>
+                {([["UNIT", "Unit prices", result.totals.labourByUnit], ["DAY", "Day rates", result.totals.labourByDay], ["HIGHER", "Higher of the two", undefined]] as const).map(([k, lab, v]) => (
+                  <button key={k} onClick={() => setCommercial({ labourBasis: k })} className={`rounded-full px-3 py-1 ${input.commercial.labourBasis === k ? "bg-amber-500 font-semibold text-neutral-950" : "bg-white/10 hover:bg-white/20"}`}>{lab}{v !== undefined ? ` · ${gbp0(v)}` : ""}</button>))}
+                <span className="text-neutral-400">cost · in this quote {gbp0(result.totals.labour)}</span>
+              </div>}
               {result.areas.length > 0 && <div className="mt-4 flex flex-wrap gap-2 text-xs">{result.areas.map(a => <span key={a.area} className="rounded-full bg-white/10 px-3 py-1">{a.area} · {gbp0(a.cost)} cost</span>)}</div>}
               {result.unconfirmedRates.length > 0 && <p className="mt-3 flex items-start gap-2 text-xs text-amber-300"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {result.unconfirmedRates.length} lines use researched default prices. Set your own on the Rates page, or link supplier prices.</p>}
               {result.warnings.map(w => <p key={w} className="mt-2 text-xs text-red-300">{w}</p>)}
@@ -441,7 +478,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 .map(([k, name, Icon]) => <button key={k} onClick={() => setTab(k)} className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 ${tab === k ? "bg-white shadow" : "text-neutral-600"}`}><Icon className="h-4 w-4 shrink-0" /><span className="truncate">{name}</span></button>)}
             </nav>
 
-            {tab === "breakdown" && <><PriceSummary result={result} /><Breakdown groupBy={groupBy} onGroupBy={setGroupBy} result={result} input={input} rates={rates} editPrice={editPrice} chooseMaterial={chooseMaterial} setClientSupply={setClientSupply} setExcluded={setExcluded} /></>}
+            {tab === "breakdown" && <><PriceSummary result={result} /><Breakdown groupBy={groupBy} onGroupBy={setGroupBy} result={result} input={input} rates={rates} editPrice={editPrice} chooseMaterial={chooseMaterial} setClientSupply={setClientSupply} setExcluded={setExcluded} setBasis={setBasis} setDays={setDays} /></>}
             {tab === "trades" && <Trades result={result} />}
             {tab === "programme" && <Programme result={result} />}
             {tab === "choices" && <Choices result={result} />}
@@ -602,7 +639,7 @@ function PriceSummary({ result }: { result: TakeoffResult }) {
   );
 }
 
-function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientSupply, setExcluded, groupBy = "area", onGroupBy }: { result: TakeoffResult; input: TakeoffInput; rates: RateBook; editPrice: (k: string, v: number | null) => void; chooseMaterial: (mk: string, key: string | null) => void; setClientSupply: (mk: string, on: boolean, byDefault: boolean) => void; setExcluded: (id: string | string[], off: boolean) => void; groupBy?: "area" | "process"; onGroupBy?: (g: "area" | "process") => void }) {
+function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientSupply, setExcluded, setBasis, setDays, groupBy = "area", onGroupBy }: { result: TakeoffResult; input: TakeoffInput; rates: RateBook; editPrice: (k: string, v: number | null) => void; chooseMaterial: (mk: string, key: string | null) => void; setClientSupply: (mk: string, on: boolean, byDefault: boolean) => void; setBasis?: (key: string, b: "UNIT" | "DAY" | null) => void; setDays?: (lineId: string, v: number | null) => void; setExcluded: (id: string | string[], off: boolean) => void; groupBy?: "area" | "process"; onGroupBy?: (g: "area" | "process") => void }) {
   const t = result.totals, c = input.commercial;
   // In order of work: site set-up, then first fix, then second fix; stages in programme order inside each.
   const stageOrder = new Map(result.stages.map((s, i) => [s.stage, i]));
@@ -628,12 +665,22 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
         return (
           <details key={group.key} open className="overflow-hidden rounded-xl border bg-white">
             <summary className="flex cursor-pointer items-center justify-between gap-3 bg-neutral-50 px-4 py-3">
-              <span className="font-bold">{group.title}</span><span className="text-sm text-neutral-600"><strong className="text-neutral-900">{gbp(group.cost)}</strong> cost</span>
+              <span className="font-bold">{group.title}</span>
+              <span className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
+                {!group.full && setBasis && (() => { const lab = lines.filter(l => l.kind === "LABOUR" && l.byUnit !== undefined && !l.excluded); return lab.length ? <span onClick={e => e.preventDefault()}><BasisToggle unit={lab.reduce((a, l) => a + (l.byUnit ?? 0), 0)} day={lab.reduce((a, l) => a + (l.byDay ?? 0), 0)} chosen={input.labourBasisBy[group.key]} onChoose={b => setBasis(group.key, b)} label={`Labour in ${group.title}`} /></span> : null; })()}
+                <span><strong className="text-neutral-900">{gbp(group.cost)}</strong> cost</span></span>
             </summary>
             {stages.map((stage, si) => { const ph = !group.full && stage.split("::")[0] as WorkPhase, prevPh = si > 0 && !group.full && stages[si - 1].split("::")[0]; return (
               <div key={stage}>
                 {ph && ph !== prevPh && <p className="border-t bg-amber-50 px-4 py-1.5 text-xs font-bold text-amber-900">{workPhaseLabels[ph]} <span className="font-normal text-amber-800">· {gbp(cost(lines.filter(l => l.workPhase === ph)))}</span></p>}
-                <p className="border-t bg-white px-4 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{group.full ? stage : stage.split("::")[1]}</p>
+                {(() => {
+                  const ls = lines.filter(l => sectionOf(l, group.full) === stage && !l.excluded), lab = ls.filter(l => l.kind === "LABOUR" && l.byUnit !== undefined);
+                  const procKey = `${ls[0]?.area ?? group.key}::${ls[0]?.process ?? ""}`, set = input.labourBasisBy[procKey];
+                  return <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-white px-4 pt-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{group.full ? stage : stage.split("::")[1]} <span className="font-normal normal-case text-neutral-400">· {gbp(cost(ls))}</span></p>
+                    {lab.length > 0 && setBasis && <BasisToggle unit={lab.reduce((a, l) => a + (l.byUnit ?? 0), 0)} day={lab.reduce((a, l) => a + (l.byDay ?? 0), 0)} chosen={set} onChoose={b => setBasis(procKey, b)} label="Labour in this process" />}
+                  </div>;
+                })()}
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm"><tbody>
                     {lines.filter(l => sectionOf(l, group.full) === stage && !hidden.has(l.lineId)).map(l => { const mm = merged.get(l.lineId); return (
@@ -647,6 +694,7 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
                                 <p className="font-semibold text-neutral-700">Needed for {mm.parts.length} steps – one order of {mm.quantity} {l.unit}:</p>
                                 {mm.parts.map(p => <p key={p.lineId}><span className="font-medium text-neutral-700">{stepName(p.stage)}</span>{p.description !== l.description ? ` (${p.description})` : ""}: {p.quantity} {p.unit} · {gbp(p.total)} – {p.formula}</p>)}
                               </div> : <p className="mt-0.5 text-xs text-neutral-500">{l.formula}</p>}
+                              {l.kind === "LABOUR" && l.byUnit !== undefined && !l.excluded && setBasis && <LabourBoth line={l} input={input} setBasis={setBasis} setDays={setDays} />}
                               <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
                                 <button onClick={() => setExcluded(mm ? mm.parts.map(p => p.lineId) : l.lineId, !l.excluded)} title={l.excluded ? "Put back in the quote" : "Not needed – take out of the quote"} className="inline-flex items-center gap-1 rounded border border-neutral-200 px-1.5 py-0.5 text-neutral-600 hover:border-neutral-500">
                                   {l.excluded ? <><Eye className="h-3 w-3" />Put back</> : <><EyeOff className="h-3 w-3" />Not needed</>}
@@ -674,9 +722,9 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
       <section className="rounded-xl border bg-white p-4">
         <h3 className="mb-2 font-bold">Totals</h3>
         <dl className="grid grid-cols-[1fr_auto] gap-y-1 text-sm">
-          {([["Main materials", t.material], ["Supporting materials", t.supporting], [`Waste (${c.wastePercent}% of materials)`, t.waste], ["Labour", t.labour], ["Site costs, plant & fees", t.prelim], ["Health & safety", t.healthSafety]] as const).map(([k, v]) => <Row key={k} k={k} v={gbp(v)} />)}
+          {([["Main materials", t.material], ["Supporting materials", t.supporting], [c.wasteMode === "BY_MATERIAL" ? "Waste (by material type)" : `Waste (${c.wastePercent}% of materials)`, t.waste], ["Labour", t.labour], ["Site costs, plant & fees", t.prelim], ["Health & safety", t.healthSafety]] as const).map(([k, v]) => <Row key={k} k={k} v={gbp(v)} />)}
           <Row k="Cost subtotal" v={gbp(t.costSubtotal)} strong />
-          <Row k={`Contingency (${c.contingencyPercent}%)`} v={gbp(t.contingency)} />
+          <Row k={c.contingencyMode === "BY_RISK" ? `Contingency (${c.contingencyPercent}% × project risk)` : `Contingency (${c.contingencyPercent}%)`} v={gbp(t.contingency)} />
           <Row k={`Markup (${c.markupPercent}%)`} v={gbp(t.markup)} />
           <Row k="Net price" v={gbp(t.net)} strong />
           <Row k={`VAT (${c.vatPercent}%)`} v={gbp(t.vat)} />
@@ -787,6 +835,31 @@ function StatusBadge({ status }: { status: SavedQuote["status"] }) {
 function NextStep({ onClick, label: text }: { onClick: () => void; label: string }) {
   return <button onClick={onClick} className={`${btn} w-full justify-center border bg-white hover:border-amber-500`}><FileText className="h-4 w-4" />{text}</button>;
 }
+/** Unit prices vs day rates for a process / project, with a choice (or back to the quote's basis). */
+function BasisToggle({ unit, day, chosen, onChoose, label }: { unit: number; day: number; chosen?: "UNIT" | "DAY"; onChoose: (b: "UNIT" | "DAY" | null) => void; label: string }) {
+  const btn = (k: "UNIT" | "DAY", t: string, v: number) => <button title={`${label}: ${t.toLowerCase()}`} onClick={() => onChoose(chosen === k ? null : k)} className={`rounded px-1.5 py-0.5 ${chosen === k ? "bg-amber-500 font-semibold text-neutral-950" : "border border-neutral-200 text-neutral-600 hover:border-amber-500"}`}>{t} {gbp(v)}</button>;
+  return <span className="flex items-center gap-1 text-[11px]">{btn("UNIT", "Unit", unit)}{btn("DAY", "Days", day)}{chosen && <span className="text-neutral-400">set here</span>}</span>;
+}
+/** One labour line priced both ways: unit price, and charged days × the gang's day rates (days editable). */
+function LabourBoth({ line: l, input, setBasis, setDays }: { line: TakeoffLine; input: TakeoffInput; setBasis: (key: string, b: "UNIT" | "DAY" | null) => void; setDays?: (lineId: string, v: number | null) => void }) {
+  const set = input.labourBasisBy[l.lineId], edited = input.daysEdits[l.lineId] !== undefined;
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 rounded bg-neutral-50 px-2 py-1 text-[11px] text-neutral-600">
+      <button onClick={() => setBasis(l.lineId, set === "UNIT" ? null : "UNIT")} className={`rounded px-1.5 py-0.5 ${l.basis === "UNIT" ? "bg-neutral-900 text-white" : "border border-neutral-200"}`}>Unit {gbp(l.byUnit ?? 0)}</button>
+      <button onClick={() => setBasis(l.lineId, set === "DAY" ? null : "DAY")} className={`rounded px-1.5 py-0.5 ${l.basis === "DAY" ? "bg-neutral-900 text-white" : "border border-neutral-200"}`}>Days {gbp(l.byDay ?? 0)}</button>
+      <span className="inline-flex items-center gap-1">
+        <input aria-label="Days charged" inputMode="decimal" className={`w-14 rounded border px-1 py-0.5 text-right ${edited ? "border-violet-400 bg-violet-50" : ""}`} value={text ?? String(l.chargedDays ?? 0)}
+          onFocus={() => setText(String(l.chargedDays ?? 0))} onChange={e => setText(e.target.value)}
+          onBlur={() => { const n = Number(text); if (text !== null && text.trim() !== "" && Number.isFinite(n) && n >= 0 && n !== l.chargedDays) setDays?.(l.lineId, n); setText(null); }} />
+        days × £{l.gangDayCost}/day{l.difficulty ? <span className="text-amber-700" title="Hard job: charged for more days than it takes"> (on site {l.days} × {l.difficulty} hard job)</span> : null}
+        {edited && <button onClick={() => setDays?.(l.lineId, null)} className="text-neutral-400 underline">reset</button>}
+      </span>
+      {set && <span className="text-neutral-400">chosen for this line</span>}
+    </div>
+  );
+}
+
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return <section className="space-y-3 rounded-xl border bg-white p-4"><h2 className="flex items-center gap-2 font-bold text-[#0d3b72]"><span aria-hidden className="h-5 w-1.5 rounded-full bg-amber-500" />{title}</h2>{children}</section>;
 }

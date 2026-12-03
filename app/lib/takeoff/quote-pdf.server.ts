@@ -106,6 +106,7 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
   heading("Programme");
   text(`${d.start ? `${d.startProvisional ? "Provisional start" : "Start"} ${longDate(d.start)}, completion around ${longDate(d.finish!)} – ` : ""}about ${d.workingDays} working days (≈ ${d.weeks} weeks), Monday to Friday excluding bank holidays.`, { size: 9.5 });
   for (const r of d.programme.filter(x => x.days > 0)) line(`${r.label} (${r.days} day${r.days === 1 ? "" : "s"})`, r.start ? (r.start === r.end ? longDate(r.start) : `${longDate(r.start)} – ${longDate(r.end!)}`) : `Day ${r.startDay + 1}${r.endDay > r.startDay ? `–${r.endDay + 1}` : ""}`, { size: 8.5 });
+  if (d.holdPoints?.length) { text("Ordering, inspections and sign-offs the programme waits on:", { size: 9 }); for (const h of d.holdPoints) text(`• ${h}`, { size: 8.5 }); }
   heading("Payment schedule");
   for (const p of d.payments) line(`${p.n}. ${p.label} – ${p.when}${p.date ? ` (due ${longDate(p.date)})` : ""}`, gbp(p.amount), { size: 9 });
   text(`Invoices are payable within ${d.paymentDays} days by bank transfer${c.accountNumber ? ` to ${c.accountName || c.registeredName}, sort code ${c.sortCode}, account ${c.accountNumber}` : ""}.`, { size: 8.5, color: grey });

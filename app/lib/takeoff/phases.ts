@@ -21,6 +21,7 @@ const STAGES: Record<string, Place> = {
   "Scaffolding": { phase: "SITE_PREP" },
   "Welfare & protection": { phase: "SITE_PREP" },
   "Fees & approvals": { phase: "SITE_PREP" },
+  "Running the job": { phase: "SITE_PREP" },
   // Strip-out & demolition
   "Demolition": { phase: "STRIP_OUT", process: "Strip-out & demolition" },
   "Strip-out": { phase: "STRIP_OUT" },
@@ -170,7 +171,7 @@ export function placeLine(l: TakeoffLine): Place & { process: string } {
     if (any(/^(scaffold|chimney_scaffold|access_platform)/, l)) return { phase: "SITE_PREP", process: "Scaffolding" };
     if (any(SKIPS, l)) return { phase: "STRIP_OUT", process: "Skips & waste removal" };
     if (any(/^(temp_weatherproofing|edge_protection)/, l)) return { phase: "STRIP_OUT", process: "Temporary roof cover" };
-    if (any(/^(structural_engineer|building_control|party_wall|demolition_notice)/, l)) return { phase: "SITE_PREP", process: "Fees & approvals" };
+    if (any(/^(structural_engineer|building_control|party_wall|demolition_notice|asbestos_survey|bat_survey|ldc_fee|planning_fee|prior_approval_fee)/, l)) return { phase: "SITE_PREP", process: "Fees & approvals" };
     if (any(/^final_clean/, l)) return { phase: "SNAGGING", process: "Final clean" };
     if (any(/^(welfare|site_protection|dust_control|dust_screen|hoarding|floor_protection|dust_sheets)/, l)) return { phase: "SITE_PREP", process: "Welfare & protection" };
     return { phase: "SITE_PREP", process: "Health & safety" };
@@ -264,7 +265,7 @@ export function phaseFromWork(l: TakeoffLine): TakeoffLine["phase"] {
 /** The usual order of processes inside a phase (others follow in the order they were priced). */
 const PROCESS_ORDER = [
   // Site preparation
-  "Health & safety", "Scaffolding", "Welfare & protection", "Site set-up", "Fees & approvals", "Before we start", "Survey",
+  "Health & safety", "Scaffolding", "Welfare & protection", "Site set-up", "Fees & approvals", "Running the job", "Before we start", "Survey",
   // Strip-out & demolition
   "Roof strip-out", "Strip-out & demolition", "Strip-out", "Chimney removal", "Chimney breast removal", "Asbestos removal", "Temporary roof cover", "Skips & waste removal",
   // Structure

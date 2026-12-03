@@ -91,12 +91,32 @@ export const prelimsSchema = z.object({
   waterMainRun: z.number().finite().min(0).max(100).default(0),
   moveStopcock: z.boolean().default(false),
   outsideTaps: count(4).default(0),
+  /** Running the job: supervision, van & travel, small plant and deliveries, sized from the job. */
+  overheads: z.boolean().default(true),
+  /** Council permits & parking: skip licences, parking bay suspensions, scaffold licence, visitor parking, congestion charge. */
+  permits: z.boolean().default(true),
+  /** Scaffold standing on the pavement (needs a council licence). AUTO = a front scaffold where there is no driveway. */
+  scaffoldOnPavement: z.enum(["AUTO", "YES", "NO"]).default("AUTO"),
+  /** Asbestos refurbishment survey: AUTO = before work that disturbs the fabric of a house built before 2000. */
+  asbestosSurvey: z.enum(["AUTO", "YES", "NO"]).default("AUTO"),
+  /** Bat survey (preliminary roost assessment) before the roof is opened. */
+  batSurvey: z.boolean().default(false),
+  /** Planning: none (permitted development, no certificate), lawful development certificate, householder application, prior approval. */
+  planning: z.enum(["NONE", "LDC", "HOUSEHOLDER", "PRIOR_APPROVAL"]).default("NONE"),
+  /** Party wall: one agreed surveyor, or each neighbour appoints their own (we pay both). */
+  partyWallSurveyors: z.enum(["AGREED", "OWN"]).default("AGREED"),
 });
 
 export const commercialSchema = z.object({
   wastePercent: percent.default(10),
   contingencyPercent: percent.default(5),
   markupPercent: z.number().finite().min(0).max(300).default(15),
+  /** Labour: by unit prices, by the gang's days × day rates, or whichever is higher. */
+  labourBasis: z.enum(["UNIT", "DAY", "HIGHER"]).default("UNIT"),
+  /** Waste: by material type (tiles, board, timber… each their own %), or one % for everything. */
+  wasteMode: z.enum(["BY_MATERIAL", "FLAT"]).default("BY_MATERIAL"),
+  /** Contingency: by the risk of each project (structural work more, decorating less), or one % for everything. */
+  contingencyMode: z.enum(["BY_RISK", "FLAT"]).default("BY_RISK"),
   vatPercent: percent.default(20),
   /** 0% VAT on installing energy-saving materials (external wall insulation) in homes – GB relief to 31 March 2027. */
   esmZeroRate: z.boolean().default(true),
@@ -228,6 +248,12 @@ export const takeoffInputSchema = z.object({
   /** Lines removed from this quote: { "<lineId>": true }. Shown faded to the admin, not in the price. */
   excluded: z.record(z.boolean()).default({}),
   terms: termsSchema.default({}),
+  /** Labour basis for one line (lineId), one process ("<area>::<process>") or one project / room ("<area>"). */
+  labourBasisBy: z.record(z.enum(["UNIT", "DAY"])).default({}),
+  /** Day rates for this quote only, by trade. */
+  tradeRates: z.record(z.number().finite().min(0).max(5000)).default({}),
+  /** Days charged on the day-rate basis for one labour line (lineId), instead of days × difficulty. */
+  daysEdits: z.record(z.number().finite().min(0).max(1000)).default({}),
   /** Only these trades are priced (empty = every trade). Site set-up is always kept. */
   trades: z.array(tradeSchema).max(20).default([]),
   /** Jobs added by hand for this project. */

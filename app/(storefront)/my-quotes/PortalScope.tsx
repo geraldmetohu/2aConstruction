@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { QuoteLayout } from "@/app/lib/takeoff/quote-format";
 
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -26,8 +27,9 @@ export function PortalScope({ layout: L, net, vat, gross, discount, vatBreakdown
             </div>
             {g.text && <p className="mt-2 px-1 text-sm italic text-neutral-600">{g.text}</p>}
             <ol className="mt-2 divide-y divide-[#071a33]/10">
-              {g.rows.map(r => (
-                <li key={r.key} className="py-3">
+              {g.rows.map((r, ri) => (<Fragment key={r.key}>
+                {r.phase && r.phase !== g.rows[ri - 1]?.phase && <li className="pt-3 text-[11px] font-bold uppercase tracking-wide text-[#8a6500]">{r.phase}</li>}
+                <li className="py-3">
                   <div className="flex items-start gap-3">
                     <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#f5b400]/20 text-xs font-bold text-[#8a6500]">{++n}</span>
                     <div className="min-w-0 flex-1">
@@ -50,7 +52,7 @@ export function PortalScope({ layout: L, net, vat, gross, discount, vatBreakdown
                     </div>
                   </div>
                 </li>
-              ))}
+              </Fragment>))}
             </ol>
           </div>
         ))}

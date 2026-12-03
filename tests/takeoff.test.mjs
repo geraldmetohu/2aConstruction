@@ -14,6 +14,7 @@ const { readValues, toSpec } = load('app/lib/takeoff/package.ts');
 const { defaultRateBook, mergeRateBook, materialVariants, variantGroupOf } = load('app/lib/takeoff/ratebook.ts');
 const { takeoffToQuoteLines } = load('app/lib/takeoff/quote-lines.ts');
 const { mergeMaterials } = load('app/lib/takeoff/merge-view.ts');
+const { WORK_PHASES } = load('app/lib/takeoff/types.ts');
 const { phaseOf } = load('app/lib/takeoff/engine.ts');
 const { quoteLineSchema } = load('app/lib/quotes/schema.ts');
 const { buildDocuments, workingDate } = load('app/lib/takeoff/documents.ts');
@@ -170,9 +171,9 @@ test('a single-storey roof (side extension) gets its own low scaffold, not the w
   const r = run({ roofing: { enabled: true, values } }, { property: { houseType: 'SEMI_OR_END', width: 5.7, length: 7.8, storeys: 2 } });
   const own = r.lines.find(l => l.rateKey === 'scaffold_area' && l.stage.endsWith('Roof scaffold'));
   assert.equal(own.quantity, Math.ceil((6.5 + 1.2) * 3.7));
-  assert.ok(!r.lines.find(l => l.rateKey === 'scaffold_area' && l.stage.startsWith('Site')), 'no house scaffold for a single-storey roof on its own');
+  assert.ok(!r.lines.find(l => l.rateKey === 'scaffold_area' && l.stage.endsWith(' · Scaffolding')), 'no house scaffold for a single-storey roof on its own');
   const main = run({ roofing: { enabled: true, values: { ...values, where: 'MAIN' } } }, { property: { houseType: 'SEMI_OR_END', width: 5.7, length: 7.8, storeys: 2 } });
-  assert.ok(main.lines.find(l => l.rateKey === 'scaffold_area' && l.stage.startsWith('Site')));
+  assert.ok(main.lines.find(l => l.rateKey === 'scaffold_area' && l.stage.endsWith(' · Scaffolding')));
 });
 
 test('roof structure by parts: m² of slope, flat roof and dormer walls instead of days', () => {
@@ -505,8 +506,8 @@ test('programme: 10% extra time at the end by default, or a fixed number of week
 
 test('documents: scope in programme order, client supplies specified, H&S pack from the activities', () => {
   const { d } = docsFor({ terms: { startDate: '2027-01-11' } });
-  assert.equal(d.scope[0].heading, '1. Before work starts');
-  assert.ok(/Completion|electrical testing/i.test(d.scope.at(-1).heading));
+  assert.match(d.scope[0].heading, /^1\. (.+ – )?Site preparation$/, 'each project starts with its site preparation');
+  assert.ok(/Snagging & handover|Completion|electrical testing/i.test(d.scope.at(-1).heading), d.scope.at(-1).heading);
   const tile = d.supplies.find(s => /Bathroom wall/.test(s.item));
   assert.ok(tile && /Warm grey/.test(tile.spec) && /^by /.test(tile.neededBy));
   for (const id of ['DEMOLITION', 'STRUCTURAL_STEEL', 'ROOFING', 'ELECTRICAL', 'PLUMBING', 'TILING']) assert.ok(d.methods.some(m => m.id === id), `method ${id}`);
@@ -881,7 +882,8 @@ test('quote formats: rows add up to the net; simple has no items, normal no pric
     const c = mk(f);
     const rows = c.layout.groups.flatMap(g => g.rows);
     near(sum(rows, r => r.net), c.net, f);
-    assert.equal(c.layout.groups[0].key, 'site', 'site set-up first');
+    assert.equal(c.layout.groups[0].rows[0].phase, 'Site preparation', 'each project starts with its site preparation');
+    assert.ok(c.layout.groups.every(g => g.rows.every((r, i) => i === 0 || WORK_PHASES.findIndex(([, l]) => l === r.phase) >= WORK_PHASES.findIndex(([, l]) => l === g.rows[i - 1].phase))), 'rows in phase order');
     assert.ok(rows.every(r => r.text), `${f}: every row is described`);
     if (f === 'SIMPLE') assert.ok(rows.every(r => !r.items));
     if (f === 'NORMAL') assert.ok(rows.some(r => r.items?.length) && rows.every(r => (r.items ?? []).every(i => i.net === undefined)));
@@ -910,7 +912,9 @@ test('wording edits: new titles and text, hidden rows fold into the group, optio
 // ---------------- VAT, discounts, labour only, extras, conditions ----------------
 test('EWI is zero-rated for VAT; other work and scaffold stay at 20%', () => {
   const r = only('external', { area: 60, system: 'SILICONE', insulation: true });
-  assert.ok(r.lines.filter(l => l.area === 'External walls & render').every(l => l.vatPercent === 0));
+  const site = l => l.kind === 'PRELIM' || l.kind === 'HEALTH_SAFETY' || l.workPhase === 'SITE_PREP' || l.workPhase === 'SNAGGING' || l.rateKey === 'skip_8yd';
+  assert.ok(r.lines.filter(l => l.area === 'External walls & render' && !site(l)).every(l => l.vatPercent === 0), 'the installation is zero-rated');
+  assert.ok(r.lines.filter(l => site(l)).every(l => l.vatPercent === undefined), "the project's site set-up stays at 20%");
   assert.ok(key(r, 'scaffold_area').vatPercent === undefined);
   assert.equal(r.totals.vatBreakdown.length, 2);
   near(sum(r.totals.vatBreakdown, v => v.net), r.totals.net, 'breakdown nets');
@@ -1091,7 +1095,8 @@ test('no duplicate lines in any project, option or room; roofing is structure, n
       const k = `${l.area}|${l.stage}|${l.rateKey}|${l.clientSupplied ? 'c' : 'u'}`;
       assert.ok(!seen.has(k), `${label}: ${k} twice`); seen.add(k);
       assert.ok(Number.isFinite(l.total) && l.total >= 0 && Number.isFinite(l.quantity), `${label}: ${l.rateKey} bad number`);
-      if (/roof|re-tiling/i.test(l.stage)) assert.equal(l.phase, 'FIRST_FIX', `${label}: ${l.stage}`);
+      if (/roof|re-tiling/i.test(l.stage.split(' · ').pop())) assert.notEqual(l.phase, 'SECOND_FIX', `${label}: ${l.stage}`);
+      assert.ok(l.workPhase && l.process, `${label}: ${l.rateKey} has a phase and a process`);
     }
     assert.ok(!r.warnings.some(w => /Missing/.test(w)), `${label}: ${r.warnings.join('; ')}`);
   };
@@ -1110,6 +1115,43 @@ test('no duplicate lines in any project, option or room; roofing is structure, n
   assert.equal(phaseOf('Windows & doors · Doors'), 'SECOND_FIX');
   assert.equal(phaseOf('Rooms · Tiling'), 'SECOND_FIX');
   assert.equal(phaseOf('Loft · En-suite tiling'), 'SECOND_FIX');
+});
+
+test('project → phase → process: each project in turn, phases in order, its own site set-up and snagging', () => {
+  const r = run({ loft: { enabled: true, values: { loftType: 'HIP_TO_GABLE', gables: 1, gableFinish: 'TIMBER_TILE', frontRetile: true } },
+    demolition: { enabled: true, values: { asbestosSurvey: false, isolate: false, chimneyBreasts: 1, breastSupport: 'STEEL', breastSteelLength: 3.7, breastSteelSize: '152x152', breastBearing: 'PLATE', waste: 'SITE' } } },
+    { property: { houseType: 'SEMI_OR_END', width: 5.7, length: 7.8, storeys: 2 } });
+  const areas = [...new Set(r.lines.map(l => l.area))];
+  assert.deepEqual(areas.slice(0, 2), ['Loft conversion', 'Demolition & strip-out'], 'the loft (bigger) first, then the chimney');
+  const order = WORK_PHASES.map(([k]) => k);
+  for (const a of areas.slice(0, 2)) {
+    const ls = r.lines.filter(l => l.area === a);
+    for (let i = 1; i < ls.length; i++) assert.ok(order.indexOf(ls[i].workPhase) >= order.indexOf(ls[i - 1].workPhase), `${a}: ${ls[i - 1].process} before ${ls[i].process}`);
+    assert.equal(ls[0].workPhase, 'SITE_PREP', `${a} starts with its site preparation`);
+    assert.equal(ls.at(-1).workPhase, 'SNAGGING', `${a} ends with snagging`);
+    assert.ok(ls.some(l => l.rateKey === 'labour:snagging'), `${a} has its snagging visit`);
+  }
+  const proc = (a, p) => r.lines.filter(l => l.area === a && l.process === p);
+  // Loft: beam preparation before the steels, floor, pitched & flat roof, partitions; roof weathered; first fix split up.
+  const loftProcs = [...new Set(r.lines.filter(l => l.area === 'Loft conversion').map(l => l.process))];
+  const at = p => loftProcs.indexOf(p);
+  for (const p of ['Scaffolding', 'Roof strip-out', 'Temporary roof cover', 'Skips & waste removal', 'Beam preparation', 'Steel beams', 'Floor structure', 'Pitched roof structure', 'Flat roof structure', 'Side & back partitions',
+    'Tile hanging', 'Front roof re-tiling', 'Flat roof covering', 'Fascias, gutters & downpipes', 'Floor boarding', 'Windows & outside doors', 'Electrical first fix', 'Plumbing & heating first fix', 'Insulation', 'Plasterboard', 'Plastering', 'Staircase', 'Final clean', 'Snagging & handover']) assert.ok(at(p) >= 0, `loft has ${p}`);
+  assert.ok(at('Beam preparation') < at('Steel beams') && at('Steel beams') < at('Floor structure') && at('Floor structure') < at('Pitched roof structure') && at('Flat roof structure') < at('Side & back partitions'));
+  assert.ok(at('Plasterboard') < at('Plastering') && at('Plastering') < at('Staircase'));
+  assert.ok(proc('Loft conversion', 'Plasterboard').some(l => l.rateKey === 'labour:plasterboard') && proc('Loft conversion', 'Plastering').every(l => !/plasterboard/.test(l.rateKey)));
+  // Chimney removal: protection & dust, breast out, steel & temporary works, waste, making good, plastering.
+  for (const p of ['Welfare & protection', 'Chimney breast removal', 'Steel beam & temporary works', 'Skips & waste removal', 'Making good', 'Plastering', 'Snagging & handover']) assert.ok(proc('Demolition & strip-out', p).length, `chimney has ${p}`);
+  assert.ok(proc('Demolition & strip-out', 'Welfare & protection').some(l => l.rateKey === 'dust_control'), 'dust control in a lived-in home');
+  // Things done once for the house are in the first project only.
+  assert.equal(r.lines.filter(l => l.rateKey === 'scaffold_area').length, 1);
+  assert.ok(!r.lines.some(l => l.area === 'Demolition & strip-out' && /skip_8yd|party_wall|consumer_unit/.test(l.rateKey)));
+  // The quote sets out the same: project groups, phase headings in order.
+  const c = customerTakeoff(r, takeoffInputSchema.parse({ ...defaultTakeoffInput() }));
+  assert.ok(c.layout.groups[0].rows[0].phase === 'Site preparation');
+  // A set order wins over size.
+  const flipped = run({ loft: { enabled: true, values: {} }, demolition: { enabled: true, values: { chimneyBreasts: 1 } } }, { projectOrder: ['Demolition & strip-out', 'Loft conversion'] });
+  assert.equal(flipped.lines[0].area, 'Demolition & strip-out');
 });
 
 test('the same material at several steps is one line to buy, showing where each part goes', () => {
@@ -1151,7 +1193,7 @@ test("chimney breast on the engineer's steel: size from the calcs, pockets, prop
   near(key(d, 'beam_152x152').quantity, 3.7, "engineer's 152 × 152 × 23 UC, 3.7 m");
   assert.ok(!key(d, 'beam_203x133'), 'not the rule-of-thumb size');
   assert.equal(key(d, 'bearing_plate').quantity, 2);
-  for (const k of ['labour:chimney_breast_remove', 'labour:beam_propping', 'labour:beam_pocket', 'labour:beam_fix', 'intumescent', 'props_hire', 'beam_transport', 'labour:load_spoil']) assert.ok(key(d, k), `missing ${k}`);
+  for (const k of ['labour:chimney_breast_remove', 'labour:beam_propping', 'labour:beam_pocket', 'labour:beam_fix', 'plasterboard_fire', 'labour:skim', 'props_hire', 'beam_transport', 'labour:load_spoil']) assert.ok(key(d, k), `missing ${k}`);
   assert.equal(key(d, 'labour:beam_pocket').quantity, 2);
   assert.ok(!key(d, 'skip_8yd'), 'waste goes in the skips already on site');
   assert.ok(only('demolition', { chimneyBreasts: 1, breastSupport: 'STEEL', breastSteelLength: 3.7 }).lines.some(l => l.rateKey === 'beam_203x133'), 'auto size still works');

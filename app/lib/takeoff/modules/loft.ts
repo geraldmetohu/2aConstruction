@@ -487,7 +487,8 @@ export function buildLoft(ctx: Ctx, v: Values) {
         stopEnds: num(v, "stopEnds"), profile: str(v, "gutterProfile"), pipe: str(v, "pipe") as "ROUND" | "SQUARE", label: "dormer" });
       ctx.material(S, "lead_flashing", qty2(2 * Math.max(0, g.flatRoofLength) + W), "abutments and cheek flashings");
     }
-    ctx.scope(`Supply and fit ${frontWindows + flatWindows} roof window${frontWindows + flatWindows === 1 ? "" : "s"} and ${rearWindows} ${str(v, "windowType") === "ALU" ? "aluminium" : "uPVC"} dormer window${rearWindows === 1 ? "" : "s"}${bool(v, "juliet") ? " and a Juliet balcony" : ""}; clad dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? ", new fascia, soffit and guttering" : ""}.`);
+    ctx.scope(`Supply and fit ${frontWindows + flatWindows} roof window${frontWindows + flatWindows === 1 ? "" : "s"} and ${rearWindows} ${str(v, "windowType") === "ALU" ? "aluminium" : "uPVC"} dormer window${rearWindows === 1 ? "" : "s"}${bool(v, "juliet") ? " and a Juliet balcony" : ""}.`, S);
+    ctx.scope(`Clad the dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? "; new fascia, soffit and guttering" : ""}.`, S);
   }
 
   ctx.assume(`Loft geometry: width ${fmt(W)} m (party wall to party wall), length ${fmt(L)} m (front to back), loft height ${fmt(H)} m, front slope at 45°.`);
@@ -599,7 +600,8 @@ export function buildLoft(ctx: Ctx, v: Values) {
       windows: rearWindows + oWin + frontWindows + flatWindows + rearRoofWindows, radiators: num(v, "radiators"), system: str(v, "paintSystem"), newWood: true });
   }
 
-  ctx.scope(`Insulate the front slope (100 + 50 mm PIR), dormer walls (100 mm PIR) and floor (acoustic wool). First fix electrics for ${bedrooms} bedroom${bedrooms > 1 ? "s" : ""} and landing (${elecSummary(elec)}) and ${alarms} mains interlinked smoke / heat alarms; extend the heating with ${num(v, "radiators")} radiator${num(v, "radiators") === 1 ? "" : "s"}.`, S1);
+  ctx.scope("Insulate the front slope (100 + 50 mm PIR), dormer walls (100 mm PIR) and floor (acoustic wool), taped and sealed, with fire stopping around services.", S1);
+  ctx.scope(`First fix electrics for ${bedrooms} bedroom${bedrooms > 1 ? "s" : ""} and landing (${elecSummary(elec)}) and ${alarms} mains interlinked smoke / heat alarms; extend the heating with ${num(v, "radiators")} radiator${num(v, "radiators") === 1 ? "" : "s"}.`, S1);
   ctx.scope(`Plasterboard and skim the ceilings, slopes, dormer and stud walls; dot & dab and skim the party walls (${fmt(ceiling + slope + dormerWalls + partyWalls)} m² in all).`, S2);
   ctx.scope(`Hang ${fireDoors} FD30 fire door${fireDoors === 1 ? "" : "s"} with closers to the protected stair; fit skirting and ${flooringOptions.find(([k]) => k === str(v, "flooring"))?.[1].toLowerCase() ?? "flooring"} (${fmt(floorArea)} m²).`, S3);
   if (bool(v, "decorate")) ctx.scope("Mist coat and two coats to new plaster; prepare, prime and paint all new woodwork, windows and radiators.", "Decoration");

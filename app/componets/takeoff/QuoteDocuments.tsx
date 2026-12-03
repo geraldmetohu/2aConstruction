@@ -1,9 +1,14 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { QuoteRow } from "@/app/lib/takeoff/quote-format";
+
 import { longDate, workingDate, type DocSection, type QuoteDocs } from "@/app/lib/takeoff/documents";
 import type { QuoteLayout } from "@/app/lib/takeoff/quote-format";
 
 import { PACK_RENDER, packKinds, type PackKind } from "./ProjectPack";
 import { Callout, Cover, Page, RiskBadge, RiskKey, RiskMatrix, SafetySigns, ScrollX, SectionTitle, Sections, Signatures, ZonePlan } from "./DocParts";
+
+/** A row starts a new phase of its project (site preparation, structure, first fix…): show the phase heading. */
+const newPhase = (rows: QuoteRow[], i: number) => !!rows[i].phase && rows[i].phase !== rows[i - 1]?.phase;
 
 export type DocKind = "quote" | "contract" | "cancellation" | "guarantee" | "cpp" | "rams" | PackKind;
 type KindInfo = [DocKind, string, DocGroup, boolean];
@@ -251,11 +256,12 @@ export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: Quot
           <section key={g.key} className="overflow-hidden rounded-lg border border-neutral-200">
             <div className="flex items-baseline justify-between gap-3 bg-[#071a33] px-3 py-2 text-white"><h3 className="min-w-0 text-[13px] font-bold"><span className="mr-1.5 text-[#f5b400]">{gi + 1}</span>{g.title}</h3><span className="shrink-0 font-bold tabular-nums">{gbp(g.net)}</span></div>
             {g.text && <p className="px-3 pt-2 text-xs italic text-neutral-600">{g.text}</p>}
-            <ul className="divide-y divide-neutral-100">{g.rows.map((r, ri) => (
-              <li key={r.key} className="px-3 py-2.5">
+            <ul className="divide-y divide-neutral-100">{g.rows.map((r, ri) => (<Fragment key={r.key}>
+              {newPhase(g.rows, ri) && <li className="bg-neutral-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-[#8a6500]">{r.phase}</li>}
+              <li className="px-3 py-2.5">
                 <div className="flex items-baseline justify-between gap-3"><p className="min-w-0 font-semibold text-[#071a33]"><span className="mr-1.5 text-neutral-400">{gi + 1}.{ri + 1}</span>{r.title}<Tags r={r} /></p><span className="shrink-0 font-semibold tabular-nums">{gbp(r.net)}</span></div>
                 <p className="mt-0.5 text-[12.5px] text-neutral-800">{r.text}</p>
-              </li>))}</ul>
+              </li></Fragment>))}</ul>
           </section>
         ))}
       </div>
@@ -266,9 +272,10 @@ export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: Quot
           <tbody key={g.key} className="break-inside-avoid">
             <tr className="bg-[#071a33]/[0.06]"><td className="px-1 py-2 font-bold text-[#071a33]">{gi + 1}</td><td colSpan={2} className="py-2 font-bold text-[#071a33]">{g.title}</td><td className="px-1 text-right font-bold tabular-nums">{gbp(g.net)}</td></tr>
             {g.text && <tr><td /><td colSpan={3} className="py-1.5 pr-2 text-xs italic text-neutral-600">{g.text}</td></tr>}
-            {g.rows.map((r, ri) => (
-              <tr key={r.key} className="border-b border-neutral-100 align-top"><td className="px-1 py-2 text-neutral-500">{gi + 1}.{ri + 1}</td><td className="py-2 pr-3 font-semibold">{r.title}<Tags r={r} /></td><td className="py-2 pr-3 text-neutral-800">{r.text}</td><td className="px-1 py-2 text-right font-semibold tabular-nums">{gbp(r.net)}</td></tr>
-            ))}
+            {g.rows.map((r, ri) => (<Fragment key={r.key}>
+              {newPhase(g.rows, ri) && <tr><td /><td colSpan={3} className="pt-2.5 text-[10px] font-bold uppercase tracking-wide text-[#8a6500]">{r.phase}</td></tr>}
+              <tr className="border-b border-neutral-100 align-top"><td className="px-1 py-2 text-neutral-500">{gi + 1}.{ri + 1}</td><td className="py-2 pr-3 font-semibold">{r.title}<Tags r={r} /></td><td className="py-2 pr-3 text-neutral-800">{r.text}</td><td className="px-1 py-2 text-right font-semibold tabular-nums">{gbp(r.net)}</td></tr>
+            </Fragment>))}
           </tbody>
         ))}
       </table>
@@ -284,8 +291,9 @@ export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: Quot
             <div className="flex items-baseline justify-between gap-3 rounded-md bg-[#071a33] px-3 py-1.5 text-white"><h3 className="min-w-0 text-[13px] font-bold"><span className="mr-2 text-[#f5b400]">{gi + 1}</span>{g.title}</h3><span className="font-bold tabular-nums">{gbp(g.net)}</span></div>
             {g.text && <p className="mt-2 text-xs italic text-neutral-600">{g.text}</p>}
             <div className="mt-2 divide-y divide-neutral-200">
-              {g.rows.map((r, ri) => (
-                <div key={r.key} className="break-inside-avoid py-3">
+              {g.rows.map((r, ri) => (<Fragment key={r.key}>
+                {newPhase(g.rows, ri) && <p className="pt-3 text-[10px] font-bold uppercase tracking-wide text-[#8a6500]">{r.phase}</p>}
+                <div className="break-inside-avoid py-3">
                   <div className="flex items-baseline justify-between gap-3"><p className="min-w-0 font-semibold text-[#071a33]"><span className="mr-2 text-neutral-400">{gi + 1}.{ri + 1}</span>{r.title}<Tags r={r} /></p><span className="shrink-0 font-semibold tabular-nums">{gbp(r.net)}</span></div>
                   <p className="mt-0.5 text-neutral-800 sm:pl-8">{r.text}</p>
                   {L.format === "NORMAL" && r.items && r.items.length > 0 && (
@@ -304,7 +312,7 @@ export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: Quot
                     </table></ScrollX></div>
                   )}
                 </div>
-              ))}
+              </Fragment>))}
             </div>
           </section>
         ))}

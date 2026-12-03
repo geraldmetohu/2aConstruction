@@ -168,6 +168,10 @@ export const customItemSchema = z.object({
   /** Working days on site, for the programme. */
   days: z.number().finite().min(0).max(365).default(0),
   phase: z.enum(["FIRST_FIX", "SECOND_FIX"]).default("SECOND_FIX"),
+  /** The project phase it sits in (site preparation … snagging); unset = from `phase`. */
+  workPhase: z.enum(["SITE_PREP", "STRIP_OUT", "GROUNDWORKS", "STRUCTURE", "WEATHERPROOF", "FIRST_FIX", "PLASTERING", "STAIRS", "SECOND_FIX", "DECORATION", "EXTERNAL", "SNAGGING"]).optional(),
+  /** The process heading it goes under (e.g. "Door framing"); unset = its title. */
+  process: z.string().trim().max(80).optional(),
   /** Materials per unit on top of the price (same price basis), for a job that has both. */
   materialPrice: z.number().finite().min(0).max(1_000_000).default(0),
   /** VAT rate for this job when it differs from the quote (e.g. 0 for zero-rated work); null = the quote's rate. */
@@ -228,6 +232,8 @@ export const takeoffInputSchema = z.object({
   trades: z.array(tradeSchema).max(20).default([]),
   /** Jobs added by hand for this project. */
   customItems: z.array(customItemSchema).max(80).default([]),
+  /** The order the projects are done in (loft, then chimney removal…), by project name; empty = biggest first. */
+  projectOrder: z.array(z.string().max(80)).max(40).default([]),
   wording: wordingSchema.default({}),
 });
 

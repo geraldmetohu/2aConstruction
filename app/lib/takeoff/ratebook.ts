@@ -289,6 +289,7 @@ export const defaultRateBook: RateBook = {
     roof_cut_retile: lp("Cut back existing roof timbers, make good & re-tile", "m2", 48, 12, g(["ROOFER", 1], ["CARPENTER", 1]), "Roofing"),
     crown_roof_build: lp("Form flat crown roof on existing hipped roof (joists, deck, insulation)", "m2", 70, 6, g(["CARPENTER", 2]), "Carpentry & joinery"),
     beam_post_fit: lp("Fit post under beam (cut, plate, pack & fix)", "each", 65, 4, g(["CARPENTER", 1], ["LABOURER", 1]), "Masonry & structure"),
+    snagging: lj("Snagging: walk round with the client, one list, every item put right", "item", 180, 1, g(["GENERAL_BUILDER", 1]), "Completion"),
     chimney_breast_remove: lj("Remove chimney breast, make good floor, wall & ceiling", "breast", 850, 1.5, g(["BRICKLAYER", 1], ["LABOURER", 1]), "Demolition"),
     floor_lift: lp("Lift timber floor / floor coverings & clear", "m2", 8, 30, g(["LABOURER", 1]), "Demolition"),
     strip_kitchen: lj("Strip out kitchen (units, worktops, appliances), cap services", "kitchen", 350, 1, g(["LABOURER", 2]), "Demolition"),

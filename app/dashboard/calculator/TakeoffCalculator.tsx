@@ -14,7 +14,7 @@ import {
   accessOptions, ageOptions, constructionOptions, defaultTakeoffInput, floorOptions, houseTypeOptions, newRoom, occupancyOptions,
   parkingOptions, roomTypeOptions, takeoffInputSchema, type CustomItem, type RoomInput, type TakeoffInput,
 } from "@/app/lib/takeoff/schema";
-import { phaseLabels, priceSourceLabels, type PriceSource, type PriceTable, type RateBook, type TakeoffLine, type TakeoffResult, type Trade } from "@/app/lib/takeoff/types";
+import { phaseLabels, priceSourceLabels, WORK_PHASES, workPhaseLabels, type WorkPhase, type PriceSource, type PriceTable, type RateBook, type TakeoffLine, type TakeoffResult, type Trade } from "@/app/lib/takeoff/types";
 import { isClientFinish, materialVariants } from "@/app/lib/takeoff/ratebook";
 import { mergeMaterials, stepName } from "@/app/lib/takeoff/merge-view";
 import { PackageFields } from "@/app/componets/takeoff/PackageFields";
@@ -73,7 +73,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   // Phones: keep the current step visible in the swipeable step strip.
   const stepStrip = useRef<HTMLElement>(null);
   useEffect(() => { const el = stepStrip.current?.querySelector<HTMLElement>('[aria-current="step"]'); if (el && stepStrip.current && getComputedStyle(stepStrip.current).display !== "none") el.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }, [step]);
-  const [groupBy, setGroupBy] = useState<"area" | "process">("process");
+  const [groupBy, setGroupBy] = useState<"area" | "process">("area");
   const [tab, setTab] = useState<Tab>("breakdown");
   const [last, setLast] = useState<TakeoffResult | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -612,28 +612,31 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
   const { merged, hidden } = mergeMaterials(result.lines, s => stageOrder.get(s) ?? 999);
   const groups = groupBy === "area"
     ? result.areas.map(a => ({ key: a.area, title: a.area, lines: result.lines.filter(l => l.area === a.area), cost: a.cost, full: false }))
-    : (["SITE", "FIRST_FIX", "SECOND_FIX"] as const).map((ph, i) => {
-      const lines = result.lines.filter(l => l.phase === ph);
-      return { key: ph, title: `${i + 1}. ${ph === "SITE" ? "Site set-up, preliminaries & services" : phaseLabels[ph]}`, lines, cost: cost(lines), full: true };
-    }).filter(g => g.lines.length);
+    : WORK_PHASES.map(([ph, label]) => {
+      const lines = result.lines.filter(l => (l.workPhase ?? "FIRST_FIX") === ph);
+      return { key: ph, title: label, lines, cost: cost(lines), full: true };
+    }).filter(g => g.lines.length).map((g, i) => ({ ...g, title: `${i + 1}. ${g.title}` }));
+  // Inside a project: its phases in order, each with its processes; across projects (by phase): project – process.
+  const sectionOf = (l: TakeoffLine, full: boolean) => full ? `${l.area} – ${l.process ?? stepName(l.stage)}` : `${l.workPhase ?? ""}::${l.process ?? stepName(l.stage)}`;
   return (
     <div className="space-y-4">
       {onGroupBy && <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold print:hidden"><span className="text-neutral-500">Group items</span>
-        {([["process", "In order of work"], ["area", "By room / project"]] as const).map(([k, v]) => <button key={k} onClick={() => onGroupBy(k)} className={`rounded-full border px-3 py-1 ${groupBy === k ? "border-amber-500 bg-amber-500 text-neutral-950" : "bg-white hover:border-amber-500"}`}>{v}</button>)}</div>}
+        {([["area", "By project → phase → process"], ["process", "By phase (all projects)"]] as const).map(([k, v]) => <button key={k} onClick={() => onGroupBy(k)} className={`rounded-full border px-3 py-1 ${groupBy === k ? "border-amber-500 bg-amber-500 text-neutral-950" : "bg-white hover:border-amber-500"}`}>{v}</button>)}</div>}
       {groups.map(group => {
         const lines = group.lines;
-        const stages = [...new Set(lines.map(l => l.stage))].sort(groupBy === "process" ? byStage : () => 0);
+        const stages = [...new Set(lines.map(l => sectionOf(l, group.full)))];
         return (
           <details key={group.key} open className="overflow-hidden rounded-xl border bg-white">
             <summary className="flex cursor-pointer items-center justify-between gap-3 bg-neutral-50 px-4 py-3">
               <span className="font-bold">{group.title}</span><span className="text-sm text-neutral-600"><strong className="text-neutral-900">{gbp(group.cost)}</strong> cost</span>
             </summary>
-            {stages.map(stage => (
+            {stages.map((stage, si) => { const ph = !group.full && stage.split("::")[0] as WorkPhase, prevPh = si > 0 && !group.full && stages[si - 1].split("::")[0]; return (
               <div key={stage}>
-                <p className="border-t bg-white px-4 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{group.full ? stage : stage.replace(/^[^·]+· /, "")}</p>
+                {ph && ph !== prevPh && <p className="border-t bg-amber-50 px-4 py-1.5 text-xs font-bold text-amber-900">{workPhaseLabels[ph]} <span className="font-normal text-amber-800">· {gbp(cost(lines.filter(l => l.workPhase === ph)))}</span></p>}
+                <p className="border-t bg-white px-4 pt-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{group.full ? stage : stage.split("::")[1]}</p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm"><tbody>
-                    {lines.filter(l => l.stage === stage && !hidden.has(l.lineId)).map(l => { const mm = merged.get(l.lineId); return (
+                    {lines.filter(l => sectionOf(l, group.full) === stage && !hidden.has(l.lineId)).map(l => { const mm = merged.get(l.lineId); return (
                       <tr key={l.key} className={`align-top ${l.excluded ? "bg-neutral-50 opacity-40" : ""}`}>
                         <td className="px-4 py-2">
                           <div className="flex gap-3">
@@ -664,7 +667,7 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
                   </tbody></table>
                 </div>
               </div>
-            ))}
+            ); })}
           </details>
         );
       })}

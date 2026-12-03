@@ -7,6 +7,7 @@
 
 import type { TakeoffInput, Wording } from "./schema";
 import type { CostKind, TakeoffLine, TakeoffResult, Trade } from "./types";
+import { ROOMS_SITE_AREA, workPhaseLabels } from "./types";
 import { fmt, money } from "./util";
 
 export type QuoteFormat = "SIMPLE" | "NORMAL" | "ITEMISED";
@@ -42,6 +43,8 @@ export interface QuoteRow {
   vatPercent?: number;
   /** A provisional sum, adjusted to the actual cost. */
   provisional?: boolean;
+  /** The project phase the row belongs to (rows are set out project → phase → process). */
+  phase?: string;
 }
 
 export interface QuoteGroup { key: string; title: string; text?: string; net: number; rows: QuoteRow[] }
@@ -134,12 +137,18 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
     if (!r) { r = { key, group, groupTitle, title, lines: [], scope: [], days: 0, trade }; at.set(key, r); raws.push(r); }
     r.lines.push(l);
   };
+  // Project → phase → process: each project is a group, its rows are the processes in the order of its phases.
+  // (Quotes saved before phases existed keep their steps and a separate site set-up group.)
+  const phased = live.some(l => l.process);
+  const rowKeyOf = (l: TakeoffLine) => `${l.area}::${phased && l.process ? l.process : l.stage}`;
   for (const l of live) {
-    const site = l.phase === "SITE";
-    if (groupBy === "TRADE" && !site) {
+    const site = !phased && l.phase === "SITE";
+    if (groupBy === "TRADE" && l.phase !== "SITE") {
       const t = l.trade ?? "GENERAL_BUILDER";
       add(`trade:${t}::${l.area}`, `trade:${t}`, trades[t]?.name ?? t, l.area, l, trades[t]?.name);
-    } else add(`${l.area}::${l.stage}`, site ? "site" : l.area, site ? SITE_TITLE : l.area, stageTitle(l.stage), l, l.trade ? trades[l.trade]?.name : undefined);
+    } else if (groupBy === "TRADE") add(`${l.area}::${l.stage}`, "site", SITE_TITLE, stageTitle(l.stage), l);
+    else if (phased && l.area === ROOMS_SITE_AREA && (l.workPhase === "SNAGGING" || l.workPhase === "SECOND_FIX")) add(rowKeyOf(l), `${l.area}::end`, "Rooms – snagging & handover", l.process!, l);
+    else add(rowKeyOf(l), site ? "site" : l.area, site ? SITE_TITLE : l.area, phased && l.process ? l.process : stageTitle(l.stage), l, l.trade ? trades[l.trade]?.name : undefined);
   }
 
   // Scope sentences: a room's single sentence describes the whole room (group text); otherwise each sentence belongs to its stage.
@@ -156,7 +165,7 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
       if (!isSite && own.length === 1 && work.length > 1) { groupText.set(area, [own[0].text]); rest = items.filter(s => s !== own[0]); }
       // Each sentence belongs to the step priced just before it was written; summaries of several steps introduce the group.
       for (const s of rest) {
-        const r = s.summary && !isSite ? undefined : at.get(`${s.area}::${s.stage}`) ?? (isSite ? rows[rows.length - 1] : undefined);
+        const r = s.summary && !isSite ? undefined : at.get(`${s.area}::${phased && s.process ? s.process : s.stage}`) ?? at.get(`${s.area}::${s.stage}`) ?? (isSite ? rows[rows.length - 1] : undefined);
         if (r) r.scope.push(s.text); else groupText.set(area, [...(groupText.get(area) ?? []), s.text]);
       }
     }
@@ -185,11 +194,13 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
     const built = rs.map(r => {
       const w = wording.rows[r.key];
       const items = itemsOf(r.lines, sell, wording);
-      const includes = r.group === "site" && r.scope.length ? ` Includes: ${[...new Set(r.lines.map(l => l.description.replace(/\s+\(.*\)$/, "")))].join("; ")}.` : "";
+      const siteRow = r.group === "site" || r.lines.every(l => l.kind === "PRELIM" || l.kind === "HEALTH_SAFETY");
+      const includes = siteRow && r.scope.length ? ` Includes: ${[...new Set(r.lines.map(l => l.description.replace(/\s+\(.*\)$/, "")))].join("; ")}.` : "";
       const custom = r.lines[0].customId ? input?.customItems.find(c => c.id === r.lines[0].customId) : undefined;
       const option = r.lines[0].customId?.startsWith("option:") ? "Optional extra you chose – added to the price." : "";
       const text = w?.text || option || (custom ? custom.description || `${custom.title}.` : r.scope.length ? r.scope.join(" ") + includes : describeLines(r.lines));
-      const row: QuoteRow = { key: r.key, title: w?.title || r.title, text, net: money(items.reduce((s, i) => s + (i.net ?? 0), 0)), days: r.days, trade: r.trade, trades: r.trades, items };
+      const wp = r.lines[0].workPhase;
+      const row: QuoteRow = { key: r.key, title: w?.title || r.title, text, net: money(items.reduce((s, i) => s + (i.net ?? 0), 0)), days: r.days, trade: r.trade, trades: r.trades, items, ...(phased && wp && groupBy === "AREA" ? { phase: workPhaseLabels[wp] } : {}) };
       const std = input?.commercial.vatPercent ?? 20, rates = new Set(r.lines.map(l => l.vatPercent ?? std));
       if (rates.size === 1 && !rates.has(std)) row.vatPercent = [...rates][0];
       if (r.lines.every(l => l.provisional)) row.provisional = true;

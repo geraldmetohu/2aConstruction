@@ -1,7 +1,7 @@
 import { bool, num, str, type Field, type WorkPackage } from "../package";
 import { beamForSpan, beamSizes } from "../ratebook";
 import { fmt, qty2 } from "../util";
-import { bearingFields, bearingOptions, bearings } from "./common";
+import { bearingFields, bearingOptions, bearings, boardAndSkim } from "./common";
 
 const ceil = (x: number) => Math.ceil(x - 1e-9);
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
@@ -123,7 +123,10 @@ export const demolitionPackage: WorkPackage = {
         bearings(ctx, S2, Array.from({ length: cb * 2 }, () => str(v, "breastBearing")), "chimney steels");
         ctx.material(S2, "beam_transport", 1, "1 delivery");
         ctx.material(S2, "props_hire", cb, `${cb} week${cb > 1 ? "s" : ""}`);
-        ctx.material(S2, "intumescent", qty2(cb * sl), `${fmt(cb * sl)} m`, "Fire protection to steel");
+        // Making good at the end: the steel boxed in fire-rated board (fire protection) and the wall where the breast
+        // was lined, then both skimmed ready for decoration.
+        boardAndSkim(ctx, S2, qty2(cb * sl * 0.55), "boxing to the steel (fire protection)", { board: "fire" });
+        boardAndSkim(ctx, S2, qty2(cb * 1.2 * 2.4), "wall where the breast was", { fixing: "dab" });
         ctx.labour(S2, "beam_propping", cb, `${n(cb, "chimney")} needled & propped while the breast comes out`);
         ctx.labour(S2, "beam_pocket", cb * 2, `${cb} steel${cb > 1 ? "s" : ""} × 2 ends`);
         ctx.labour(S2, "beam_bearing_set", cb * 2, `${cb} steel${cb > 1 ? "s" : ""} × 2 ends`);

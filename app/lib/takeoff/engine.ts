@@ -4,7 +4,9 @@ import { fieldVisible, readValues, type Field, type Values, type WorkPackage } f
 import { workPackages } from "./modules/index";
 import { roomFields, buildRoom, roomValues } from "./modules/rooms";
 import { buildPrelims } from "./modules/prelims";
-import type { AreaSummary, ClientChoice, ScopeItem, ClientOrderItem, CostKind, Phase, PhaseSummary, PriceTable, RateBook, StageSummary, TakeoffLine, TakeoffResult, TakeoffTotals, Trade, TradeSummary } from "./types";
+import { phaseFromWork, placeLine, processOrder } from "./phases";
+import type { AreaSummary, ClientChoice, ScopeItem, ClientOrderItem, CostKind, Phase, PhaseSummary, PriceTable, RateBook, StageSummary, TakeoffLine, TakeoffResult, TakeoffTotals, Trade, TradeSummary, WorkPhase } from "./types";
+import { ROOMS_SITE_AREA, workPhaseOrder } from "./types";
 import { fmt, money } from "./util";
 import { activitiesOf } from "./activities";
 import { buildQuoteLayout } from "./quote-format";
@@ -51,6 +53,8 @@ export function phaseOf(stage: string): Phase {
   if (/roof|re-tiling/i.test(stage)) return "FIRST_FIX";
   return /second fix|decoration|tiling|kitchen fit-out|flooring|finishing|cleaning$|· doors$/i.test(stage) ? "SECOND_FIX" : "FIRST_FIX";
 }
+
+export { ROOMS_SITE_AREA } from "./types";
 
 export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rates: RateBook = defaultRateBook): TakeoffResult {
   const input = takeoffInputSchema.parse(rawInput);
@@ -300,19 +304,80 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     sockets: live.filter(l => l.rateKey === "socket_double").reduce((s, l) => s + l.quantity, 0),
     cookers: live.filter(l => l.rateKey === "cooker_switch").reduce((s, l) => s + l.quantity, 0),
   };
-  if (lines.length) buildPrelims(makeCtx("Site set-up & safety", "Site"), workDays, active, input.rooms, elec, { planDays: planDays(workDays), daysPerWeek });
+  // Each project carries its own site preparation, health & safety, waste and snagging (sized from its own days on
+  // site); things done once for the whole house go in the first project.
+  const roomNames = new Set(lines.filter(l => !active.some(a => a.pkg.label === l.area) && !l.customId).map(l => l.area));
+  // Projects in the order they are done: as set by hand, else the biggest project first (its site set-up carries the
+  // things done once for the whole house), then the rooms.
+  const costOf = (areas: Set<string>) => lines.filter(l => areas.has(l.area)).reduce((s, l) => s + l.total, 0);
+  const setOrder = (area: string) => { const i = input.projectOrder.indexOf(area); return i < 0 ? 1e6 : i; };
+  const groups: { area: string; prefix: string; active: typeof active; rooms: typeof input.rooms; areas: Set<string> }[] = [
+    ...active.map(a => ({ area: a.pkg.label, prefix: a.pkg.short, active: [a], rooms: [], areas: new Set([a.pkg.label]) }))
+      .map(g => ({ g, k: setOrder(g.area), c: costOf(g.areas) })).sort((x, y) => x.k - y.k || y.c - x.c).map(x => x.g),
+    ...(input.rooms.length ? [{ area: ROOMS_SITE_AREA, prefix: "Rooms", active: [], rooms: input.rooms, areas: roomNames }] : []),
+  ];
+  if (input.projectOrder.length && input.rooms.length) groups.sort((x, y) => setOrder(x.area) - setOrder(y.area));
+  if (!groups.length && lines.length) groups.push({ area: "Site set-up & safety", prefix: "Site", active: [], rooms: [], areas: new Set(lines.map(l => l.area)) });
+  groups.forEach((g, i) => {
+    const days = summariseStages(lines.filter(l => g.areas.has(l.area))).reduce((s, x) => s + x.days, 0);
+    buildPrelims(makeCtx(g.area, g.prefix), days, g.active, g.rooms, elec, { planDays: planDays(days), daysPerWeek }, i === 0);
+  });
   tagTrades(lines);
 
+  // Project → phase → process: place every line, then set each project out in the order of its phases.
+  for (const l of lines) {
+    if (l.customId?.startsWith("option:")) { l.workPhase = "SECOND_FIX"; l.process = l.description; continue; }
+    if (l.customId) { const it = input.customItems.find(c => c.id === l.customId); l.workPhase = it?.workPhase ?? (it?.phase === "SECOND_FIX" ? "SECOND_FIX" : "FIRST_FIX"); l.process = it?.process || it?.title || l.description; continue; }
+    const at = placeLine(l);
+    l.workPhase = at.phase; l.process = at.process;
+    l.phase = phaseFromWork(l);
+  }
+  const areaOrder = new Map<string, number>();
+  groups.forEach((g, i) => areaOrder.set(g.area, i));
+  for (const l of lines) if (!areaOrder.has(l.area)) areaOrder.set(l.area, l.area === "Optional extras" ? 1e6 : groups.length + areaOrder.size);
+  for (const [a] of areaOrder) if (input.projectOrder.includes(a)) areaOrder.set(a, setOrder(a) - 1000);
+  // The rooms' shared site set-up comes before the rooms and their snagging after them.
+  const roomPos = [...roomNames].map(a => areaOrder.get(a) ?? 0);
+  if (areaOrder.has(ROOMS_SITE_AREA) && roomPos.length) areaOrder.set(ROOMS_SITE_AREA, Math.min(...roomPos) - 0.5);
+  const roomsEnd = roomPos.length ? Math.max(...roomPos) + 0.5 : 0;
+  const roomsTail = (l: TakeoffLine) => l.area === ROOMS_SITE_AREA && roomPos.length && l.workPhase !== "SITE_PREP" && l.workPhase !== "STRIP_OUT" ? roomsEnd : areaOrder.get(l.area) ?? 0;
+  const pos = new Map(lines.map((l, i) => [l, i]));
+  const first = new Map<string, number>();
+  lines.forEach((l, i) => { const k = `${l.area}::${l.workPhase}::${l.process}`; if (!first.has(k)) first.set(k, i); });
+  const firstOf = (l: TakeoffLine) => first.get(`${l.area}::${l.workPhase}::${l.process}`) ?? 0;
+  lines.sort((a, b) => roomsTail(a) - roomsTail(b) || workPhaseOrder(a.workPhase) - workPhaseOrder(b.workPhase) || processOrder(a.process) - processOrder(b.process) || firstOf(a) - firstOf(b) || pos.get(a)! - pos.get(b)!);
+  // Each scope sentence goes with the process of its step that it talks about (the words it shares with that
+  // process's items), else the process holding most of the step's value.
+  const words = (t: string) => new Set(t.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+  const procs = new Map<string, Map<string, { workPhase: WorkPhase; v: number; text: string }>>();
+  for (const l of lines) {
+    const k = `${l.area}::${l.stage}`, m = procs.get(k) ?? procs.set(k, new Map()).get(k)!;
+    const p = m.get(l.process!) ?? { workPhase: l.workPhase!, v: 0, text: l.process! };
+    p.v += l.total; p.text += ` ${l.description} ${l.rateKey.replace(/[_:]/g, " ")}`; m.set(l.process!, p);
+  }
+  for (const s of scopeItems) {
+    const m = procs.get(`${s.area}::${s.stage}`); if (!m) continue;
+    const w = words(s.text);
+    let best: [string, { workPhase: WorkPhase; v: number; text: string }] | undefined, bestScore = -1;
+    for (const e of m) {
+      const pw = words(e[1].text); let n = 0; for (const x of w) if (pw.has(x)) n++;
+      if (n > bestScore || (n === bestScore && e[1].v > (best?.[1].v ?? 0))) { best = e; bestScore = n; }
+    }
+    if (best) { s.process = best[0]; s.workPhase = best[1].workPhase; }
+  }
+
+  // Site set-up, waste and handover of a project stay at the standard rate (only the installation itself is relieved).
+  const siteCost = (l: TakeoffLine) => l.kind === "PRELIM" || l.kind === "HEALTH_SAFETY" || l.workPhase === "SITE_PREP" || l.workPhase === "SNAGGING" || l.rateKey === "skip_8yd";
   // Energy-saving materials relief: installing external wall insulation in a home is zero-rated (GB, to 31 March 2027).
   const ewi = active.find(a => a.pkg.id === "external" && a.values.insulation === true && ["SILICONE", "ACRYLIC", "MONOCOUCHE", "POLYMER"].includes(String(a.values.system)));
   if (ewi && input.commercial.esmZeroRate && input.commercial.vatPercent > 0) {
-    for (const l of lines) if (l.area === ewi.pkg.label && l.vatPercent === undefined) l.vatPercent = 0;
+    for (const l of lines) if (l.area === ewi.pkg.label && l.vatPercent === undefined && !siteCost(l)) l.vatPercent = 0;
     assumptions.push("The external wall insulation installation is zero-rated for VAT (energy-saving materials relief, available to 31 March 2027); other work is at the standard rate.");
     if (input.terms.startDate && input.terms.startDate > "2027-03-31") warnings.push("The 0% VAT relief for energy-saving materials is due to end on 31 March 2027 – check the VAT rate for work after that date.");
   }
   // Same relief for solar panels, batteries, insulation and heat pumps (not EV chargers, boilers or radiators on their own).
   const energyLabel = workPackages.find(p => p.id === "energy")?.label, heatingLabel = workPackages.find(p => p.id === "heating")?.label;
-  const esm = (l: TakeoffLine) => (l.package === energyLabel && !/ · EV charging$/.test(l.stage)) || (l.package === heatingLabel && / · Heat pump$/.test(l.stage));
+  const esm = (l: TakeoffLine) => !siteCost(l) && (l.package === energyLabel && !/ · EV charging$/.test(l.stage)) || (l.package === heatingLabel && / · Heat pump$/.test(l.stage));
   const esmLines = input.commercial.esmZeroRate && input.commercial.vatPercent > 0 ? lines.filter(l => esm(l) && l.vatPercent === undefined) : [];
   if (esmLines.length) {
     for (const l of esmLines) l.vatPercent = 0;

@@ -12,7 +12,7 @@ import { ACTIVITIES, COSHH, HAZARDS, ORDER, riskBand, riskScore, type ActivityId
 import { extTypeOptions } from "./modules/extension";
 import { loftTypeOptions } from "./modules/loft";
 import { coveringOptions } from "./modules/roofing";
-import { phaseLabels } from "./types";
+import { phaseLabels, ROOMS_SITE_AREA, workPhaseLabels, workPhaseOrder, type ScopeItem, type WorkPhase } from "./types";
 import { renderSystemOptions } from "./modules/external";
 import type { QuoteLayout } from "./quote-format";
 import { buildSitePack, type SitePack } from "./site-pack";
@@ -133,11 +133,12 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
 const stageLabel = (stage: string) => stage.replace(/^Site · /, "").replace(/^Rooms · /, "Rooms – ").replace(" · ", " – ");
 
 function programme(c: CustomerTakeoff, start: string, sat = false) {
-  // Site set-up first, works in programme order, electrical testing & completion last.
-  const setup = /Site · (Preliminaries|Health & safety)/;
-  const first = c.sections.filter(s => setup.test(s.stage));
-  const services = c.sections.filter(s => /Site · Water services/.test(s.stage));
-  const last = c.sections.filter(s => /electrical testing/i.test(s.stage));
+  // Projects one after the other, each in the order of its phases (as priced); site set-up takes no time of its own.
+  const setup = / · (Preliminaries|Health & safety|Scaffolding|Welfare & protection|Fees & approvals)$/;
+  const legacy = c.sections.some(s => s.stage.startsWith("Site · "));
+  const first = legacy ? c.sections.filter(s => /Site · (Preliminaries|Health & safety)/.test(s.stage)) : [];
+  const services = legacy ? c.sections.filter(s => /Site · Water services/.test(s.stage)) : [];
+  const last = legacy ? c.sections.filter(s => /electrical testing/i.test(s.stage)) : [];
   const middle = c.sections.filter(s => !first.includes(s) && !last.includes(s) && !services.includes(s));
   const rows: ProgrammeRow[] = [];
   let day = 0;
@@ -160,6 +161,33 @@ function programme(c: CustomerTakeoff, start: string, sat = false) {
 
 function scopeByStage(c: CustomerTakeoff, rows: ProgrammeRow[]) {
   const items = c.scopeItems ?? c.scope.map(text => ({ text, area: "", stage: "" }));
+  // Project → phase: each project's work set out phase by phase, with the dates of that phase's steps.
+  if (items.some(x => "workPhase" in x && x.workPhase)) {
+    const groups: { key: string; area: string; phase?: WorkPhase; stages: Set<string>; items: string[] }[] = [];
+    for (const x of items as ScopeItem[]) {
+      const key = `${x.area}::${x.workPhase ?? ""}`;
+      let g = groups.find(y => y.key === key);
+      if (!g) { g = { key, area: x.area, phase: x.workPhase, stages: new Set(), items: [] }; groups.push(g); }
+      g.stages.add(x.stage); g.items.push(x.text);
+    }
+    const stageAt = new Map(rows.map((r, i) => [r.stage, i]));
+    // Projects in the order they are done (their first step in the programme), each in the order of its phases; the
+    // rooms' shared snagging comes after the rooms.
+    const at = (g: (typeof groups)[number]) => Math.min(...[...g.stages].map(st => stageAt.get(st) ?? 1e6));
+    const areaAt = new Map<string, number>();
+    for (const g of groups) areaAt.set(g.area, Math.min(areaAt.get(g.area) ?? 1e6, at(g)));
+    const rank = (g: (typeof groups)[number]) => g.area === ROOMS_SITE_AREA && g.phase !== "SITE_PREP" && g.phase !== "STRIP_OUT" ? at(g) : areaAt.get(g.area)!;
+    groups.sort((x, y) => rank(x) - rank(y) || workPhaseOrder(x.phase) - workPhaseOrder(y.phase));
+    const projects = new Set(groups.map(g => g.area)).size;
+    const single = (area: string) => groups.filter(g => g.area === area).length === 1;
+    return groups.map((g, i) => {
+      const mine = rows.filter(r => g.stages.has(r.stage) && r.days > 0).sort((x, y) => (stageAt.get(x.stage) ?? 0) - (stageAt.get(y.stage) ?? 0));
+      const from = mine[0], to = mine.reduce((a, r) => (r.endDay > a.endDay ? r : a), mine[0] ?? rows[0]);
+      const dates = !from ? undefined : from.start ? (from.start === to.end ? longDate(from.start) : `${longDate(from.start)} – ${longDate(to.end!)}`) : `Day ${from.startDay + 1}${to.endDay > from.startDay ? `–${to.endDay + 1}` : ""}`;
+      const phase = g.phase ? workPhaseLabels[g.phase] : "Completion";
+      return { heading: `${i + 1}. ${projects > 1 ? (single(g.area) ? g.area : `${g.area} – ${phase}`) : phase}`, ...(dates ? { dates } : {}), items: g.items };
+    });
+  }
   const out: { heading: string; dates?: string; items: string[] }[] = [];
   const used = new Set<number>();
   const before = items.map((x, i) => [x, i] as const).filter(([x]) => /Site · (Preliminaries|Health & safety)/.test(x.stage));

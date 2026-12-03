@@ -125,6 +125,10 @@ export interface TakeoffLine {
   gang?: GangMember[];
   /** First fix & structure, second fix & finishes, or site costs. */
   phase: Phase;
+  /** The project phase this line belongs to (site preparation, strip-out, structure … snagging). */
+  workPhase?: WorkPhase;
+  /** The process inside the phase, e.g. "Beam preparation", "Electrical first fix". */
+  process?: string;
   /** Stable id of this material in this area: "<area>::<rateKey>" (used for type choices and client supply). */
   materialKey?: string;
   /** Alternatives the user can switch to (same unit), when the material has types/sizes. */
@@ -148,12 +152,36 @@ export interface TakeoffLine {
 }
 
 export type Phase = "FIRST_FIX" | "SECOND_FIX" | "SITE";
+
+/**
+ * The phases of a project, in the order the work is done. Each project (loft, chimney removal, extension…) runs
+ * through these; each phase holds the processes the job needs (beam preparation, flat roof, electrical first fix…).
+ */
+export type WorkPhase = "SITE_PREP" | "STRIP_OUT" | "GROUNDWORKS" | "STRUCTURE" | "WEATHERPROOF" | "FIRST_FIX" | "PLASTERING" | "STAIRS" | "SECOND_FIX" | "DECORATION" | "EXTERNAL" | "SNAGGING";
+export const WORK_PHASES: [WorkPhase, string][] = [
+  ["SITE_PREP", "Site preparation"],
+  ["STRIP_OUT", "Strip-out & demolition"],
+  ["GROUNDWORKS", "Groundworks & foundations"],
+  ["STRUCTURE", "Structure"],
+  ["WEATHERPROOF", "Roof & weatherproofing"],
+  ["FIRST_FIX", "First fix"],
+  ["PLASTERING", "Plastering"],
+  ["STAIRS", "Staircase"],
+  ["SECOND_FIX", "Second fix"],
+  ["DECORATION", "Painting & decorating"],
+  ["EXTERNAL", "Outside works"],
+  ["SNAGGING", "Snagging & handover"],
+];
+/** Where the rooms' shared site set-up, waste and snagging are priced (each room is its own area). */
+export const ROOMS_SITE_AREA = "Rooms – site set-up & handover";
+export const workPhaseLabels = Object.fromEntries(WORK_PHASES) as Record<WorkPhase, string>;
+export const workPhaseOrder = (p?: WorkPhase) => p ? WORK_PHASES.findIndex(([k]) => k === p) : 99;
 export const phaseLabels: Record<Phase, string> = { FIRST_FIX: "Structure & first fix", SECOND_FIX: "Second fix & finishes", SITE: "Site set-up, scaffolding & safety" };
 
 export interface PhaseSummary { phase: Phase; materials: number; labour: number; siteCosts: number; total: number }
 export interface ClientOrderItem { area: string; description: string; quantity: number; unit: string; estimate: number; imageUrl?: string; materialKey: string; stage: string; spec: string }
 /** A scope sentence with the programme stage it belongs to (for chronological order). */
-export interface ScopeItem { text: string; area: string; stage: string; /** Describes several steps of the area (shown as its introduction). */ summary?: boolean }
+export interface ScopeItem { text: string; area: string; stage: string; /** Describes several steps of the area (shown as its introduction). */ summary?: boolean; /** The process (and phase) the sentence describes. */ process?: string; workPhase?: WorkPhase }
 
 export interface StageSummary {
   stage: string;

@@ -134,7 +134,7 @@ function WhyUs({ d }: { d: QuoteDocs }) {
 
 function Quotation({ d }: { d: QuoteDocs }) {
   const titles = ["Description of the works", d.layout ? `Scope of works & price${d.layout.format === "ITEMISED" ? " – itemised" : ""}` : "Scope of works", "Programme",
-    ...(d.layout ? [] : ["Price"]), "Payment schedule", ...(d.supplies.length ? ["Items supplied by you"] : []), "Not included", "Assumptions", "Acceptance"];
+    ...(d.layout ? [] : ["Price"]), "Payment schedule", ...(d.supplies.length ? ["Items supplied by you"] : []), ...(d.toFinish?.length || d.byOthers?.length ? ["To finish the job"] : []), "Not included", "Assumptions", "Acceptance"];
   const no = (t: string) => titles.findIndex(x => x.startsWith(t)) + 1;
   const quoteNo = `${d.reference}${d.version > 1 ? ` · v${d.version}` : ""}`;
   return (
@@ -196,6 +196,13 @@ function Quotation({ d }: { d: QuoteDocs }) {
           <p className="mt-2 text-xs text-neutral-600">Not included in our price. Please order them to the specification below and have them on site by the date shown; quantities include an allowance for cuts. We are happy to advise before you buy.</p>
           <div className="mt-2"><ScrollX min={520}><table className="w-full text-xs"><thead><tr className="border-b border-neutral-300 text-left text-[10px] uppercase tracking-wide text-neutral-500"><th className="py-1.5">Item</th><th>Specification</th><th className="text-right">Quantity</th><th className="pl-2">Needed</th></tr></thead>
             <tbody>{d.supplies.map((s, i) => <tr key={i} className="border-b border-neutral-100 align-top"><td className="py-1.5 pr-2">{s.item}<span className="block text-neutral-500">{s.area}</span></td><td className="pr-2">{s.spec || "—"}</td><td className="whitespace-nowrap text-right">{s.quantity} {s.unit}</td><td className="whitespace-nowrap pl-2">{s.neededBy}</td></tr>)}</tbody></table></ScrollX></div></div>}
+
+        {(!!d.toFinish?.length || !!d.byOthers?.length) && <div className="break-inside-avoid"><SectionTitle n={no("To finish the job")}>To finish the job – what you provide</SectionTitle>
+          <p className="mt-2 text-xs text-neutral-600">Not in our price. To finish the job completely you will also need the following (quantities worked out from the job; we are happy to advise or to price any of it).</p>
+          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs">
+            {(d.toFinish ?? []).map((f, i) => <li key={i}><span className="font-medium">{f.item}</span> – {f.quantity} {f.unit === "m2" ? "m²" : f.unit}<span className="text-neutral-500"> · {f.area}{f.note ? ` · ${f.note}` : ""}</span></li>)}
+            {[...new Set((d.byOthers ?? []).map(b => b.area))].map(a => <li key={`o${a}`}>Work by you or others ({a}): {(d.byOthers ?? []).filter(b => b.area === a).map(b => b.work.toLowerCase()).join(", ")}</li>)}
+          </ul></div>}
 
         <div className="grid gap-6 sm:grid-cols-2 print:grid-cols-2">
           <div><SectionTitle n={no("Not included")}>Not included</SectionTitle><ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs">{d.exclusions.map((x, i) => <li key={i}>{x}</li>)}</ul></div>

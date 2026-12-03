@@ -135,6 +135,8 @@ export interface TakeoffLine {
   workPhase?: WorkPhase;
   /** The process inside the phase, e.g. "Beam preparation", "Electrical first fix". */
   process?: string;
+  /** Where this line goes when it is not where its step would put it (e.g. sockets fitted at second fix). */
+  placeAs?: { phase: WorkPhase; process: string };
   /** Stable id of this material in this area: "<area>::<rateKey>" (used for type choices and client supply). */
   materialKey?: string;
   /** Alternatives the user can switch to (same unit), when the material has types/sizes. */
@@ -209,6 +211,8 @@ export interface StageSummary {
   crew: number;
   personDays: number;
   cost: number;
+  /** Days the work itself takes, when the stage's days were set by hand. */
+  workedDays?: number;
 }
 
 export interface TradeSummary {
@@ -256,6 +260,9 @@ export interface ClientChoice {
   options: [string, string][];
 }
 
+/** Something the client provides to finish the job (not in our price). */
+export interface FinishItem { area: string; item: string; quantity: number; unit: string; note?: string; estimate?: number }
+
 export interface AreaSummary { area: string; cost: number; days: number }
 
 export interface TakeoffResult {
@@ -276,6 +283,11 @@ export interface TakeoffResult {
   assumptions: string[];
   warnings: string[];
   unconfirmedRates: string[];
+  /** To finish the job completely – not in our price: what the client provides (paint, flooring, fittings…) and work by others. */
+  toFinish?: FinishItem[];
+  byOthers?: { area: string; work: string }[];
+  /** Project names on this quote, by project id (only those that differ from the standard name). */
+  projectNames?: Record<string, string>;
   /** What to order early, inspections and sign-offs the programme waits on. */
   holdPoints?: string[];
   /** Day-work rates for extra work charged by time (selling price per day, ex VAT). */

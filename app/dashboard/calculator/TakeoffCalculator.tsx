@@ -109,6 +109,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   // Labour basis for one line / process / project (null = back to the quote's basis); charged days for one line; this quote's day rates.
   const setBasis = (key: string, b: "UNIT" | "DAY" | null) => update(i => { const m = { ...i.labourBasisBy }; if (b) m[key] = b; else delete m[key]; return { ...i, labourBasisBy: m }; });
   const setDays = (lineId: string, v: number | null) => update(i => { const m = { ...i.daysEdits }; if (v === null) delete m[lineId]; else m[lineId] = v; return { ...i, daysEdits: m }; });
+  const setProcess = (key: string, v: "OUT" | "LABOUR_ONLY" | null) => update(i => { const m = { ...i.processes }; if (v) m[key] = v; else delete m[key]; return { ...i, processes: m }; });
+  const setStageDays = (stage: string, v: number | null) => update(i => { const m = { ...i.stageDays }; if (v === null) delete m[stage]; else m[stage] = v; return { ...i, stageDays: m }; });
+  const setProjectName = (id: string, name: string) => update(i => { const m = { ...i.projectNames }; if (name.trim()) m[id] = name; else delete m[id]; return { ...i, projectNames: m }; });
   const setTradeRate = (t: Trade, v: number | null) => update(i => { const m = { ...i.tradeRates }; if (v === null) delete m[t]; else m[t] = v; return { ...i, tradeRates: m }; });
   const setPkg = (id: string, p: Partial<{ enabled: boolean; values: Record<string, number | boolean | string> }>) =>
     update(i => ({ ...i, packages: { ...i.packages, [id]: { enabled: i.packages[id]?.enabled ?? false, values: i.packages[id]?.values ?? {}, ...p } } }));
@@ -191,7 +194,16 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   const areaNames = [...input.rooms.map(r => r.name), ...workPackages.filter(p => input.packages[p.id]?.enabled).map(p => p.label)];
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${dirty && !accepted ? "pb-20" : ""}`}>
+      {/* ---------- Save bar: changes anywhere (calculator, breakdown, wording, programme) save from here ---------- */}
+      {dirty && !accepted && (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-center gap-2 border-t border-amber-300 bg-amber-50/95 px-3 py-2 shadow-lg backdrop-blur print:hidden">
+          <span className="text-sm font-semibold text-amber-900">Unsaved changes{saved ? ` to version ${saved.version}` : ""}</span>
+          <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (required)" : "Note (optional)"} className="w-full max-w-xs rounded-full border bg-white px-4 py-1.5 text-sm" />
+          <button disabled={!storage || !!saving || (saved ? reason.trim().length < 3 : false)} onClick={save} className={`${btn} ${sent ? "bg-amber-500 text-neutral-950" : "bg-neutral-950 text-white"}`}>
+            <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? "Save & notify client" : "Save draft"}</button>
+        </div>
+      )}
       {/* ---------- Quote bar ---------- */}
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-4 print:hidden">
         <div>
@@ -304,7 +316,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                     <span><span className="block font-bold text-[#0d3b72]">{pkg.label}</span><span className="block text-xs text-neutral-500">{pkg.description}</span></span>
                     <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-amber-600" checked={on} onChange={e => setPkg(pkg.id, { enabled: e.target.checked })} />
                   </label>
-                  {on && <ProjectParts label={pkg.label} values={input.packages[pkg.id]?.values ?? {}} lines={result?.lines ?? []} onChange={skip => setPkg(pkg.id, { values: { ...input.packages[pkg.id]?.values, _skip: skip } })} />}
+                  {on && <label className="block text-xs font-semibold text-neutral-700">Name on the quote
+                    <input className={field} placeholder={result?.projectNames?.[pkg.id] ?? pkg.label} value={input.projectNames[pkg.id] ?? ""} onChange={e => setProjectName(pkg.id, e.target.value)} /></label>}
+                  {on && <ProjectParts label={result?.projectNames?.[pkg.id] ?? pkg.label} values={input.packages[pkg.id]?.values ?? {}} lines={result?.lines ?? []} processes={input.processes} onProcess={setProcess} onChange={skip => setPkg(pkg.id, { values: { ...input.packages[pkg.id]?.values, _skip: skip } })} />}
                   {on && <PackageFields pkg={(() => { const sp = toSpec(pkg); return input.trades.length ? { ...sp, fields: fieldsForTrades(sp.fields, input.trades) } : sp; })()} values={input.packages[pkg.id]?.values} onChange={values => setPkg(pkg.id, { values: { ...input.packages[pkg.id]?.values, ...values } })} inputClass={field} showClientChoice />}
                   {on && pkg.id === "loft" && input.packages.loft?.values.fitOutBy === "ROOMS" && input.packages.loft?.values.fitOut !== false && (
                     <LoftRooms rooms={input.rooms} onChange={rooms => update(i => ({ ...i, rooms }))} onEdit={() => setStep("rooms")}
@@ -478,9 +492,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 .map(([k, name, Icon]) => <button key={k} onClick={() => setTab(k)} className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 ${tab === k ? "bg-white shadow" : "text-neutral-600"}`}><Icon className="h-4 w-4 shrink-0" /><span className="truncate">{name}</span></button>)}
             </nav>
 
-            {tab === "breakdown" && <><PriceSummary result={result} /><Breakdown groupBy={groupBy} onGroupBy={setGroupBy} result={result} input={input} rates={rates} editPrice={editPrice} chooseMaterial={chooseMaterial} setClientSupply={setClientSupply} setExcluded={setExcluded} setBasis={setBasis} setDays={setDays} /></>}
+            {tab === "breakdown" && <><PriceSummary result={result} /><Breakdown groupBy={groupBy} onGroupBy={setGroupBy} result={result} input={input} rates={rates} editPrice={editPrice} chooseMaterial={chooseMaterial} setClientSupply={setClientSupply} setExcluded={setExcluded} setBasis={setBasis} setDays={setDays} setProcess={setProcess} /></>}
             {tab === "trades" && <Trades result={result} />}
-            {tab === "programme" && <Programme result={result} />}
+            {tab === "programme" && <Programme result={result} input={input} setStageDays={setStageDays} setTerms={setTerms} />}
             {tab === "choices" && <Choices result={result} />}
             {tab === "documents" && <DocumentsViewer note={saved?.status === "ACCEPTED" ? "Accepted – saved with the job." : "Preview – saved with the job when the client accepts."} warnings={missingCompanyFields(company)} docs={buildDocuments({ customer: customerTakeoff(result, input), input, company,
               client: { name: client.name, email: client.email, siteAddress: client.address }, reference: saved?.reference ?? "DRAFT", version: saved?.version ?? 1, issueDate: todayIso(), signer: resolveSigner(company, signerId) })} />}
@@ -525,19 +539,31 @@ function RoomJobs({ room, onChange }: { room: RoomInput; onChange: (works: RoomI
   );
 }
 
-/** "Parts of this project": untick the stages the client isn't having (e.g. structure only, no finishes). */
-function ProjectParts({ label, values, lines, onChange }: { label: string; values: Record<string, unknown>; lines: { package: string; stage: string }[]; onChange: (skip: string) => void }) {
+/** Process choice: included (as priced), labour only (the client buys the materials) or left out (by the client / others). */
+const PROCESS_STATES = [[undefined, "Included", "border-amber-500 bg-amber-500 text-neutral-950"], ["LABOUR_ONLY", "Labour only", "border-sky-500 bg-sky-100 text-sky-900"], ["OUT", "Left out", "border-neutral-300 bg-white text-neutral-400 line-through"]] as const;
+const nextState = (v?: "OUT" | "LABOUR_ONLY") => v === undefined ? "LABOUR_ONLY" : v === "LABOUR_ONLY" ? "OUT" : null;
+function ProcessChip({ name, state, onChange }: { name: string; state?: "OUT" | "LABOUR_ONLY"; onChange: (v: "OUT" | "LABOUR_ONLY" | null) => void }) {
+  const st = PROCESS_STATES.find(x => x[0] === state) ?? PROCESS_STATES[0];
+  return <button type="button" title={`${name}: ${st[1].toLowerCase()} – click to change`} onClick={() => onChange(nextState(state))} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${st[2]}`}>{name}{state === "LABOUR_ONLY" ? " · labour only" : ""}</button>;
+}
+
+/** "Parts of this project": each phase with its processes – included, labour only (client buys the materials) or left out. */
+function ProjectParts({ label, values, lines, processes, onProcess, onChange }: { label: string; values: Record<string, unknown>; lines: TakeoffLine[]; processes: Record<string, "OUT" | "LABOUR_ONLY">; onProcess: (key: string, v: "OUT" | "LABOUR_ONLY" | null) => void; onChange: (skip: string) => void }) {
   const skip = skippedStages(values);
-  const stages = [...new Set([...lines.filter(l => l.package === label).map(l => l.stage.slice(l.stage.indexOf(" · ") + 3)), ...skip])];
-  if (stages.length < 2) return null;
-  const toggle = (s: string) => { const n = new Set(skip); if (n.has(s)) n.delete(s); else n.add(s); onChange([...n].join(",")); };
+  const mine = lines.filter(l => l.area === label && l.process && l.workPhase);
+  const byPhase = new Map<WorkPhase, string[]>();
+  for (const l of mine) { const ps = byPhase.get(l.workPhase!) ?? byPhase.set(l.workPhase!, []).get(l.workPhase!)!; if (!ps.includes(l.process!)) ps.push(l.process!); }
+  const outs = Object.entries(processes).filter(([k, v]) => v === "OUT" && k.startsWith(`${label}::`)).map(([k]) => k.slice(label.length + 2)).filter(p => !mine.some(l => l.process === p));
+  if (!mine.length && !skip.size && !outs.length) return null;
   return (
-    <div className="rounded-xl border border-dashed border-amber-400 bg-amber-50/50 p-2.5">
-      <p className="mb-1.5 text-xs font-semibold text-neutral-700">Parts of this project <span className="font-normal text-neutral-500">– untick what the client isn't having (e.g. structure only)</span></p>
-      <div className="flex flex-wrap gap-1.5">
-        {stages.map(s => { const on = !skip.has(s); return <button type="button" key={s} onClick={() => toggle(s)} aria-pressed={on} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-amber-500 bg-amber-500 text-neutral-950" : "bg-white text-neutral-500 line-through"}`}>{s}</button>; })}
-        {skip.size > 0 && <button type="button" onClick={() => onChange("")} className="rounded-full px-2 py-1.5 text-xs text-neutral-500 underline">All parts</button>}
-      </div>
+    <div className="space-y-2 rounded-xl border border-dashed border-amber-400 bg-amber-50/50 p-2.5">
+      <p className="text-xs font-semibold text-neutral-700">Parts of this project <span className="font-normal text-neutral-500">– click a process: included → labour only (client buys the materials) → left out (by the client or others) → included</span></p>
+      {WORK_PHASES.filter(([ph]) => byPhase.has(ph)).map(([ph, phLabel]) => (
+        <div key={ph} className="flex flex-wrap items-center gap-1.5"><span className="w-28 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{phLabel}</span>
+          {byPhase.get(ph)!.map(p => <ProcessChip key={p} name={p} state={processes[`${label}::${p}`]} onChange={v => onProcess(`${label}::${p}`, v)} />)}</div>))}
+      {outs.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="w-28 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Left out</span>
+        {outs.map(p => <ProcessChip key={p} name={p} state="OUT" onChange={v => onProcess(`${label}::${p}`, v)} />)}</div>}
+      {skip.size > 0 && <p className="text-xs text-neutral-600">Whole steps left out: {[...skip].join(", ")} <button type="button" onClick={() => onChange("")} className="ml-1 underline">put them back</button></p>}
     </div>
   );
 }
@@ -639,7 +665,7 @@ function PriceSummary({ result }: { result: TakeoffResult }) {
   );
 }
 
-function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientSupply, setExcluded, setBasis, setDays, groupBy = "area", onGroupBy }: { result: TakeoffResult; input: TakeoffInput; rates: RateBook; editPrice: (k: string, v: number | null) => void; chooseMaterial: (mk: string, key: string | null) => void; setClientSupply: (mk: string, on: boolean, byDefault: boolean) => void; setBasis?: (key: string, b: "UNIT" | "DAY" | null) => void; setDays?: (lineId: string, v: number | null) => void; setExcluded: (id: string | string[], off: boolean) => void; groupBy?: "area" | "process"; onGroupBy?: (g: "area" | "process") => void }) {
+function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientSupply, setExcluded, setBasis, setDays, setProcess, groupBy = "area", onGroupBy }: { result: TakeoffResult; input: TakeoffInput; rates: RateBook; editPrice: (k: string, v: number | null) => void; chooseMaterial: (mk: string, key: string | null) => void; setClientSupply: (mk: string, on: boolean, byDefault: boolean) => void; setBasis?: (key: string, b: "UNIT" | "DAY" | null) => void; setDays?: (lineId: string, v: number | null) => void; setProcess?: (key: string, v: "OUT" | "LABOUR_ONLY" | null) => void; setExcluded: (id: string | string[], off: boolean) => void; groupBy?: "area" | "process"; onGroupBy?: (g: "area" | "process") => void }) {
   const t = result.totals, c = input.commercial;
   // In order of work: site set-up, then first fix, then second fix; stages in programme order inside each.
   const stageOrder = new Map(result.stages.map((s, i) => [s.stage, i]));
@@ -678,6 +704,7 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
                   const procKey = `${ls[0]?.area ?? group.key}::${ls[0]?.process ?? ""}`, set = input.labourBasisBy[procKey];
                   return <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-white px-4 pt-3">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{group.full ? stage : stage.split("::")[1]} <span className="font-normal normal-case text-neutral-400">· {gbp(cost(ls))}</span></p>
+                    {setProcess && ls[0]?.process && <ProcessChip name={input.processes[procKey] === "LABOUR_ONLY" ? "Labour only" : "Included"} state={input.processes[procKey]} onChange={v => setProcess(procKey, v)} />}
                     {lab.length > 0 && setBasis && <BasisToggle unit={lab.reduce((a, l) => a + (l.byUnit ?? 0), 0)} day={lab.reduce((a, l) => a + (l.byDay ?? 0), 0)} chosen={set} onChoose={b => setBasis(procKey, b)} label="Labour in this process" />}
                   </div>;
                 })()}
@@ -732,6 +759,7 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
         </dl>
         <p className="mt-3 text-xs text-neutral-500">Unit prices edited here apply to this quote only. To change your standard prices for every quote, use Dashboard → Labour & material rates.</p>
       </section>
+      <FinishList result={result} />
     </div>
   );
 }
@@ -776,23 +804,41 @@ function Trades({ result }: { result: TakeoffResult }) {
   );
 }
 
-function Programme({ result }: { result: TakeoffResult }) {
-  const staged = result.stages.filter(s => s.days > 0);
+function Programme({ result, input, setStageDays, setTerms }: { result: TakeoffResult; input: TakeoffInput; setStageDays: (stage: string, v: number | null) => void; setTerms: (v: Partial<TakeoffInput["terms"]>) => void }) {
+  const staged = result.stages.filter(s => s.days > 0 || s.workedDays !== undefined || input.stageDays[s.stage] !== undefined);
   const total = staged.reduce((s, x) => s + x.days, 0) || 1;
   let start = 0;
   return (
     <section className="space-y-3 rounded-xl border bg-white p-4">
-      <p className="text-sm text-neutral-600">About <strong>{result.programme.workingDays} working days</strong> (≈ {result.programme.weeks} weeks). Different trades in the same stage work side by side; stages follow each other. Allow extra for lead times, drying, inspections and weather.</p>
+      <p className="text-sm text-neutral-600">About <strong>{result.programme.workingDays} working days</strong> (≈ {result.programme.weeks} weeks{result.programme.bufferDays ? `, including ${result.programme.bufferDays} days of extra time at the end` : ""}). Change the days of any stage – the programme, the finish date and the client&apos;s quote follow. Site costs that run by the week (scaffold, welfare, supervision) follow too.</p>
+      <div className="flex flex-wrap items-end gap-3 text-xs">
+        <label className="font-semibold text-neutral-700">Extra time at the end %
+          <input inputMode="decimal" className="ml-2 w-16 rounded border px-1.5 py-0.5 text-right" value={input.terms.programmeBufferPercent} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0 && n <= 100) setTerms({ programmeBufferPercent: n }); }} /></label>
+        {Object.keys(input.stageDays).length > 0 && <button onClick={() => Object.keys(input.stageDays).forEach(k => setStageDays(k, null))} className="text-neutral-500 underline">All stages back to the worked-out days</button>}
+      </div>
       {staged.map(s => {
         const left = start / total * 100, width = s.days / total * 100; start += s.days;
+        const set = s.workedDays !== undefined;
         return (
-          <div key={s.stage} className="grid grid-cols-[7.5rem_1fr] items-center gap-2 text-sm sm:grid-cols-[11rem_1fr] sm:gap-3">
+          <div key={s.stage} className="grid grid-cols-[7.5rem_4.5rem_1fr] items-center gap-2 text-sm sm:grid-cols-[13rem_5.5rem_1fr] sm:gap-3">
             <span className="truncate font-medium" title={s.stage}>{s.stage}</span>
-            <div className="relative h-7 rounded bg-neutral-100"><div className="absolute inset-y-0 flex items-center overflow-hidden whitespace-nowrap rounded bg-amber-500 px-2 text-xs font-bold text-neutral-950" style={{ left: `${Math.min(left, 93)}%`, width: `${Math.min(Math.max(width, 7), 100 - Math.min(left, 93))}%` }}>{s.days}d · {s.crew}p</div></div>
+            <DaysCell value={s.days} set={set} worked={s.workedDays} onChange={v => setStageDays(s.stage, v)} />
+            <div className="relative h-7 rounded bg-neutral-100"><div className={`absolute inset-y-0 flex items-center overflow-hidden whitespace-nowrap rounded px-2 text-xs font-bold text-neutral-950 ${set ? "bg-violet-400" : "bg-amber-500"}`} style={{ left: `${Math.min(left, 93)}%`, width: `${Math.max(width, 7)}%` }}>{s.days}d</div></div>
           </div>
         );
       })}
     </section>
+  );
+}
+function DaysCell({ value, set, worked, onChange }: { value: number; set: boolean; worked?: number; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <span className="flex items-center gap-1 text-xs">
+      <input aria-label="Days" inputMode="decimal" className={`w-12 rounded border px-1 py-0.5 text-right ${set ? "border-violet-400 bg-violet-50" : ""}`} value={text ?? String(value)}
+        onFocus={() => setText(String(value))} onChange={e => setText(e.target.value)}
+        onBlur={() => { const n = Number(text); if (text !== null && text.trim() !== "" && Number.isFinite(n) && n >= 0 && n !== value) onChange(n); setText(null); }} />
+      {set && <button title={`Back to ${worked} days (worked out)`} onClick={() => onChange(null)} className="text-neutral-400 hover:text-neutral-800"><RotateCcw className="h-3 w-3" /></button>}
+    </span>
   );
 }
 
@@ -835,6 +881,28 @@ function StatusBadge({ status }: { status: SavedQuote["status"] }) {
 function NextStep({ onClick, label: text }: { onClick: () => void; label: string }) {
   return <button onClick={onClick} className={`${btn} w-full justify-center border bg-white hover:border-amber-500`}><FileText className="h-4 w-4" />{text}</button>;
 }
+/** To finish the job completely: what the client buys (client supplies + the finishing items not in our price) and work by others. */
+function FinishList({ result }: { result: TakeoffResult }) {
+  const orders = result.clientOrders, fin = result.toFinish ?? [], others = result.byOthers ?? [];
+  if (!orders.length && !fin.length && !others.length) return null;
+  const areas = [...new Set([...orders.map(o => o.area), ...fin.map(f => f.area), ...others.map(o => o.area)])];
+  const est = orders.reduce((a, o) => a + o.estimate, 0) + fin.reduce((a, f) => a + (f.estimate ?? 0), 0);
+  return (
+    <section className="rounded-xl border bg-white p-4 text-sm">
+      <h3 className="font-bold">To finish the job – what the client provides</h3>
+      <p className="mt-1 text-xs text-neutral-500">Not in our price. The client sees this list on the quote so the whole job can be finished{est ? ` (materials ≈ ${gbp0(est)} at merchant prices)` : ""}.</p>
+      {areas.map(a => (
+        <div key={a} className="mt-3"><p className="font-semibold">{a}</p>
+          <ul className="mt-1 space-y-0.5 text-neutral-700">
+            {orders.filter(o => o.area === a).map((o, i) => <li key={`o${i}`}>• {o.description} – {fmt(o.quantity)} {o.unit} <span className="text-xs text-neutral-500">(you supply, we fit{o.estimate ? ` · ≈ ${gbp0(o.estimate)}` : ""})</span></li>)}
+            {fin.filter(f => f.area === a).map((f, i) => <li key={`f${i}`}>• {f.item} – {fmt(f.quantity)} {f.unit === "m2" ? "m²" : f.unit} <span className="text-xs text-neutral-500">({f.note}{f.estimate ? ` · ≈ ${gbp0(f.estimate)}` : ""})</span></li>)}
+            {others.filter(o => o.area === a).length > 0 && <li className="text-neutral-600">• Work by you or others: {others.filter(o => o.area === a).map(o => o.work.toLowerCase()).join(", ")}</li>}
+          </ul></div>
+      ))}
+    </section>
+  );
+}
+
 /** Unit prices vs day rates for a process / project, with a choice (or back to the quote's basis). */
 function BasisToggle({ unit, day, chosen, onChoose, label }: { unit: number; day: number; chosen?: "UNIT" | "DAY"; onChoose: (b: "UNIT" | "DAY" | null) => void; label: string }) {
   const btn = (k: "UNIT" | "DAY", t: string, v: number) => <button title={`${label}: ${t.toLowerCase()}`} onClick={() => onChoose(chosen === k ? null : k)} className={`rounded px-1.5 py-0.5 ${chosen === k ? "bg-amber-500 font-semibold text-neutral-950" : "border border-neutral-200 text-neutral-600 hover:border-amber-500"}`}>{t} {gbp(v)}</button>;

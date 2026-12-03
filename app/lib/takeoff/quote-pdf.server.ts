@@ -114,6 +114,11 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
     heading("Items you supply");
     for (const s of d.supplies) line(`${s.area}: ${s.item}${s.spec ? ` – ${s.spec}` : ""} (needed ${s.neededBy})`, `${s.quantity} ${s.unit}`, { size: 8.5 });
   }
+  if (d.toFinish?.length || d.byOthers?.length) {
+    heading("To finish the job – what you provide (not in our price)");
+    for (const f of d.toFinish ?? []) line(`${f.area}: ${f.item}${f.note ? ` – ${f.note}` : ""}`, `${f.quantity} ${f.unit === "m2" ? "m²" : f.unit}`, { size: 8.5 });
+    for (const a of [...new Set((d.byOthers ?? []).map(b => b.area))]) text(`• Work by you or others (${a}): ${(d.byOthers ?? []).filter(b => b.area === a).map(b => b.work.toLowerCase()).join(", ")}`, { size: 8.5 });
+  }
   heading("Not included");
   for (const x of d.exclusions) text(`• ${x}`, { size: 8.5, gap: 0.1 });
   if (d.assumptions.length) { heading("Assumptions"); for (const x of d.assumptions) text(`• ${x}`, { size: 8.5, gap: 0.1 }); }

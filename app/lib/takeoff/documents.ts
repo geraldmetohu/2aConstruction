@@ -64,6 +64,8 @@ export interface QuoteDocs {
   payments: PaymentRow[]; paymentDays: number; supplies: SupplyRow[]; exclusions: string[]; assumptions: string[];
   /** What we order early, inspections and sign-offs the programme waits on; day-work rates for extras (missing on older documents). */
   holdPoints?: string[]; dayworks?: { name: string; rate: number }[];
+  /** To finish the job completely – not in our price: what the client provides and work by others (missing on older documents). */
+  toFinish?: { area: string; item: string; quantity: number; unit: string; note?: string }[]; byOthers?: { area: string; work: string }[];
   contract: DocSection[]; cancellationForm: string[]; guarantee: { years: number; sections: DocSection[] };
   cpp: DocSection[]; risks: { id: HazardId; title: string; who: string; harm: string; before: number; after: number; beforeBand: string; afterBand: string; controls: string[]; activities: string[]; beforeLS?: [number, number]; afterLS?: [number, number] }[];
   methods: { id: ActivityId; title: string; steps: string[]; plant: string[]; ppe: string[]; competence: string; hazards: string[] }[];
@@ -495,7 +497,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
   const pkgTitles = [input.packages.loft?.enabled && "Loft conversion", input.packages.extension?.enabled && "Extension", input.packages.roofing?.enabled && "Re-roof",
     input.packages.external?.enabled && (input.packages.external.values.insulation ? "External wall insulation" : "External render"), input.packages.garden?.enabled && "Garden & landscaping",
     input.packages.cleaning?.enabled && "Exterior cleaning", input.packages.conversion?.enabled && "Garage conversion", input.packages.outbuilding?.enabled && "Garden building",
-    input.packages.demolition?.enabled && "Demolition", input.packages.basement?.enabled && "Basement", input.packages.damp?.enabled && "Damp & repairs",
+    input.packages.demolition?.enabled && (c.projectNames?.demolition ?? "Demolition"), input.packages.basement?.enabled && "Basement", input.packages.damp?.enabled && "Damp & repairs",
     input.packages.internal?.enabled && "Internal alterations", input.packages.windows?.enabled && "Windows & doors", input.packages.heating?.enabled && (input.packages.heating.values.heatPump ? "Heat pump" : "Heating"),
     input.packages.energy?.enabled && "Solar & energy", input.rooms.length > 0 && "Internal refurbishment"].filter(Boolean) as string[];
   const title = t.title || (pkgTitles.length ? pkgTitles.join(", ").replace(/, ([^,]*)$/, " and $1") : "Building works");
@@ -534,6 +536,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
     ],
     assumptions: c.assumptions,
     holdPoints: c.holdPoints ?? [],
+    toFinish: c.toFinish ?? [], byOthers: c.byOthers ?? [],
     dayworks: (c.dayworks ?? []).map(x => ({ name: x.name, rate: x.rate })),
   };
   const acts = (c.activities?.length ? c.activities : ORDER) as ActivityId[];

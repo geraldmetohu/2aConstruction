@@ -277,7 +277,7 @@ const PROCESS_ORDER = [
   // Plastering
   "Plastering",
   // Second fix
-  "Electrical second fix", "Plumbing & heating second fix", "Tiling", "Doors & carpentry", "Flooring",
+  "Electrical second fix", "Plumbing & heating second fix", "Radiators", "Tiling", "Doors & carpentry", "Flooring",
   // Painting & decorating, snagging
   "Painting & decorating", "Final clean", "Snagging & handover",
 ];

@@ -254,6 +254,13 @@ export const takeoffInputSchema = z.object({
   tradeRates: z.record(z.number().finite().min(0).max(5000)).default({}),
   /** Days charged on the day-rate basis for one labour line (lineId), instead of days × difficulty. */
   daysEdits: z.record(z.number().finite().min(0).max(1000)).default({}),
+  /** Name of a project on the quote, by project id (e.g. demolition → "Chimney removal"); blank = automatic. */
+  projectNames: z.record(z.string().trim().max(60)).default({}),
+  /** Processes of a project: left out ("OUT" – by the client / others) or labour only ("LABOUR_ONLY" – the client buys the
+   *  materials), keyed "<project>::<process>". Everything else is included as priced. */
+  processes: z.record(z.enum(["OUT", "LABOUR_ONLY"])).default({}),
+  /** Working days for a programme stage, set by hand (the stage as listed in the programme); the finish date follows. */
+  stageDays: z.record(z.number().finite().min(0).max(365)).default({}),
   /** Only these trades are priced (empty = every trade). Site set-up is always kept. */
   trades: z.array(tradeSchema).max(20).default([]),
   /** Jobs added by hand for this project. */

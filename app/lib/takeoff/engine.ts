@@ -5,7 +5,7 @@ import { workPackages } from "./modules/index";
 import { roomFields, buildRoom, roomValues } from "./modules/rooms";
 import { buildPrelims } from "./modules/prelims";
 import { phaseFromWork, placeLine, processOrder } from "./phases";
-import type { AreaSummary, ClientChoice, ScopeItem, ClientOrderItem, CostKind, Phase, PhaseSummary, PriceTable, RateBook, StageSummary, TakeoffLine, TakeoffResult, TakeoffTotals, Trade, TradeSummary, WorkPhase } from "./types";
+import type { AreaSummary, ClientChoice, ScopeItem, ClientOrderItem, CostKind, Phase, PhaseSummary, PriceTable, RateBook, StageSummary, FinishItem, TakeoffLine, TakeoffResult, TakeoffTotals, Trade, TradeSummary, WorkPhase } from "./types";
 import { ROOMS_SITE_AREA, workPhaseOrder } from "./types";
 import { fmt, money } from "./util";
 import { activitiesOf } from "./activities";
@@ -22,6 +22,16 @@ const SPEC_KEYS: [RegExp, string[]][] = [
 function specFor(rateKey: string, description: string, choices: ClientChoice[]) {
   const keys = SPEC_KEYS.find(([re]) => re.test(rateKey) || re.test(description.toLowerCase()))?.[1] ?? [];
   return choices.filter(c => keys.includes(c.key)).map(c => `${c.label}: ${c.valueLabel}`).join("; ");
+}
+
+/** Automatic project name from what is in it (a demolition that is only chimney work is named for it). */
+function autoProjectName(pkg: WorkPackage, v: Values): string | undefined {
+  if (pkg.id !== "demolition") return undefined;
+  const breasts = Number(v.chimneyBreasts) > 0, stacks = Number(v.stacks) > 0;
+  if (!breasts && !stacks) return undefined;
+  const SETTINGS = new Set(["chimneyBreasts", "stacks", "breastSteelLength", "loadBearingWidth", "concreteThickness", "dustScreens", "hoarding", "asbestosArea", "asbestosSum"]);
+  if (pkg.fields.some(f => (f.type === "int" || f.type === "number") && !SETTINGS.has(f.key) && Number(v[f.key]) > 0)) return undefined;
+  return breasts && stacks ? "Chimney removal" : breasts ? "Chimney breast removal" : "Chimney stack removal";
 }
 
 export { money, qty2, fmt } from "./util";
@@ -59,6 +69,34 @@ export { ROOMS_SITE_AREA } from "./types";
 export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rates: RateBook = defaultRateBook): TakeoffResult {
   const input = takeoffInputSchema.parse(rawInput);
   const lines: TakeoffLine[] = [];
+  // To finish the job completely (not in our price): what the client provides and work by others.
+  const toFinish: FinishItem[] = [], byOthers: { area: string; work: string }[] = [];
+  const addOthers = (area: string, work: string) => { if (!byOthers.some(b => b.area === area && b.work === work)) byOthers.push({ area, work }); };
+  const leaveOut = (l: TakeoffLine, what: string) => {
+    if (l.excluded) return;
+    if ((l.kind === "MATERIAL" || l.kind === "SUPPORTING") && l.quantity > 0) toFinish.push({ area: l.area, item: l.description, quantity: l.quantity, unit: l.unit, note: `${what} – not in our price`, estimate: money(l.quantity * l.unitPrice) });
+    if (l.kind === "LABOUR") addOthers(l.area, what);
+  };
+  // Project names: set on the quote, else automatic (a demolition that is only chimney work is "Chimney breast removal").
+  // Everything is worked out with the standard names (stable line ids); the names on the quote are put on at the end.
+  const nameOf = new Map<string, string>(), shortName = new Map<string, string>(), projectNames: Record<string, string> = {};
+  for (const pkg of workPackages) {
+    const p = input.packages[pkg.id]; if (!p?.enabled) continue;
+    const name = input.projectNames[pkg.id]?.trim() || autoProjectName(pkg, readValues(pkg, p.values));
+    if (name && name !== pkg.label) { nameOf.set(pkg.label, name); shortName.set(pkg.short, name); projectNames[pkg.id] = name; }
+  }
+  const toInternal = (a: string) => { for (const [k, v] of nameOf) if (v === a) return k; return a; };
+  const keyIn = (k: string) => { const parts = k.split("::"); if (parts.length > 2) return k; parts[0] = toInternal(parts[0]); return parts.join("::"); };
+  const stageIn = (st: string) => { const i = st.indexOf(" · "); if (i < 0) return st; const pre = st.slice(0, i); for (const [sh, v] of shortName) if (v === pre) return `${sh}${st.slice(i)}`; return st; };
+  const stageOut = (st: string) => { const i = st.indexOf(" · "); if (i < 0) return st; const name = shortName.get(st.slice(0, i)); return name ? `${name}${st.slice(i)}` : st; };
+  if (nameOf.size) {
+    input.projectOrder = input.projectOrder.map(toInternal);
+    input.labourBasisBy = Object.fromEntries(Object.entries(input.labourBasisBy).map(([k, v]) => [keyIn(k), v]));
+    input.processes = Object.fromEntries(Object.entries(input.processes).map(([k, v]) => [keyIn(k), v]));
+    input.stageDays = Object.fromEntries(Object.entries(input.stageDays).map(([k, v]) => [stageIn(k), v]));
+    input.customItems = input.customItems.map(c => ({ ...c, area: toInternal(c.area) }));
+  }
+  const stageDaysFor = (st: string) => input.stageDays[st] ?? input.stageDays[stageIn(st)];
   const scope: string[] = [], assumptions: string[] = [], warnings: string[] = [];
   const scopeItems: ScopeItem[] = [];
   const clientChoices: ClientChoice[] = [];
@@ -228,7 +266,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     const skip = skippedStages(p.values);
     if (skip.size) {
       const out = (stage: string) => skip.has(stage.slice(stage.indexOf(" · ") + 3));
-      for (let i = lines.length - 1; i >= from; i--) if (out(lines[i].stage)) lines.splice(i, 1);
+      for (let i = lines.length - 1; i >= from; i--) if (out(lines[i].stage)) { leaveOut(lines[i], lines[i].stage.slice(lines[i].stage.indexOf(" · ") + 3)); lines.splice(i, 1); }
       for (let i = scopeItems.length - 1; i >= scopeFrom; i--) if (out(scopeItems[i].stage)) { const at = scope.indexOf(scopeItems[i].text); if (at >= 0) scope.splice(at, 1); scopeItems.splice(i, 1); }
       assumptions.push(`${pkg.label}: priced for part of the project only – not included: ${[...skip].join(", ").toLowerCase()}.`);
     }
@@ -301,10 +339,74 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     assumptions.push(`Priced for ${input.trades.map(t => rates.trades[t]?.name.toLowerCase() ?? t).join(", ")} work only; other trades are by others.`);
   }
 
+  // First and second fix are two visits where the walls are plastered in between: electrical points are cabled and
+  // boxed at first fix, the accessories fitted and tested at second fix; radiators are piped at first fix and hung at
+  // second fix. Each such job is split (60/40 electrics, 50/50 radiators) and the accessories / radiators move to second fix.
+  const plasteredAreas = new Set(lines.filter(l => /^labour:(skim|plasterboard|dot_and_dab|bonding_coat)$/.test(l.rateKey) && !l.excluded).map(l => l.area));
+  const ACCESSORY = /^(socket_double|light_switch|downlight|shaver_socket|fused_spur|ceiling_rose|pendant_fitting|pendant_premium|data_point|tv_point|cooker_switch|outside_light|wall_light_fitting|led_strip|fan_isolator|dimmer)/;
+  const ELEC_POINT = /^labour:elec_(socket|switch|downlight|light_point|spur|isolator|data|shaver|cooker|outside|wall_light|led_strip|fan_fit|dimmer|outdoor_socket)$/;
+  const splitFix = (l: TakeoffLine, first: number, place: { phase: WorkPhase; process: string }, firstText: string, secondText: string) => {
+    const f = (x: number | undefined) => x === undefined ? undefined : money(x * first), g2 = (x: number | undefined) => x === undefined ? undefined : money(x - money(x * first));
+    const d1 = (x: number | undefined) => x === undefined ? undefined : Math.round(x * first * 100) / 100, d2 = (x: number | undefined) => x === undefined ? undefined : Math.round((x - x * first) * 100) / 100;
+    const lineId = `${l.lineId}::2nd`, off = l.excluded || input.excluded[lineId] === true;
+    const second: TakeoffLine = { ...l, key: `${l.key}b`, lineId, description: `${l.description} – ${secondText}`, unitPrice: g2(l.unitPrice)!, total: off ? 0 : g2(l.total)!,
+      byUnit: off ? 0 : g2(l.byUnit), byDay: off ? 0 : g2(l.byDay), chargedDays: d2(l.chargedDays), days: off ? 0 : d2(l.days), excluded: off, placeAs: place,
+      formula: `${Math.round((1 - first) * 100)}% at second fix of: ${l.formula}${off && !l.excluded ? " · removed from this quote" : ""}` };
+    Object.assign(l, { description: `${l.description} – ${firstText}`, unitPrice: f(l.unitPrice), total: f(l.total), byUnit: f(l.byUnit), byDay: f(l.byDay), chargedDays: d1(l.chargedDays), days: d1(l.days),
+      formula: `${Math.round(first * 100)}% at first fix of: ${l.formula}` });
+    lines.splice(lines.indexOf(l) + 1, 0, second);
+  };
+  for (const l of [...lines]) {
+    if (!plasteredAreas.has(l.area) || l.customId) continue;
+    const at = placeLine(l).process, mat = l.kind === "MATERIAL" || l.kind === "SUPPORTING";
+    if (at === "Electrical first fix") {
+      if (mat && ACCESSORY.test(l.rateKey)) l.placeAs = { phase: "SECOND_FIX", process: "Electrical second fix" };
+      else if (ELEC_POINT.test(l.rateKey)) splitFix(l, 0.6, { phase: "SECOND_FIX", process: "Electrical second fix" }, "first fix: cable runs and back boxes", "second fix: fit, connect and test");
+    } else if (at === "Plumbing & heating first fix") {
+      if (mat && /^(radiator|rad_)/.test(l.rateKey)) l.placeAs = { phase: "SECOND_FIX", process: "Radiators" };
+      else if (l.rateKey === "labour:radiator_fit") splitFix(l, 0.5, { phase: "SECOND_FIX", process: "Radiators" }, "first fix: pipework to the radiator positions", "second fix: hang, connect and balance");
+    }
+  }
+
+  // Processes of a project: left out (the client or others do it) or labour only (the client buys the materials).
+  const processOf = (l: TakeoffLine) => {
+    if (l.placeAs) return l.placeAs.process;
+    if (l.customId?.startsWith("option:")) return l.description;
+    if (l.customId) { const it = input.customItems.find(c => c.id === l.customId); return it?.process || it?.title || l.description; }
+    return placeLine(l).process;
+  };
+  if (Object.keys(input.processes).length) {
+    const wordsOf = (t: string) => new Set(t.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+    const stageProcs = new Map<string, Map<string, string>>(), outStages = new Map<string, Set<string>>(), outByArea = new Map<string, Set<string>>(), labourOnly = new Map<string, Set<string>>();
+    for (const l of lines) { const k = `${l.area}::${l.stage}`, pr = processOf(l), m = stageProcs.get(k) ?? stageProcs.set(k, new Map()).get(k)!; m.set(pr, `${m.get(pr) ?? pr} ${l.description} ${l.rateKey.replace(/[_:]/g, " ")}`); }
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i], pr = processOf(l), choice = input.processes[`${l.area}::${pr}`];
+      if (choice === "OUT") {
+        leaveOut(l, pr);
+        const k = `${l.area}::${l.stage}`; (outStages.get(k) ?? outStages.set(k, new Set()).get(k)!).add(pr);
+        (outByArea.get(l.area) ?? outByArea.set(l.area, new Set()).get(l.area)!).add(pr);
+        lines.splice(i, 1);
+      } else if (choice === "LABOUR_ONLY" && (l.kind === "MATERIAL" || l.kind === "SUPPORTING") && !l.excluded && !l.clientSupplied && l.materialKey && input.clientSupply[l.materialKey] !== false) {
+        const value = money(l.quantity * l.unitPrice);
+        l.clientSupplied = true; l.total = 0; l.formula += ` · supplied by client (≈ £${fmt(value)})`;
+        (labourOnly.get(l.area) ?? labourOnly.set(l.area, new Set()).get(l.area)!).add(pr);
+      }
+    }
+    // Sentences about left-out work go too (a step with nothing left, or a sentence that is about a left-out process).
+    for (let i = scopeItems.length - 1; i >= 0; i--) {
+      const sItem = scopeItems[i], k = `${sItem.area}::${sItem.stage}`, outs = outStages.get(k); if (!outs) continue;
+      const w = wordsOf(sItem.text); let best = "", score = -1;
+      for (const [pr, text] of stageProcs.get(k) ?? []) { const pw = wordsOf(text); let n0 = 0; for (const x of w) if (pw.has(x)) n0++; if (n0 > score) { score = n0; best = pr; } }
+      if (!lines.some(l => `${l.area}::${l.stage}` === k) || outs.has(best)) { const at = scope.indexOf(sItem.text); if (at >= 0) scope.splice(at, 1); scopeItems.splice(i, 1); }
+    }
+    for (const [area, prs] of outByArea) assumptions.push(`${nameOf.get(area) ?? area}: not included – by you or others: ${[...prs].join(", ").toLowerCase()}.`);
+    for (const [area, prs] of labourOnly) assumptions.push(`${nameOf.get(area) ?? area}: labour only for ${[...prs].join(", ").toLowerCase()} – you supply the materials (listed for you to order).`);
+  }
+
   if (!active.length && !input.rooms.length && !input.customItems.length) warnings.push("Add a room or choose a project to start.");
 
   // Preliminaries depend on the programme length of the work above.
-  const workDays = summariseStages(lines).reduce((s, x) => s + x.days, 0);
+  const workDays = summariseStages(lines, stageDaysFor).reduce((s, x) => s + x.days, 0);
   // The programme: the work, plus extra time at the end (or the number of weeks you fix), on a 5 or 6 day week (never Sundays).
   const daysPerWeek = input.terms.workSaturdays ? 6 : 5;
   const planDays = (work: number) => input.terms.programmeWeeks > 0 ? input.terms.programmeWeeks * daysPerWeek : Math.ceil(Math.ceil(work) * (1 + input.terms.programmeBufferPercent / 100));
@@ -329,7 +431,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   if (input.projectOrder.length && input.rooms.length) groups.sort((x, y) => setOrder(x.area) - setOrder(y.area));
   if (!groups.length && lines.length) groups.push({ area: "Site set-up & safety", prefix: "Site", active: [], rooms: [], areas: new Set(lines.map(l => l.area)) });
   groups.forEach((g, i) => {
-    const days = summariseStages(lines.filter(l => g.areas.has(l.area))).reduce((s, x) => s + x.days, 0);
+    const days = summariseStages(lines.filter(l => g.areas.has(l.area)), stageDaysFor).reduce((s, x) => s + x.days, 0);
     buildPrelims(makeCtx(g.area, g.prefix), days, g.active, g.rooms, elec, { planDays: planDays(days), daysPerWeek }, i === 0);
   });
   tagTrades(lines);
@@ -338,6 +440,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   for (const l of lines) {
     if (l.customId?.startsWith("option:")) { l.workPhase = "SECOND_FIX"; l.process = l.description; continue; }
     if (l.customId) { const it = input.customItems.find(c => c.id === l.customId); l.workPhase = it?.workPhase ?? (it?.phase === "SECOND_FIX" ? "SECOND_FIX" : "FIRST_FIX"); l.process = it?.process || it?.title || l.description; continue; }
+    if (l.placeAs) { l.workPhase = l.placeAs.phase; l.process = l.placeAs.process; l.phase = phaseFromWork(l); continue; }
     const at = placeLine(l);
     l.workPhase = at.phase; l.process = at.process;
     l.phase = phaseFromWork(l);
@@ -444,10 +547,47 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     if (input.terms.startDate && input.terms.startDate > "2027-03-31" && !ewi) warnings.push("The 0% VAT relief for energy-saving materials is due to end on 31 March 2027 – check the VAT rate for work after that date.");
   }
 
+  // To finish the job: what is plastered but not decorated, boarded but not floored, framed but without doors, or
+  // finishing items taken out of our price – the client provides them (with quantities) or has others do it.
+  for (const area of new Set(lines.map(l => l.area))) {
+    const all = lines.filter(l => l.area === area), ls = all.filter(l => !l.excluded);
+    const has = (re: RegExp) => ls.some(l => re.test(l.rateKey) && (l.total > 0 || l.clientSupplied));
+    const qty = (re: RegExp, from = ls) => from.filter(l => re.test(l.rateKey)).reduce((a, l) => a + l.quantity, 0);
+    const plastered = qty(/^labour:skim$/) || qty(/^labour:(plasterboard|dot_and_dab)$/);
+    const plaster = Math.max(0, plastered - qty(/^labour:(paint_walls|paint_ceilings|mist_coat)$/) / (has(/^labour:mist_coat$/) ? 2 : 1));
+    if (plaster > 5) {
+      const litres = Math.max(5, Math.ceil(plaster * 3 / 12 / 5) * 5);
+      toFinish.push({ area, item: "Paint for the new plaster: mist coat and 2 coats of emulsion (walls & ceilings)", quantity: litres, unit: "litre", note: `about ${Math.round(plaster)} m² of new plaster – decoration is not in our price`, estimate: money(litres * 4) });
+      addOthers(area, "Decoration");
+    }
+    const boarded = qty(/^(floorboard_|chipboard_|osb_18)/) && ls.find(l => /^(floorboard_|chipboard_)/.test(l.rateKey))?.unit === "m2" ? qty(/^(floorboard_|chipboard_)/) : qty(/^labour:floor_board_fit$/);
+    if (boarded > 0 && !has(/^labour:(laminate_floor|engineered_floor|lvt_floor|solid_floor|vinyl_floor|carpet)/) && !has(/^floor_(laminate|engineered|lvt|carpet|vinyl|solid)/)) {
+      toFinish.push({ area, item: "Floor covering (carpet, laminate or LVT) with underlay", quantity: Math.ceil(boarded), unit: "m2", note: "flooring is not in our price" });
+      addOthers(area, "Flooring");
+    }
+    for (const l of all.filter(x => x.excluded && /^(skirting_|architrave|door_(standard|fire|premium|oak|glazed)|floor_|paint_|wall_light|pendant|downlight|tile_)/.test(x.rateKey) && x.quantity > 0))
+      toFinish.push({ area, item: l.description, quantity: l.quantity, unit: l.unit, note: "taken out of our price", estimate: money(l.quantity * l.unitPrice) });
+    const linings = qty(/^door_lining/);
+    if (linings > 0 && !has(/^door_(standard|fire|premium|oak|glazed)/)) {
+      toFinish.push({ area, item: "Internal door leaves with hinges, handles and latches", quantity: Math.ceil(linings), unit: "door", note: "the openings are framed and lined; the doors are not in our price" });
+      addOthers(area, "Hanging the doors");
+    }
+  }
+
+  // The names on the quote (e.g. "Chimney breast removal" instead of "Demolition & strip-out").
+  if (nameOf.size) {
+    const disp = (a: string) => nameOf.get(a) ?? a;
+    for (const l of lines) { l.area = disp(l.area); l.package = disp(l.package); l.stage = stageOut(l.stage); }
+    for (const x of scopeItems) { x.area = disp(x.area); x.stage = stageOut(x.stage); }
+    for (const c of clientChoices) c.area = disp(c.area);
+    for (const f of toFinish) f.area = disp(f.area);
+    for (const b of byOthers) b.area = disp(b.area);
+  }
+
   // Materials are bought whole: a part roll, bag or tin is a whole one (e.g. 52 m² of membrane on 50 m² rolls = 2 rolls).
   roundToWholeProducts(lines, prices, rates);
 
-  const stages = summariseStages(lines);
+  const stages = summariseStages(lines, stageDaysFor);
   const totals = summariseTotals(lines, input);
   const workOnly = Math.ceil(stages.reduce((s, x) => s + x.days, 0));
   const workingDays = planDays(workOnly);
@@ -498,7 +638,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
       personDays: Math.round(stages.reduce((s, x) => s + x.personDays, 0) * 10) / 10,
       peakCrew: Math.max(0, ...stages.map(s => s.crew)),
     },
-    scope, scopeItems, assumptions, warnings, unconfirmedRates, holdPoints, dayworks,
+    scope, scopeItems, assumptions, warnings, unconfirmedRates, holdPoints, dayworks, toFinish, byOthers, projectNames,
   };
 }
 
@@ -563,7 +703,7 @@ function summariseAreas(lines: TakeoffLine[]): AreaSummary[] {
  * Stage duration: different trades work side by side, the same trade works in
  * sequence. Stage days = the longest single-trade total within the stage.
  */
-function summariseStages(lines: TakeoffLine[]): StageSummary[] {
+function summariseStages(lines: TakeoffLine[], daysSet: (stage: string) => number | undefined = () => undefined): StageSummary[] {
   const order: string[] = [];
   const map = new Map<string, StageSummary & { byTrade: Map<string, number>; crewByTrade: Map<string, number> }>();
   for (const l of lines) {
@@ -579,9 +719,11 @@ function summariseStages(lines: TakeoffLine[]): StageSummary[] {
   }
   return order.map(k => {
     const { byTrade, crewByTrade, ...s } = map.get(k)!;
-    const days = wholeDays(Math.max(0, ...byTrade.values()));
+    const worked = wholeDays(Math.max(0, ...byTrade.values())), set = daysSet(s.stage);
+    // Days set by hand for this stage win (you can do it faster – or need longer); the finish date follows.
+    const days = set !== undefined ? set : worked;
     const crew = [...crewByTrade.values()].reduce((a, b) => a + b, 0);
-    return { ...s, days, crew, personDays: Math.round(s.personDays * 10) / 10 };
+    return { ...s, days, crew, personDays: Math.round(s.personDays * 10) / 10, ...(set !== undefined ? { workedDays: worked } : {}) };
   });
 }
 
@@ -671,6 +813,9 @@ export function customerTakeoff(result: TakeoffResult, input?: TakeoffInput) {
     assumptions: result.assumptions,
     /** Ordering, inspections and sign-offs the programme waits on; day-work rates for extras. Missing on older versions. */
     holdPoints: result.holdPoints ?? [],
+    toFinish: (result.toFinish ?? []).map(({ estimate: _e, ...f }) => f),
+    byOthers: result.byOthers ?? [],
+    projectNames: result.projectNames ?? {},
     dayworks: result.dayworks ?? [],
     clientChoices: result.clientChoices,
     phases: result.phases.map(p => ({ phase: p.phase, materials: money(p.materials * factor), labour: money(p.labour * factor), siteCosts: money(p.siteCosts * factor), total: money(p.total * factor) })),

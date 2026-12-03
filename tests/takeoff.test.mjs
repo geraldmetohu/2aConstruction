@@ -1095,7 +1095,7 @@ test('no duplicate lines in any project, option or room; roofing is structure, n
   const check = (r, label) => {
     const seen = new Set();
     for (const l of r.lines) {
-      const k = `${l.area}|${l.stage}|${l.rateKey}|${l.clientSupplied ? 'c' : 'u'}`;
+      const k = `${l.area}|${l.stage}|${l.process}|${l.rateKey}|${l.clientSupplied ? 'c' : 'u'}`;
       assert.ok(!seen.has(k), `${label}: ${k} twice`); seen.add(k);
       assert.ok(Number.isFinite(l.total) && l.total >= 0 && Number.isFinite(l.quantity), `${label}: ${l.rateKey} bad number`);
       if (/roof|re-tiling/i.test(l.stage.split(' · ').pop())) assert.notEqual(l.phase, 'SECOND_FIX', `${label}: ${l.stage}`);
@@ -1125,7 +1125,7 @@ test('project → phase → process: each project in turn, phases in order, its 
     demolition: { enabled: true, values: { asbestosSurvey: false, isolate: false, chimneyBreasts: 1, breastSupport: 'STEEL', breastSteelLength: 3.7, breastSteelSize: '152x152', breastBearing: 'PLATE', waste: 'SITE' } } },
     { property: { houseType: 'SEMI_OR_END', width: 5.7, length: 7.8, storeys: 2 } });
   const areas = [...new Set(r.lines.map(l => l.area))];
-  assert.deepEqual(areas.slice(0, 2), ['Loft conversion', 'Demolition & strip-out'], 'the loft (bigger) first, then the chimney');
+  assert.deepEqual(areas.slice(0, 2), ['Loft conversion', 'Chimney breast removal'], 'the loft (bigger) first, then the chimney');
   const order = WORK_PHASES.map(([k]) => k);
   for (const a of areas.slice(0, 2)) {
     const ls = r.lines.filter(l => l.area === a);
@@ -1144,17 +1144,17 @@ test('project → phase → process: each project in turn, phases in order, its 
   assert.ok(at('Plasterboard') < at('Plastering') && at('Plastering') < at('Staircase'));
   assert.ok(proc('Loft conversion', 'Plasterboard').some(l => l.rateKey === 'labour:plasterboard') && proc('Loft conversion', 'Plastering').every(l => !/plasterboard/.test(l.rateKey)));
   // Chimney removal: protection & dust, breast out, steel & temporary works, waste, making good, plastering.
-  for (const p of ['Welfare & protection', 'Chimney breast removal', 'Steel beam & temporary works', 'Skips & waste removal', 'Making good', 'Plastering', 'Snagging & handover']) assert.ok(proc('Demolition & strip-out', p).length, `chimney has ${p}`);
-  assert.ok(proc('Demolition & strip-out', 'Welfare & protection').some(l => l.rateKey === 'dust_control'), 'dust control in a lived-in home');
+  for (const p of ['Welfare & protection', 'Chimney breast removal', 'Steel beam & temporary works', 'Skips & waste removal', 'Making good', 'Plastering', 'Snagging & handover']) assert.ok(proc('Chimney breast removal', p).length, `chimney has ${p}`);
+  assert.ok(proc('Chimney breast removal', 'Welfare & protection').some(l => l.rateKey === 'dust_control'), 'dust control in a lived-in home');
   // Things done once for the house are in the first project only.
   assert.equal(r.lines.filter(l => l.rateKey === 'scaffold_area').length, 1);
-  assert.ok(!r.lines.some(l => l.area === 'Demolition & strip-out' && /skip_8yd|party_wall|consumer_unit/.test(l.rateKey)));
+  assert.ok(!r.lines.some(l => l.area === 'Chimney breast removal' && /skip_8yd|party_wall|consumer_unit/.test(l.rateKey)));
   // The quote sets out the same: project groups, phase headings in order.
   const c = customerTakeoff(r, takeoffInputSchema.parse({ ...defaultTakeoffInput() }));
   assert.ok(c.layout.groups[0].rows[0].phase === 'Site preparation');
   // A set order wins over size.
   const flipped = run({ loft: { enabled: true, values: {} }, demolition: { enabled: true, values: { chimneyBreasts: 1 } } }, { projectOrder: ['Demolition & strip-out', 'Loft conversion'] });
-  assert.equal(flipped.lines[0].area, 'Demolition & strip-out');
+  assert.equal(flipped.lines[0].area, 'Chimney breast removal');
 });
 
 test('the same material at several steps is one line to buy, showing where each part goes', () => {
@@ -1273,7 +1273,7 @@ test('every labour line is priced by unit and by day rates; the quote, a project
   const lab = lines(r, l => l.kind === 'LABOUR' && l.byUnit !== undefined && !l.excluded);
   assert.ok(lab.length > 10);
   for (const l of lab) {
-    near(l.byDay, Math.round(l.chargedDays * l.gangDayCost * 100) / 100, l.rateKey, 0.011);
+    near(l.byDay, Math.round(l.chargedDays * l.gangDayCost * 100) / 100, l.rateKey, l.gangDayCost * 0.006 + 0.011); // split first/second fix lines round their days
     assert.equal(l.basis, 'UNIT'); assert.equal(l.total, l.byUnit);
   }
   near(r.totals.labourByUnit, sum(lab, l => l.byUnit) + sum(lines(r, l => l.kind === 'LABOUR' && l.byUnit === undefined), l => l.total), 'unit total', 1);
@@ -1366,6 +1366,60 @@ test('regulations: asbestos survey before disturbing an old house, planning fee,
   assert.ok(key(K, 'heat_alarm')); assert.ok(K.warnings.some(w => /escape route/.test(w)));
   const docs = customerTakeoff(P, takeoffInputSchema.parse({ ...base(), packages: { loft: { enabled: true, values: {} } } }));
   assert.ok(docs.holdPoints.length > 2 && docs.dayworks.length >= 2);
+});
+
+test('processes: labour only (client buys the materials) and left out (by others), electrics and radiators split first / second fix', () => {
+  const L = loft();
+  const elec2 = lines(L, l => l.process === 'Electrical second fix');
+  assert.ok(elec2.some(l => l.rateKey === 'socket_double') && elec2.some(l => l.rateKey === 'labour:elec_socket'), 'sockets fitted at second fix');
+  const s1 = L.lines.find(l => l.rateKey === 'labour:elec_socket' && l.process === 'Electrical first fix'), s2 = elec2.find(l => l.rateKey === 'labour:elec_socket');
+  near(s1.total + s2.total, s1.quantity * defaultRateBook.labour.elec_socket.price, 'split adds up', 0.02);
+  assert.ok(lines(L, l => l.process === 'Radiators').some(l => l.rateKey === 'radiator'), 'radiators hung at second fix');
+  const lo = loft({}, { processes: { 'Loft conversion::Electrical second fix': 'LABOUR_ONLY', 'Loft conversion::Radiators': 'LABOUR_ONLY' } });
+  for (const l of lines(lo, l => (l.process === 'Electrical second fix' || l.process === 'Radiators') && (l.kind === 'MATERIAL' || l.kind === 'SUPPORTING'))) { assert.ok(l.clientSupplied, l.rateKey); assert.equal(l.total, 0); }
+  assert.ok(lo.clientOrders.some(o => /radiator/i.test(o.description)));
+  assert.ok(lines(lo, l => l.process === 'Radiators' && l.kind === 'LABOUR' && l.total > 0).length, 'we still fit them');
+  assert.ok(lo.totals.net < L.totals.net);
+  const out = loft({}, { processes: { 'Loft conversion::Electrical second fix': 'OUT' } });
+  assert.ok(!lines(out, l => l.process === 'Electrical second fix' && l.rateKey !== 'labour:elec_certificate').length, 'only the test & certificate for the whole job stays');
+  assert.ok(out.byOthers.some(b => b.work === 'Electrical second fix'));
+  assert.ok(out.toFinish.some(f => /socket/i.test(f.item)), 'the accessories are listed for the client');
+  assert.ok(out.assumptions.some(a => /not included – by you or others: electrical second fix/.test(a)));
+});
+
+test('project names: a chimney-only demolition is "Chimney breast removal"; a name set on the quote wins; keys still work', () => {
+  const r = run({ demolition: { enabled: true, values: { chimneyBreasts: 1 } } });
+  assert.ok(r.lines.every(l => l.area !== 'Demolition & strip-out'));
+  assert.ok(r.lines.some(l => l.area === 'Chimney breast removal'));
+  assert.equal(r.projectNames.demolition, 'Chimney breast removal');
+  const n = run({ demolition: { enabled: true, values: { chimneyBreasts: 1 } } }, { projectNames: { demolition: 'Living room chimney' } });
+  assert.ok(n.lines.some(l => l.area === 'Living room chimney'));
+  const proc = n.lines.find(l => l.area === 'Living room chimney' && l.process === 'Plastering');
+  const out = run({ demolition: { enabled: true, values: { chimneyBreasts: 1 } } }, { projectNames: { demolition: 'Living room chimney' }, processes: { 'Living room chimney::Plastering': 'OUT' } });
+  assert.ok(proc && !out.lines.some(l => l.process === 'Plastering' && l.area === 'Living room chimney'), 'process keys use the name on the quote');
+  assert.ok(run({ demolition: { enabled: true, values: { chimneyBreasts: 1, partitions: 2 } } }).lines.some(l => l.area === 'Demolition & strip-out'), 'mixed demolition keeps its name');
+});
+
+test('stage days set by hand drive the programme and the finish; site costs by the week follow', () => {
+  const L = loft();
+  const big = L.stages.filter(s => s.days > 2).sort((a, b) => b.days - a.days)[0];
+  const x = loft({}, { stageDays: { [big.stage]: 1 }, terms: { programmeBufferPercent: 0 } });
+  const st = x.stages.find(s => s.stage === big.stage);
+  assert.equal(st.days, 1); assert.equal(st.workedDays, big.days);
+  assert.ok(x.programme.workingDays < L.programme.workingDays);
+  assert.ok(key(x, 'welfare').quantity <= key(L, 'welfare').quantity);
+});
+
+test('to finish the job: paint for plaster that is not decorated, flooring for boarded floors, items taken out', () => {
+  const L = loft({ decorate: false, flooring: 'NONE' });
+  assert.ok(L.toFinish.some(f => /Paint for the new plaster/.test(f.item) && f.unit === 'litre'));
+  assert.ok(L.byOthers.some(b => b.work === 'Decoration'));
+  const docs = customerTakeoff(L, takeoffInputSchema.parse({ ...base(), packages: { loft: { enabled: true, values: { decorate: false, flooring: 'NONE' } } } }));
+  assert.ok(docs.toFinish.length && docs.toFinish.every(f => f.estimate === undefined), 'client sees items, not our estimates');
+  const room1 = rooms([room('BEDROOM', { walls: 'SKIM', ceiling: 'SKIM', paintWalls: false, paintCeiling: false, paintWoodwork: false, paintDoors: false })]);
+  assert.ok(room1.toFinish.some(f => /Paint/.test(f.item)), 'a skimmed room without painting needs paint');
+  const painted = rooms([room('BEDROOM', { walls: 'SKIM', ceiling: 'SKIM', paintWalls: true, paintCeiling: true })]);
+  assert.ok(!painted.toFinish.some(f => /Paint/.test(f.item)), 'painted room: nothing to add');
 });
 
 console.log(`\n${passed} takeoff tests passed`);

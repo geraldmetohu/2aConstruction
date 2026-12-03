@@ -349,21 +349,24 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     const f = (x: number | undefined) => x === undefined ? undefined : money(x * first), g2 = (x: number | undefined) => x === undefined ? undefined : money(x - money(x * first));
     const d1 = (x: number | undefined) => x === undefined ? undefined : Math.round(x * first * 100) / 100, d2 = (x: number | undefined) => x === undefined ? undefined : Math.round((x - x * first) * 100) / 100;
     const lineId = `${l.lineId}::2nd`, off = l.excluded || input.excluded[lineId] === true;
-    const second: TakeoffLine = { ...l, key: `${l.key}b`, lineId, description: `${l.description} – ${secondText}`, unitPrice: g2(l.unitPrice)!, total: off ? 0 : g2(l.total)!,
+    const second: TakeoffLine = { ...l, key: `${l.key}b`, lineId, stage: secondStage(l.stage), description: `${l.description} – ${secondText}`, unitPrice: g2(l.unitPrice)!, total: off ? 0 : g2(l.total)!,
       byUnit: off ? 0 : g2(l.byUnit), byDay: off ? 0 : g2(l.byDay), chargedDays: d2(l.chargedDays), days: off ? 0 : d2(l.days), excluded: off, placeAs: place,
       formula: `${Math.round((1 - first) * 100)}% at second fix of: ${l.formula}${off && !l.excluded ? " · removed from this quote" : ""}` };
     Object.assign(l, { description: `${l.description} – ${firstText}`, unitPrice: f(l.unitPrice), total: f(l.total), byUnit: f(l.byUnit), byDay: f(l.byDay), chargedDays: d1(l.chargedDays), days: d1(l.days),
       formula: `${Math.round(first * 100)}% at first fix of: ${l.formula}` });
     lines.splice(lines.indexOf(l) + 1, 0, second);
   };
+  // The second visit is its own step of the programme (after plastering), not part of the first fix step.
+  const secondStage = (st: string) => { const i = st.indexOf(" · "); return i < 0 ? st : `${st.slice(0, i)} · Second fix`; };
+  const moveToSecond = (l: TakeoffLine, place: { phase: WorkPhase; process: string }) => { l.placeAs = place; l.stage = secondStage(l.stage); };
   for (const l of [...lines]) {
     if (!plasteredAreas.has(l.area) || l.customId) continue;
     const at = placeLine(l).process, mat = l.kind === "MATERIAL" || l.kind === "SUPPORTING";
     if (at === "Electrical first fix") {
-      if (mat && ACCESSORY.test(l.rateKey)) l.placeAs = { phase: "SECOND_FIX", process: "Electrical second fix" };
+      if (mat && ACCESSORY.test(l.rateKey)) moveToSecond(l, { phase: "SECOND_FIX", process: "Electrical second fix" });
       else if (ELEC_POINT.test(l.rateKey)) splitFix(l, 0.6, { phase: "SECOND_FIX", process: "Electrical second fix" }, "first fix: cable runs and back boxes", "second fix: fit, connect and test");
     } else if (at === "Plumbing & heating first fix") {
-      if (mat && /^(radiator|rad_)/.test(l.rateKey)) l.placeAs = { phase: "SECOND_FIX", process: "Radiators" };
+      if (mat && /^(radiator|rad_)/.test(l.rateKey)) moveToSecond(l, { phase: "SECOND_FIX", process: "Radiators" });
       else if (l.rateKey === "labour:radiator_fit") splitFix(l, 0.5, { phase: "SECOND_FIX", process: "Radiators" }, "first fix: pipework to the radiator positions", "second fix: hang, connect and balance");
     }
   }

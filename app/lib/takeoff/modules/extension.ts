@@ -6,7 +6,7 @@ import type { Ctx } from "../engine";
 import { claddingOptions, cladNewWall, newRenderOptions, renderNewWall } from "./external";
 import { brickOptions } from "./extension-options";
 import { buildKitchen, kitchenFields } from "./kitchen";
-import { bearingFields, bearings, boardAndSkim, electricUfh, elecSummary, electricsItems, fasciaSoffit, fitWindows, flooring, flooringOptions, paint, paintSystemOptions, radiators, rainwater, rooflineFields, skirting } from "./common";
+import { leadwork, bearingFields, bearings, boardAndSkim, electricUfh, elecSummary, electricsItems, fasciaSoffit, fitWindows, flooring, flooringOptions, paint, paintSystemOptions, radiators, rainwater, rooflineFields, skirting } from "./common";
 
 const rooflightOptions: [string, string][] = [["rooflight_600", "600 × 600 flat"], ["rooflight_800", "800 × 800 flat"], ["rooflight_1000", "1000 × 1000 flat"], ["rooflight_1000x1500", "1000 × 1500 flat"], ["rooflight_1000x2000", "1000 × 2000 flat"], ["lantern_2000x1000", "Lantern 2000 × 1000"], ["lantern_3000x1000", "Lantern 3000 × 1000"], ["lantern_3000x1500", "Lantern 3000 × 1500"]];
 
@@ -475,7 +475,7 @@ function roofSection(ctx: Ctx, R: string, roof: string, w: number, d: number, la
       ctx.material(R, "batten_25x50", Math.ceil(Ar * 3), `${fmt(Ar)} m² × 3 m/m² at 340 gauge`);
       ctx.material(R, "tile_concrete", Math.ceil(Ar * 10 * 1.05), `${fmt(Ar)} m² × 10 tiles + 5%`);
       ctx.material(R, "dry_ridge", qty2(2 * rafterLen), "2 verges");
-      ctx.material(R, "lead_flashing", qty2(w + 0.3), "abutment to house");
+      leadwork(ctx, R, { label: "lean-to roof", cover: qty2(w + 0.3) });
       ctx.material(R, "pir_100", Math.ceil(Ar / 2.88 - 1e-9), `${fmt(Ar)} m² ÷ 2.88`, "PIR 100 mm between rafters");
       ctx.material(R, "pir_50", Math.ceil(Ar / 2.88 - 1e-9), `${fmt(Ar)} m² ÷ 2.88`, "PIR 50 mm under rafters");
       ctx.labour(R, "pitched_roof_structure", Ar);
@@ -500,7 +500,7 @@ function roofSection(ctx: Ctx, R: string, roof: string, w: number, d: number, la
       const felt = roof === "FLAT_FELT", epdm = roof === "FLAT_EPDM";
       ctx.material(R, felt ? "felt_system" : epdm ? "epdm_system" : "grp_system", Math.ceil(Ar * 1.1), `${fmt(Ar)} m² + 10% upstands`);
       ctx.material(R, "roof_trims", qty2(2 * (d + 0.3) + w + 0.3), "3 edges");
-      ctx.material(R, "lead_flashing", qty2(w + 0.3), "cover flashing to house wall");
+      leadwork(ctx, R, { label: "flat roof", cover: qty2(w + 0.3) });
       ctx.labour(R, "flat_roof_structure", Ar);
       ctx.labour(R, felt ? "felt_roof" : epdm ? "epdm_roof" : "grp_roof", Ar);
       ctx.scope(`${label ? `${label[0].toUpperCase()}${label.slice(1)}: w` : "W"}arm flat roof: ${joists} no. ${t.label} joists, firrings, 18 mm OSB deck, VCL, 150 mm PIR, 18 mm OSB and ${felt ? "torch-on felt" : epdm ? "EPDM rubber" : "GRP fibreglass"} finish (${fmt(Ar)} m²).`);

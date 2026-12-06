@@ -1,10 +1,11 @@
-import { defaultRateBook, isClientFinish, variantGroupOf, wastePercentFor, MATERIAL_KITS, PACK_SIZES, WHOLE_UNITS } from "./ratebook";
+import { defaultRateBook, isClientFinish, variantGroupOf, wastePercentFor, FORMULA_LINKS, MATERIAL_KITS, PACK_SIZES, WHOLE_UNITS } from "./ratebook";
 import { takeoffInputSchema, type RoomInput, type TakeoffInput } from "./schema";
 import { fieldVisible, readValues, type Field, type Values, type WorkPackage } from "./package";
 import { workPackages } from "./modules/index";
 import { roomFields, buildRoom, roomValues } from "./modules/rooms";
 import { buildPrelims } from "./modules/prelims";
 import { phaseFromWork, placeLine, processOrder } from "./phases";
+import { smallJobById, smallJobPrefixes } from "./small-jobs";
 import type { AreaSummary, ClientChoice, ScopeItem, ClientOrderItem, CostKind, Phase, PhaseSummary, PriceTable, RateBook, StageSummary, FinishItem, TakeoffLine, TakeoffResult, TakeoffTotals, Trade, TradeSummary, WorkPhase } from "./types";
 import { ROOMS_SITE_AREA, workPhaseOrder } from "./types";
 import { fmt, money } from "./util";
@@ -145,7 +146,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
         // A "system" priced per m² (felt roof, GRP, tile hanging, render…) is bought as real products: rolls, tins, trims, bags.
         // Kept as one line only when the company has set its own price for the whole system.
         const kit = MATERIAL_KITS[useKey];
-        if (kit && rate.unit === "m2" && input.priceEdits[useKey] === undefined && prices[useKey]?.source !== "COMPANY_RATE" && prices[useKey]?.source !== "MANUAL") {
+        if (kit && input.priceEdits[useKey] === undefined && prices[useKey]?.source !== "COMPANY_RATE" && prices[useKey]?.source !== "MANUAL") {
           for (const [k, q, how] of kit(quantity)) if (rates.materials[k] && q > 0) this.material(stage, k, q, `${how} (${rate.name.toLowerCase()}: ${formula})`, undefined, opts);
           return;
         }
@@ -182,7 +183,10 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
         if (!item) { warnings.push(`Missing labour rate "${key}".`); return 0; }
         if (!(quantity > 0)) return 0;
         touch(st(stage), 2); // the job itself counts more than its materials
-        const r = resolve(`labour:${key}`, item.price, item.confirmed);
+        // Day work follows the trade's day rate (this quote's, else the company's) unless priced by hand.
+        const r = key.startsWith("day_") && input.priceEdits[`labour:${key}`] === undefined
+          ? { unitPrice: dayRateOf(item.gang[0].trade), source: "DEFAULT" as const, confirmed: true, label: undefined }
+          : resolve(`labour:${key}`, item.price, item.confirmed);
         const work = (q: number) => {
           let days: number, charged = q, working: string;
           if (item.perDay) {
@@ -284,6 +288,20 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     collectChoices(roomFields, values, { ...values, roomType: room.type }, "room", room.id, room.name);
   }
   // Jobs priced by hand for this project (a job price, plus materials when given).
+  // Jobs from the job library: each priced from its own measurements, in "Small works" or the project / room it belongs to.
+  const smallAreas = new Map<string, { dusty: boolean; outdoor: boolean; structural: boolean; count: number }>();
+  const prefixes = smallJobPrefixes(input.smallJobs);
+  for (const sj of input.smallJobs) {
+    const def = smallJobById.get(sj.job);
+    if (!def) { warnings.push(`A job on this quote is no longer in the job library ("${sj.job}").`); continue; }
+    const area = toInternal(sj.area?.trim() || "Small works"), from = lines.length;
+    def.build(makeCtx(area, prefixes.get(sj.id) ?? def.label), readValues(def, sj.values));
+    if (lines.length === from) continue;
+    if (sj.basis) for (let k = from; k < lines.length; k++) if (lines[k].kind === "LABOUR") lines[k].jobBasis = sj.basis;
+    const f = smallAreas.get(area) ?? { dusty: false, outdoor: true, structural: false, count: 0 };
+    smallAreas.set(area, { dusty: f.dusty || !!def.dusty, outdoor: f.outdoor && !!def.outdoor, structural: f.structural || !!def.structural, count: f.count + 1 });
+  }
+
   for (const it of input.customItems) {
     const area = it.area.trim() || "Additional works", stage = `Extra · ${it.title}`;
     const c = input.commercial;
@@ -406,7 +424,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     for (const [area, prs] of labourOnly) assumptions.push(`${nameOf.get(area) ?? area}: labour only for ${[...prs].join(", ").toLowerCase()} – you supply the materials (listed for you to order).`);
   }
 
-  if (!active.length && !input.rooms.length && !input.customItems.length) warnings.push("Add a room or choose a project to start.");
+  if (!active.length && !input.rooms.length && !input.customItems.length && !input.smallJobs.length) warnings.push("Add a room, a project or a job from the library to start.");
 
   // Preliminaries depend on the programme length of the work above.
   const workDays = summariseStages(lines, stageDaysFor).reduce((s, x) => s + x.days, 0);
@@ -416,6 +434,8 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   const live = lines.filter(l => !l.excluded);
   const elec = {
     any: live.some(l => l.rateKey.startsWith("labour:elec_")),
+    // A job that already includes the test & certificate (e.g. an EICR or a fuse board from the job library).
+    certified: live.some(l => l.rateKey === "labour:elec_certificate"),
     sockets: live.filter(l => l.rateKey === "socket_double").reduce((s, l) => s + l.quantity, 0),
     cookers: live.filter(l => l.rateKey === "cooker_switch").reduce((s, l) => s + l.quantity, 0),
   };
@@ -431,11 +451,14 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
       .map(g => ({ g, k: setOrder(g.area), c: costOf(g.areas) })).sort((x, y) => x.k - y.k || y.c - x.c).map(x => x.g),
     ...(input.rooms.length ? [{ area: ROOMS_SITE_AREA, prefix: "Rooms", active: [], rooms: input.rooms, areas: roomNames }] : []),
   ];
-  if (input.projectOrder.length && input.rooms.length) groups.sort((x, y) => setOrder(x.area) - setOrder(y.area));
+  // Small works not inside a project or room: their own site set-up, sized from the jobs.
+  const smallGroup = new Map<string, { dusty: boolean; outdoor: boolean; structural: boolean; count: number }>();
+  for (const [area, f] of smallAreas) if (!groups.some(g => g.areas.has(area))) { groups.push({ area, prefix: area, active: [], rooms: [], areas: new Set([area]) }); smallGroup.set(area, f); }
+  if (input.projectOrder.length && (input.rooms.length || smallGroup.size)) groups.sort((x, y) => setOrder(x.area) - setOrder(y.area));
   if (!groups.length && lines.length) groups.push({ area: "Site set-up & safety", prefix: "Site", active: [], rooms: [], areas: new Set(lines.map(l => l.area)) });
   groups.forEach((g, i) => {
     const days = summariseStages(lines.filter(l => g.areas.has(l.area)), stageDaysFor).reduce((s, x) => s + x.days, 0);
-    buildPrelims(makeCtx(g.area, g.prefix), days, g.active, g.rooms, elec, { planDays: planDays(days), daysPerWeek }, i === 0);
+    buildPrelims(makeCtx(g.area, g.prefix), days, g.active, g.rooms, elec, { planDays: planDays(days), daysPerWeek }, i === 0, smallGroup.get(g.area));
   });
   tagTrades(lines);
 
@@ -484,7 +507,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
 
   // Labour priced two ways; the quote uses the basis chosen for the line, its process, its project / room, else the quote.
   const c0 = input.commercial;
-  const basisSet = (l: TakeoffLine) => input.labourBasisBy[l.lineId] ?? input.labourBasisBy[`${l.area}::${l.process}`] ?? input.labourBasisBy[l.area];
+  const basisSet = (l: TakeoffLine) => input.labourBasisBy[l.lineId] ?? l.jobBasis ?? input.labourBasisBy[`${l.area}::${l.process}`] ?? input.labourBasisBy[l.area];
   for (const l of lines) {
     if (l.kind !== "LABOUR" || l.byUnit === undefined) continue;
     const edit = input.daysEdits[l.lineId];
@@ -526,7 +549,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   for (const l of lines) {
     const flat = !!l.customId;
     const isMat = l.kind === "MATERIAL" || l.kind === "SUPPORTING";
-    l.wastePercent = !isMat ? 0 : flat || c0.wasteMode === "FLAT" ? c0.wastePercent : wastePercentFor(l.rateKey, l.kind, l.unit, c0.wastePercent);
+    // Where the quantity already allows for cuts (e.g. "× 1.1 waste", "+ 10% cutting", "+ 5% breakages") no more is added.
+    const inQty = /× 1\.1\b|\+ ?\d+ ?% (cut|waste|break|laps)|\+ 10%|waste ÷|\+ laps|\+ joins/.test(l.formula);
+    l.wastePercent = !isMat ? 0 : flat || c0.wasteMode === "FLAT" ? c0.wastePercent : inQty ? 0 : wastePercentFor(l.rateKey, l.kind, l.unit, c0.wastePercent);
     const f = flat || c0.contingencyMode === "FLAT" ? 1 : l.kind === "PRELIM" || l.kind === "HEALTH_SAFETY" ? 0.5 : areaRisk.get(l.area) ?? 1;
     l.contingencyPercent = Math.round(c0.contingencyPercent * f * 100) / 100;
   }
@@ -851,7 +876,8 @@ export function roundToWholeProducts(lines: TakeoffLine[], prices: PriceTable, r
   for (const group of groups.values()) {
     const L0 = group[0], unit = rates.materials[L0.rateKey]?.unit ?? L0.unit;
     const linked = prices[L0.rateKey]?.pack;
-    const pack = linked && linked > 0 ? linked : PACK_SIZES[L0.rateKey] ?? (WHOLE_UNITS.has(unit) ? 1 : 0);
+    // A formula link converts a representative product to our unit: its "pack" is not a pack to buy.
+    const pack = linked && linked > 0 && !FORMULA_LINKS.has(L0.rateKey) ? linked : PACK_SIZES[L0.rateKey] ?? (WHOLE_UNITS.has(unit) ? 1 : 0);
     if (!(pack > 0)) continue;
     if (pack === 1) {
       // Bought one at a time (tiles, sheets, rolls, bags): every line is a whole number.

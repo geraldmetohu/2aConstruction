@@ -5,7 +5,8 @@ import { prisma } from "@/app/lib/db";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { defaultRateBook } from "@/app/lib/takeoff/ratebook";
 import { companyRates } from "@/app/lib/takeoff/prices.server";
-import { latestRateSet, saveRateSet, listSuggestions, prismaDb, recordObservation, storageReady, suggestionsReady, upsertLink, listLinks, StoreError, type SupplierCode } from "@/app/lib/takeoff/store";
+import { priceSourceOf } from "@/app/lib/takeoff/price-sources";
+import { countLinksDue, latestRateSet, saveRateSet, listSuggestions, prismaDb, recordObservation, storageReady, suggestionsReady, upsertLink, listLinks, StoreError, type SupplierCode } from "@/app/lib/takeoff/store";
 import { findProduct, monthlyPriceRun, refreshSupplierPrices } from "@/app/lib/takeoff/supplier.server";
 import { SUPPLIER_IDS, supplierHome, supplierName, validSupplierUrl, type SupplierId } from "@/app/lib/takeoff/supplier-parse";
 
@@ -56,13 +57,32 @@ export async function refreshNow() {
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }
 
+/**
+ * Update prices now, in steps: each call reads up to 50 linked products not read since `startedAt`, and says how many
+ * are left. The page calls it again and again until none are left, so any number of products gets done, 50 at a time.
+ * `retry`: read again the ones that have not given a good price since `startedAt` (a merchant that was busy).
+ */
+export async function updateStep(startedAt: string, retry = false) {
+  try {
+    await requireCatalogueAdmin();
+    const db = await ready();
+    const start = new Date(startedAt).getTime();
+    if (!Number.isFinite(start) || start > Date.now() + 60_000) throw new StoreError("Bad start time");
+    const hours = Math.max(0, (Date.now() - start) / 3_600_000);
+    const r = await refreshSupplierPrices(db, 50, fetch, hours, 4, retry);
+    const left = await countLinksDue(db, Math.max(0, (Date.now() - start) / 3_600_000), retry);
+    if (left === 0) done();
+    return { ok: true as const, checked: r.checked, updated: r.ok, left, failed: r.results.filter(x => !x.ok).map(x => `${x.rateKey} (${supplierName(x.supplier)}): ${x.error}`) };
+  } catch (e) { return { ok: false as const, message: msg(e) }; }
+}
+
 /** Update prices now: read every linked product again, then look for unlinked materials – up to 4 minutes. */
 export async function monthlyRunNow() {
   try {
     await requireCatalogueAdmin();
     const db = await ready();
     const { rates } = await companyRates();
-    const materials = Object.entries(rates.materials).filter(([, m]) => m.kind === "MATERIAL" || m.kind === "SUPPORTING").map(([key, m]) => ({ key, name: m.name, unit: m.unit }));
+    const materials = Object.entries(rates.materials).filter(([key, m]) => (m.kind === "MATERIAL" || m.kind === "SUPPORTING") && priceSourceOf(key) === "PRODUCT").map(([key, m]) => ({ key, name: m.name, unit: m.unit }));
     // Pressing the button reads every linked product again (not just the ones due), then looks for unlinked materials.
     const r = await monthlyPriceRun(db, materials, { budgetMs: 240_000, recheckHours: 0.25, parallel: 8 });
     done();

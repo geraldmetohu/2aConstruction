@@ -19,6 +19,10 @@ import { addExtra, removeExtra } from "@/app/lib/takeoff/extras-store";
 import { addExtraMaterial, materialsReady, removeExtraMaterial, setMaterials, updateExtraMaterial } from "@/app/lib/takeoff/materials";
 import { removeProfessional, saveProfessional } from "@/app/lib/takeoff/professionals";
 import { docLabel, setDefaultSharedDocs, setDocsShared } from "@/app/lib/takeoff/doc-share";
+import { calculateTakeoff } from "@/app/lib/takeoff/engine";
+import { takeoffInputSchema } from "@/app/lib/takeoff/schema";
+import { resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
+import { smallJobById } from "@/app/lib/takeoff/small-jobs";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const uuid = z.string().uuid();
@@ -395,5 +399,35 @@ export async function setDefaultDocumentsAction(kinds: string[]) {
     await setDefaultSharedDocs(db(), z.array(z.string().max(40)).max(40).parse(kinds));
     revalidatePath("/dashboard/notifications");
     return { ok: true as const };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Price a job from the job library for a variation on a running job: your rates, this job's margins and day rates,
+ * no new site set-up (the job is already on site). Returns the client price ex VAT and what it is made of.
+ */
+export async function priceLibraryJobAction(quoteId: string, raw: unknown): Promise<Result<{ net: number; byUnit: number; byDay: number; days: number; summary: string }>> {
+  try {
+    await requireCatalogueAdmin();
+    const p = z.object({ job: z.string().trim().min(1).max(60), values: z.record(z.unknown()).default({}) }).parse(raw);
+    const def = smallJobById.get(p.job);
+    if (!def) throw new StoreError("That job is not in the job library.");
+    const job = await loadJob(uuid.parse(quoteId));
+    if (!job?.admin) throw new StoreError("Job not found.");
+    const { rates, prices } = await resolveTakeoffPrices();
+    const src = job.input;
+    const input = takeoffInputSchema.parse({
+      property: src.property, commercial: { ...src.commercial, discountPercent: 0, discountAmount: 0 }, tradeRates: src.tradeRates ?? {}, terms: src.terms,
+      packages: {}, rooms: [], customItems: [], smallJobs: [{ id: "variation", job: p.job, values: p.values }],
+      // Already on site: no new protection, welfare, scaffold, fees, overheads or handover for a variation.
+      prelims: { scaffold: false, scaffoldMode: "NO", autoSkips: false, skips: 0, welfare: false, siteProtection: false, buildingControl: false, structuralEngineer: false, partyWallNeighbours: 0,
+        finalClean: false, healthSafety: false, consumerUnit: false, electricalCertificate: false, outsideTaps: 0, overheads: false, permits: false, asbestosSurvey: "NO", batSurvey: false, planning: "NONE" },
+    });
+    const r = calculateTakeoff(input, prices, rates);
+    // The same job priced both ways, so the office can pick: labour by the unit, or by the trades' day rates.
+    const priced = (basis: "UNIT" | "DAY") => calculateTakeoff({ ...input, smallJobs: input.smallJobs.map(j => ({ ...j, basis })) }, prices, rates).totals.net;
+    const work = r.lines.filter(l => !l.excluded && l.total > 0 && l.kind !== "PRELIM" && l.kind !== "HEALTH_SAFETY");
+    const summary = work.filter(l => l.kind === "LABOUR").map(l => l.description).filter((x, i, a) => a.indexOf(x) === i).slice(0, 6).join("; ");
+    return { ok: true, net: r.totals.net, byUnit: priced("UNIT"), byDay: priced("DAY"), days: r.programme.workingDays, summary };
   } catch (e) { return fail(e); }
 }

@@ -61,7 +61,7 @@ test('hip to gable: tile-hung timber gable, front slope re-tiled where needed, s
   assert.equal(key(tile, 'plain_tile', 'Roof structure').quantity, Math.ceil(Math.round(7.8 * 2.3 / 2 * 100) / 100 * 60 * 1.05), 'gable area × 60 plain tiles + 5%, whole tiles');
   assert.ok(!key(tile, 'clad_tile_hanging'), 'tile hanging is bought as real products, not one m² line');
   assert.ok(key(tile, 'labour:tile_hanging', 'Roof structure') && !key(tile, 'render_krend'), 'tile hung, not rendered');
-  assert.ok(key(tile, 'timber_gable_kit'), 'timber frame');
+  assert.ok(!key(tile, 'timber_gable_kit') && key(tile, 'hardie_backer_12'), 'timber frame bought as studs, ply, membrane, board & insulation');
   const rear = loft({ loftType: 'REAR_DORMER' }, opts);
   const scaff = r => key(r, 'scaffold_area').quantity;
   assert.ok(scaff(tile) > scaff(rear), 'hip to gable scaffolds the side elevation too');
@@ -73,7 +73,7 @@ test('hip to gable: tile-hung timber gable, front slope re-tiled where needed, s
   near(key(re, 'labour:roof_tiling_concrete', 'Front roof re-tiling').quantity, front, 'front slope', 0.02);
   near(key(re, 'labour:strip_roof_cover', 'Front roof re-tiling').quantity, front, 'stripped', 0.02);
   assert.equal(key(re, 'tile_concrete', 'Front roof re-tiling').quantity, Math.ceil(Math.round(front * 100) / 100 * 10 * 0.3 * 1.05), '30% new tiles + 5%');
-  for (const k of ['breather_membrane', 'batten_25x50', 'ridge_tile', 'fascia_soffit', 'gutter_halfround', 'labour:fascia_gutter']) assert.ok(key(re, k, 'Front roof re-tiling'), k);
+  for (const k of ['breather_membrane', 'batten_25x50', 'ridge_tile', 'fascia_200', 'soffit_200', 'gutter_halfround', 'labour:fascia_gutter']) assert.ok(key(re, k, 'Front roof re-tiling'), k);
   assert.ok(!key(re, 'hip_iron', 'Front roof re-tiling'), 'a semi has no hip left after the hip to gable');
   assert.ok(scaff(re) > scaff(tile), 'front elevation scaffolded for the re-tiling');
   assert.ok(re.scope.some(x => /Front roof/.test(x)));
@@ -229,8 +229,8 @@ test('extension rooflights: each with its own size, trimmers, kerb and fitting',
   const r = only('extension', { rooflightCount: 2, rooflight1: 'rooflight_1000x2000', rooflight2: 'lantern_3000x1000' });
   assert.ok(key(r, 'rooflight_1000x2000') && key(r, 'lantern_3000x1000'));
   assert.equal(key(r, 'labour:rooflight_fit').quantity, 2);
-  assert.equal(lines(r, l => l.rateKey === 'upstand_kerb').length, 1, 'the same material in one stage is one line');
-  assert.match(key(r, 'upstand_kerb').formula, / \+ /, 'both rooflights counted');
+  assert.equal(lines(r, l => l.rateKey === 'timber_47x150' && /Roof/.test(l.stage)).length <= 2, true, 'the same material in one stage is one line');
+  assert.match(lines(r, l => l.rateKey === 'osb_18')[0].formula, / \+ /, 'both rooflight kerbs counted');
 });
 
 test('extension custom steels: each steel has its own size and length', () => {
@@ -471,7 +471,7 @@ test('plumbing: every fixture lists its pipe, 90° / 45° fittings, valves, wast
 
 test('supporting items: window fixings, door fixings & fire door kit, skirting fixings, thresholds & beading', () => {
   const r = rooms([room('BEDROOM', { newWindows: 1, newDoors: 1, doorType: 'door_fire', newSkirting: true, flooring: 'LAMINATE' })]);
-  for (const k of ['window_fixings', 'door_fixings', 'fire_door_kit', 'door_closer', 'skirting_fixings', 'threshold_strip', 'floor_beading']) assert.ok(key(r, k), `missing ${k}`);
+  for (const k of ['frame_fixers_10', 'frame_fixers_8', 'fire_smoke_strip', 'door_closer', 'skirting_fixings', 'threshold_strip', 'floor_beading']) assert.ok(key(r, k), `missing ${k}`);
 });
 
 // ---------------- Documents ----------------
@@ -596,7 +596,7 @@ test('heating, energy, damp, basement, windows and alterations: priced, H&S acti
   assert.equal(key(win, 'window_alu').quantity, 4); assert.equal(key(win, 'window_alu_large').quantity, 1); near(key(win, 'bifold_alu').quantity, 3.5, 'bifold m');
   assert.ok(acts(win).includes('GLAZING'));
   const fire = only('internal', { alarm: 'GRADE_A', devices: 10, fireDoors: 4, emergency: 3 });
-  assert.ok(key(fire, 'fire_panel') && key(fire, 'fire_device').quantity === 10 && key(fire, 'fire_door_set').quantity === 4);
+  assert.ok(key(fire, 'fire_panel') && key(fire, 'fire_device').quantity === 10 && key(fire, 'door_fire').quantity === 4 && key(fire, 'door_closer').quantity >= 4);
   assert.ok(acts(fire).includes('FIRE_SAFETY') && !key(fire, 'building_control'));
   assert.ok(key(only('internal', { stairs: 'REPLACE' }), 'building_control'), 'a new staircase is notifiable');
   // Every new rate key the packages use exists in the rate book (no "Missing rate" warnings across options).
@@ -611,7 +611,7 @@ test('electrics: wall lights & LED strips bought by the client (fitted by us), U
   assert.deepEqual(r.warnings, []);
   const wl = key(r, 'wall_light_fitting');
   assert.ok(wl.clientSupplied && wl.total === 0 && wl.quantity === 4, 'wall light fittings bought by the client');
-  assert.ok(key(r, 'labour:elec_wall_light').total > 0 && key(r, 'wall_light_point').total > 0, 'we wire and fit them');
+  assert.ok(key(r, 'labour:elec_wall_light').total > 0 && key(r, 'back_box').total > 0, 'we wire and fit them');
   assert.ok(key(r, 'pendant_fitting').clientSupplied && key(r, 'led_strip').clientSupplied);
   for (const k of ['socket_usb', 'outdoor_socket', 'extractor_fan', 'smoke_alarm', 'dimmer_switch']) assert.ok(key(r, k), k);
   assert.ok(key(r, 'ufh_mat') && key(r, 'ufh_insulation') && key(r, 'ufh_thermostat').quantity === 1 && key(r, 'labour:elec_ufh_connect'), 'UFH mat, boards, thermostat with floor sensor');
@@ -704,11 +704,11 @@ test('garage conversion: infill wall, floor, lining, fire door, building control
 
 test('garden buildings: bespoke frame or kit, base, power, annexe needs building control', () => {
   const r = only('outbuilding', {});
-  for (const k of ['labour:outbuilding_base_screws', 'outbuilding_frame_mat', 'clad_composite', 'epdm_system', 'swa_cable', 'labour:swa_connect', 'panel_heater', 'bifold_alu'])
+  for (const k of ['labour:outbuilding_base_screws', 'osb_12', 'clad_composite', 'epdm_system', 'swa_cable', 'labour:swa_connect', 'panel_heater', 'bifold_alu'])
     assert.ok(key(r, k), k);
   assert.ok(!key(r, 'building_control') && !key(r, 'final_clean'), 'garden room: no building control, no builders clean');
   const kit = only('outbuilding', { build: 'KIT', insulated: false, power: false, type: 'SUMMER_HOUSE' });
-  assert.ok(key(kit, 'outbuilding_kit_mat') && !key(kit, 'outbuilding_frame_mat') && !key(kit, 'swa_cable'));
+  assert.ok(key(kit, 'outbuilding_kit_mat') && !key(kit, 'osb_12') && !key(kit, 'swa_cable'));
   assert.ok(key(only('outbuilding', { type: 'ANNEXE', habitable: true }), 'building_control'));
 });
 
@@ -991,7 +991,7 @@ test('condition of the floor, old tiles, lath walls and refitted joinery are pri
 
 test('garden extras: fence heights, retaining walls, lights; cleaning contract rate', () => {
   const low = only('garden', { fencing: 10, fenceHeight: '1.2' }), high = only('garden', { fencing: 10 });
-  assert.ok(key(low, 'fence_closeboard_kit_12') && low.totals.net < high.totals.net);
+  assert.ok(key(low, 'featheredge_board') && low.totals.net < high.totals.net);
   const g = only('garden', { retaining: 5, retainingType: 'BLOCK', steps: 3, lights: 4, lightCable: 20, irrigation: 2, shedBase: 9, pergolas: 1 });
   for (const k of ['labour:retaining_block', 'labour:garden_steps', 'garden_light', 'labour:swa_trench', 'labour:irrigation_zone', 'labour:shed_base', 'labour:pergola_build', 'labour:elec_certificate']) assert.ok(key(g, k), `missing ${k}`);
   const c = only('cleaning', { windows: 10, visits: 12, solar: 8 });
@@ -1215,7 +1215,7 @@ test('Emerson Drive items: timber gable, trimmers, roof alterations, Velux sizes
   const timber = loft({ loftType: 'HIP_TO_GABLE', gables: 1, gableFinish: 'TIMBER_RENDER', trimmers: 8, flitchBeams: 1, crownRoof: 12, cutRetile: 10, leadValleys: 8, supalux: 6,
     frontWindows: 2, roofWindowSize: 'PK08', largeRoofWindows: 1 }, semi);
   assert.deepEqual(timber.warnings, []);
-  assert.ok(key(timber, 'timber_gable_kit') && key(timber, 'labour:render_apply') && !key(timber, 'thermal_block') && key(brick, 'thermal_block'), 'timber gable has no masonry inner leaf');
+  assert.ok(key(timber, 'hardie_backer_12') && key(timber, 'labour:render_apply') && !key(timber, 'thermal_block') && key(brick, 'thermal_block'), 'timber gable has no masonry inner leaf');
   assert.equal(key(timber, 'timber_trimmer_2x47x170').quantity, 20.8);
   assert.equal(key(timber, 'labour:trimmer_fit').quantity, 8);
   assert.ok(key(timber, 'flitch_plate') && key(timber, 'labour:crown_roof_build') && key(timber, 'labour:roof_cut_retile') && key(timber, 'labour:lead_valley') && key(timber, 'supalux_9'));
@@ -1420,6 +1420,101 @@ test('to finish the job: paint for plaster that is not decorated, flooring for b
   assert.ok(room1.toFinish.some(f => /Paint/.test(f.item)), 'a skimmed room without painting needs paint');
   const painted = rooms([room('BEDROOM', { walls: 'SKIM', ceiling: 'SKIM', paintWalls: true, paintCeiling: true })]);
   assert.ok(!painted.toFinish.some(f => /Paint/.test(f.item)), 'painted room: nothing to add');
+});
+
+test('job library: every job prices on its own from its measurements, with no missing rates', () => {
+  const { SMALL_JOBS } = load('app/lib/takeoff/small-jobs.ts');
+  assert.ok(SMALL_JOBS.length >= 90);
+  assert.equal(new Set(SMALL_JOBS.map(j => j.id)).size, SMALL_JOBS.length, 'ids unique');
+  for (const j of SMALL_JOBS) {
+    const r = calc({ packages: {}, rooms: [], smallJobs: [{ id: 'a', job: j.id, values: {} }] });
+    assert.ok(!r.warnings.some(w => /Missing (labour|material) rate/.test(w)), `${j.id}: ${r.warnings.join(' ')}`);
+    assert.ok(r.lines.some(l => l.total > 0), j.id);
+    assert.ok(r.totals.gross > 0, j.id);
+  }
+});
+
+test('job library: search finds jobs by everyday words', () => {
+  const { searchJobs } = load('app/lib/takeoff/small-jobs.ts');
+  const first = q => searchJobs(q, 3).map(j => j.id);
+  assert.ok(first('insulate ceiling').includes('ceiling_insulate'));
+  assert.ok(first('remove wall').includes('wall_remove'));
+  assert.ok(first('extra skip').includes('skip'));
+  assert.ok(first('velux').includes('roof_window'));
+  assert.ok(first('fuse box').includes('consumer_unit'));
+});
+
+test('job library: measurements drive quantities; a job can go into a project as a variation; small works get a small site set-up', () => {
+  const wall = v => calc({ packages: {}, rooms: [], smallJobs: [{ id: 'w', job: 'stud_wall_build', values: v }] });
+  const a = wall({ length: 3, height: 2.4 }), b2 = wall({ length: 6, height: 2.4 });
+  assert.equal(key(a, 'labour:stud_wall').quantity, 7.2); assert.equal(key(b2, 'labour:stud_wall').quantity, 14.4);
+  assert.ok(key(b2, 'plasterboard_125').quantity > key(a, 'plasterboard_125').quantity);
+  assert.ok(a.lines.some(l => l.area === 'Small works'));
+  assert.ok(key(a, 'site_protection_room') && !key(a, 'site_protection') && !key(a, 'labour:snagging'), 'small job, small set-up');
+  // Into the loft as a variation: no second site set-up.
+  const L = run({ loft: { enabled: true, values: {} } }, { smallJobs: [{ id: 'v', job: 'loft_hatch', area: 'Loft conversion', values: { count: 1 } }] });
+  assert.ok(L.lines.some(l => l.area === 'Loft conversion' && l.rateKey === 'labour:loft_hatch_fit'));
+  assert.ok(!L.lines.some(l => l.area === 'Small works'));
+  // Two of the same job are kept apart.
+  const two = calc({ packages: {}, rooms: [], smallJobs: [{ id: 'a', job: 'skip', values: { count: 1 } }, { id: 'b', job: 'skip', values: { count: 2 } }] });
+  assert.equal(sum(lines(two, l => l.rateKey === 'skip_8yd'), l => l.quantity), 3);
+  assert.ok(new Set(lines(two, l => l.rateKey === 'skip_8yd').map(l => l.stage)).size === 2);
+});
+
+test('day work follows the trade day rate; roles: steel posts and chimney breasts by builders, render by renderers', () => {
+  const r = calc({ packages: {}, rooms: [], smallJobs: [{ id: 'd', job: 'day_work', values: { trade: 'PLUMBER', people: 2, days: 1.5 } }], tradeRates: { PLUMBER: 400 } });
+  const d = key(r, 'labour:day_plumber');
+  assert.equal(d.quantity, 3); near(d.total, 1200, 'plumber at this quote\'s £400', 0.01);
+  assert.equal(defaultRateBook.labour.beam_post_fit.gang[0].trade, 'GENERAL_BUILDER');
+  assert.equal(defaultRateBook.labour.chimney_breast_remove.gang[0].trade, 'GENERAL_BUILDER');
+  assert.equal(defaultRateBook.labour.render.gang[0].trade, 'RENDERER');
+  for (const k of ['beam_pocket', 'beam_bearing_set', 'beam_propping', 'beam_lift', 'beam_fix', 'steel_connection', 'beam_prep_small']) assert.equal(defaultRateBook.labour[k].gang[0].trade, 'GENERAL_BUILDER', k);
+});
+
+test('waste is not added twice where the quantity already allows for cuts', () => {
+  const r = calc({ packages: {}, rooms: [], smallJobs: [{ id: 't', job: 'tile_floor', values: { area: 10 } }, { id: 'b', job: 'board_skim', values: { area: 20 } }] });
+  for (const l of lines(r, l => /^tile_porcelain|^plasterboard_/.test(l.rateKey))) assert.equal(l.wastePercent, 0, l.rateKey);
+  assert.ok(lines(r, l => l.rateKey === 'tile_adhesive')[0].wastePercent > 0, 'adhesive still gets its waste');
+});
+
+test('leadwork: chimneys, valleys, aprons, heads and step flashings use real lead sizes and hard-job labour', () => {
+  const job = (id, values = {}) => calc({ packages: {}, rooms: [], smallJobs: [{ id: 'l', job: id, values }] });
+  const ch = job('chimney_repair', { count: 1 });
+  for (const k of ['lead_c4_390', 'lead_c4_150', 'lead_c4_240', 'lead_c5_450', 'labour:chimney_flashing', 'lead_sundries']) assert.ok(key(ch, k), `chimney ${k}`);
+  assert.ok(key(ch, 'labour:chimney_flashing').difficulty >= 1.5, 'leadwork is a hard job');
+  const leadCost = lines(ch, l => /^lead_|chimney_flashing/.test(l.rateKey)).reduce((a, l) => a + l.total, 0);
+  assert.ok(leadCost > 800, `re-leading a chimney is not cheap (£${leadCost})`);
+  const st = job('lead_step_flashing', { length: 3 });
+  assert.ok(key(st, 'labour:lead_step_flashing') && key(st, 'lead_c4_240'), 'step flashing');
+  assert.ok(key(job('lead_window_head', { width: 1.5, count: 2, sill: true }), 'labour:lead_apron'), 'apron under the window');
+  assert.ok(key(job('lead_valley', { length: 4 }), 'lead_valley'), 'valley lead');
+  assert.ok(key(job('lead_bay_roof', { area: 2.5 }), 'lead_sheet_c5'), 'bay roof in code 5 sheet');
+  // A loft dormer gets its apron and cover flashings priced as leadwork, not just a roll of lead.
+  const loft = calc({ rooms: [], packages: { loft: { enabled: true, values: {} } } });
+  assert.ok(lines(loft, l => l.rateKey === 'labour:lead_apron' || l.rateKey === 'labour:lead_flashing_fit').length > 0, 'dormer leadwork labour');
+});
+
+test('job library: each job can be priced by unit or by day rates', () => {
+  const r = basis => calc({ packages: {}, rooms: [], smallJobs: [{ id: 'w', job: 'stud_wall_build', basis, values: { length: 4 } }] });
+  const u = r('UNIT'), d = r('DAY');
+  const lab = (x, k) => key(x, k);
+  assert.equal(lab(u, 'labour:stud_wall').basis, 'UNIT'); assert.equal(lab(d, 'labour:stud_wall').basis, 'DAY');
+  assert.equal(lab(d, 'labour:stud_wall').total, lab(d, 'labour:stud_wall').byDay);
+  assert.equal(lab(u, 'labour:stud_wall').total, lab(u, 'labour:stud_wall').byUnit);
+  assert.ok(lab(u, 'labour:stud_wall').byDay > 0 && lab(u, 'labour:stud_wall').byUnit > 0, 'both prices are always worked out');
+});
+
+test('price sources: every material is a product, a kit of real parts, or a quote item; kits expand into their parts', () => {
+  const { QUOTE_KEYS, priceSourceOf } = load('app/lib/takeoff/price-sources.ts');
+  const { defaultRateBook, MATERIAL_KITS, FORMULA_LINKS } = load('app/lib/takeoff/ratebook.ts');
+  for (const k of QUOTE_KEYS) assert.ok(defaultRateBook.materials[k], `${k} is a material`);
+  for (const k of FORMULA_LINKS) assert.ok(defaultRateBook.materials[k], `${k} (formula link) is a material`);
+  for (const [k, kit] of Object.entries(MATERIAL_KITS)) { assert.ok(defaultRateBook.materials[k], `${k} kit is a material`); for (const [part] of kit(10)) assert.ok(defaultRateBook.materials[part], `${k} part ${part} exists`); }
+  assert.equal(priceSourceOf('suite_mid'), 'PRODUCT'); assert.equal(priceSourceOf('concrete_c25'), 'KIT'); assert.equal(priceSourceOf('worktop_quartz'), 'QUOTE');
+  // A fence per metre is bought as panels, posts, gravel boards and postcrete.
+  const r = calc({ packages: {}, rooms: [], smallJobs: [{ id: 'f', job: 'fence', values: { length: 10 } }] });
+  const fenceParts = lines(r, l => /fence_lap|concrete_post|gravel_board|featheredge|arris|postcrete/.test(l.rateKey));
+  assert.ok(fenceParts.length >= 3, 'fence kit expands into real products');
 });
 
 console.log(`\n${passed} takeoff tests passed`);

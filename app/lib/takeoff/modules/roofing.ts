@@ -1,6 +1,6 @@
 import { bool, num, str, type WorkPackage } from "../package";
 import { fmt, qty2 } from "../util";
-import { fasciaSoffit, rainwater, rooflineFields } from "./common";
+import { leadwork, fasciaSoffit, rainwater, rooflineFields } from "./common";
 
 const coverings = {
   CONCRETE: { tile: "tile_concrete", perM2: 10, battenM: 3, task: "roof_tiling_concrete", label: "concrete interlocking tiles" },
@@ -80,7 +80,7 @@ export const roofingPackage: WorkPackage = {
     const ridgeLen = qty2(ridge * (slopes === "BOTH" ? 1 : 1));
     if (ridgeLen > 0) ctx.material(S, "ridge_tile", Math.ceil(ridgeLen / 0.45 * (reuse ? 0.3 : 1)), `${hip ? "ridge + 4 hips" : complex ? "ridges + hips" : "ridge"} ${fmt(ridgeLen)} m ÷ 0.45 m${reuse ? " × 30% replacements" : ""}`);
     if (ridgeLen + verges > 0) ctx.material(S, "dry_ridge", qty2(ridgeLen * (part < 1 ? 0.5 : 1) + verges), `${fmt(ridgeLen)} m ridge${hip || complex ? " & hips" : ""} + ${fmt(verges)} m verges`);
-    if (mono) { ctx.material(S, "lead_flashing", qty2(L + 0.3), "top abutment"); ctx.labour(S, "mono_abutment", L, `${fmt(L)} m top edge`); }
+    if (mono) { ctx.material(S, "lead_c4_240", qty2((L + 0.3) * 1.1), `${fmt(L)} m + 0.3 m + laps`, "Code 4 lead – mono-pitch top abutment"); ctx.material(S, "lead_sundries", 1, "clips, wedges & patination"); ctx.labour(S, "mono_abutment", L, `${fmt(L)} m top edge`); }
     const vents = num(v, "ventTiles");
     if (vents) { ctx.material(S, "vent_tile", vents, `${vents} vents`); ctx.labour(S, "vent_tile_fit", vents, `${vents} vents`); }
     ctx.labour(S, c.task, A, `${fmt(A)} m²${which}`);
@@ -90,7 +90,7 @@ export const roofingPackage: WorkPackage = {
     const rafters = struct === "REPAIR" ? num(v, "rafterRepair") : 0;
     if (rafters) { ctx.material(S, "timber_47x150", qty2(rafters * 1.1), `${fmt(rafters)} m + 10%`, "Rafter repairs – C24 47 × 150"); ctx.labour(S, "rafter_repair", rafters, `${fmt(rafters)} m`); }
     const ch = num(v, "chimneys");
-    if (ch) { ctx.material(S, "lead_flashing", ch * 5, `${ch} × 5 m`); ctx.labour(S, "chimney_flashing", ch, `${ch} chimney${ch > 1 ? "s" : ""}`); }
+    if (ch) leadwork(ctx, S, { label: "chimneys", chimneys: ch });
     const rp = num(v, "chimneyRepoint");
     if (rp) { ctx.material(S, "mortar_cement", rp * 2, `${rp} × 2 bags`); ctx.material(S, "mortar_sand", rp * 0.3, `${rp} × 0.3 t`); ctx.labour(S, "chimney_repoint", rp, `${rp} chimney${rp > 1 ? "s" : ""}`); }
     const stacks = num(v, "chimneyRemove");

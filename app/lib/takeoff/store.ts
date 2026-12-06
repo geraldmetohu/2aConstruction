@@ -291,14 +291,23 @@ export async function currentSupplierPrices(db: Sql, maxAgeDays = 8) {
     ORDER BY o."rateKey", o."unitPriceExVat" ASC`, [maxAgeDays]);
 }
 
-/** Links whose newest observation is older than `hours` (or none yet), oldest first. */
-export async function linksDue(db: Sql, hours = 20, limit = 40) {
+/** How many active links are still to read: newest observation older than `hours` (or none). */
+export async function countLinksDue(db: Sql, hours = 20, okOnly = false) {
+  const [r] = await db.query<{ n: number }>(`
+    SELECT count(*)::int AS "n" FROM "TakeoffSupplierLink" l
+    LEFT JOIN LATERAL (SELECT max("observedAt") AS "at" FROM "TakeoffPriceObservation" o WHERE o."linkId" = l."id" AND ($2::boolean = false OR o."status" = 'OK')) last ON true
+    WHERE l."active" AND (last."at" IS NULL OR last."at" < now() - ($1::float8 * interval '1 hour'))`, [hours, okOnly]);
+  return r?.n ?? 0;
+}
+
+/** Links whose newest observation (newest good one, with okOnly) is older than `hours` (or none yet), oldest first. */
+export async function linksDue(db: Sql, hours = 20, limit = 40, okOnly = false) {
   return db.query<LinkRow>(`
     SELECT l."id"::text AS "id", l."rateKey", l."supplier", l."url", l."packQuantity"::float8 AS "packQuantity", l."vatIncluded", l."active"
     FROM "TakeoffSupplierLink" l
-    LEFT JOIN LATERAL (SELECT max("observedAt") AS "at" FROM "TakeoffPriceObservation" o WHERE o."linkId" = l."id") last ON true
+    LEFT JOIN LATERAL (SELECT max("observedAt") AS "at" FROM "TakeoffPriceObservation" o WHERE o."linkId" = l."id" AND ($3::boolean = false OR o."status" = 'OK')) last ON true
     WHERE l."active" AND (last."at" IS NULL OR last."at" < now() - ($1::float8 * interval '1 hour'))
-    ORDER BY last."at" ASC NULLS FIRST LIMIT $2::int`, [hours, limit]);
+    ORDER BY last."at" ASC NULLS FIRST LIMIT $2::int`, [hours, limit, okOnly]);
 }
 
 // ---------------------------------------------------------------- Products found automatically (migration 20261110120000)

@@ -510,3 +510,38 @@ export function bearings(ctx: Ctx, S: string, ends: string[], label: string) {
   const kinds = [...new Set(ends)];
   return kinds.length === 1 ? `${bearingWords[kinds[0]]}s at both ends` : kinds.map(t => `${count(t)} × ${bearingWords[t]}`).join(", ");
 }
+
+// ---------------------------------------------------------------- Leadwork
+/**
+ * Leadwork details, each with the right code / width of lead and skilled labour (leadwork is charged as hard work).
+ * Laps: +150 mm a joint ≈ +10 % on runs. One lot of clips, wedges, sealant & patination oil per 15 m.
+ */
+export function leadwork(ctx: Ctx, S: string, o: { cover?: number; steps?: number; apron?: number; heads?: number; backGutters?: number; valleys?: number; cheeks?: number; bays?: number; chimneys?: number; label: string }) {
+  const lap = (m: number) => qty2(m * 1.1);
+  let run = 0;
+  const add = (len: number | undefined, key: string, labour: string, what: string) => {
+    if (!len || len <= 0) return;
+    ctx.material(S, key, lap(len), `${fmt(len)} m + 10% laps`, `${ctx.rates.materials[key].name} – ${o.label} ${what}`);
+    ctx.labour(S, labour, qty2(len), `${o.label}: ${fmt(len)} m ${what}`);
+    run += len;
+  };
+  add(o.cover, "lead_c4_150", "lead_flashing_fit", "cover / abutment flashing");
+  if (o.steps && o.steps > 0) { ctx.material(S, "lead_c4_150", lap(o.steps * 1.3), `${fmt(o.steps)} m soakers (≈ 1.3 m of strip a metre)`, `Code 4 lead soakers – ${o.label}`); }
+  add(o.steps, "lead_c4_240", "lead_step_flashing", "step & cover flashing");
+  add(o.apron, "lead_c4_390", "lead_apron", "apron");
+  add(o.heads, "lead_c4_240", "lead_window_head", "window head flashing");
+  add(o.valleys, "lead_valley", "lead_valley", "valley");
+  if (o.backGutters && o.backGutters > 0) { ctx.material(S, "lead_c5_450", qty2(o.backGutters * 1.8), `${o.backGutters} × 1.8 m`, `Code 5 lead – ${o.label} back gutter`); ctx.labour(S, "lead_back_gutter", o.backGutters, `${o.backGutters} back gutter${o.backGutters > 1 ? "s" : ""}`); run += o.backGutters * 1.5; }
+  if (o.chimneys && o.chimneys > 0) {
+    const c = o.chimneys;
+    ctx.material(S, "lead_c4_390", qty2(c * 1.4), `${c} × 1.4 m front apron`, `Code 4 lead – chimney apron`);
+    ctx.material(S, "lead_c4_150", qty2(c * 5), `${c} × 2 sides × 1.6 m soakers + steps`, `Code 4 lead – chimney soakers`);
+    ctx.material(S, "lead_c4_240", qty2(c * 3.6), `${c} × 2 sides × 1.8 m step flashings`, `Code 4 lead – chimney steps`);
+    ctx.material(S, "lead_c5_450", qty2(c * 1.8), `${c} × 1.8 m back gutter`, `Code 5 lead – chimney back gutter`);
+    ctx.labour(S, "chimney_flashing", c, `${c} chimney${c > 1 ? "s" : ""}: apron, steps & soakers, back gutter`);
+    run += c * 6;
+  }
+  if (o.cheeks && o.cheeks > 0) { ctx.material(S, "lead_sheet_c5", qty2(o.cheeks * 1.15), `${fmt(o.cheeks)} m² + 15% welts & laps`); ctx.material(S, "plywood_18", Math.ceil(o.cheeks / 2.97), `${fmt(o.cheeks)} m² substrate`); ctx.labour(S, "lead_dormer_cheek", qty2(o.cheeks), `${fmt(o.cheeks)} m²`); run += o.cheeks * 2; }
+  if (o.bays && o.bays > 0) { ctx.material(S, "lead_sheet_c5", qty2(o.bays * 1.2), `${fmt(o.bays)} m² + 20% rolls, drips & laps`); ctx.material(S, "plywood_18", Math.ceil(o.bays / 2.97), `${fmt(o.bays)} m² deck`); ctx.labour(S, "lead_bay_roof", qty2(o.bays), `${fmt(o.bays)} m²`); run += o.bays * 2; }
+  if (run > 0) ctx.material(S, "lead_sundries", Math.max(1, Math.ceil(run / 15)), `${fmt(qty2(run))} m of leadwork ÷ 15 m`);
+}

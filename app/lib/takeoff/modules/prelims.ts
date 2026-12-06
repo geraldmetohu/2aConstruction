@@ -17,7 +17,9 @@ export function inCongestionZone(postcode: string) {
  * Things done once for the whole house (fuse board & certificate, water main, party wall, a fixed number of skips,
  * scaffold asked for by hand) go in the first project only (`first`).
  */
-export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPackage; values: Values }[], rooms: RoomInput[] = [], elec = { any: false, sockets: 0, cookers: 0 }, plan?: { planDays: number; daysPerWeek: number }, first = true) {
+export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPackage; values: Values }[], rooms: RoomInput[] = [], elec: { any: boolean; sockets: number; cookers: number; certified?: boolean } = { any: false, sockets: 0, cookers: 0 }, plan?: { planDays: number; daysPerWeek: number }, first = true,
+  /** Small works from the job library: what they are like (dusty inside work, outside only, structural) and how many. */
+  small?: { dusty: boolean; outdoor: boolean; structural: boolean; count: number }) {
   const pr = ctx.input.prelims;
   const has = (id: string) => active.find(a => a.pkg.id === id);
   const loft = has("loft"), ext = has("extension"), anyRoof = has("roofing");
@@ -28,14 +30,16 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   const basement = has("basement"), internal = has("internal");
   // A new staircase is controlled work (Part K); alarms, fire doors and non-structural doorways are not on their own.
   const internalBC = !!internal && (internal.values.stairs === "REPLACE" || internal.values.stairs === "REPLACE_WINDER");
-  const structural = !!loft || !!(ext && ext.values.knockThrough === true) || demoStructural || !!basement;
+  const structuralPkg = !!loft || !!(ext && ext.values.knockThrough === true) || demoStructural || !!basement;
+  // A structural small job (an opening, a chimney breast) needs the engineer, but is sized by its days, not as a project.
+  const structural = structuralPkg || !!small?.structural;
   const roofOpen = (loft && loft.values.demolition === true) || (anyRoof && anyRoof.values.strip === true);
   // Weeks on site: the whole programme (work + extra time at the end) on a 5 or 6 day week.
   const weeks = Math.max(1, Math.ceil((plan?.planDays ?? workDays) / (plan?.daysPerWeek ?? 5)));
   // Each kind of site cost is its own process of the project: scaffolding, welfare & protection, fees, waste, handover.
   const S = "Welfare & protection", SC = "Scaffolding", F = "Fees & approvals", W = "Waste", SN = "Snagging & handover";
   // Outside-only jobs (garden, cleaning, render) need no internal protection, dust control or builders' clean.
-  const outdoorOnly = !rooms.length && active.length > 0 && active.every(a => a.pkg.id === "garden" || a.pkg.id === "cleaning" || a.pkg.id === "external" || a.pkg.id === "outbuilding" || (a.pkg.id === "demolition" && !Number(a.values.kitchens) && !Number(a.values.bathrooms) && !Number(a.values.partitions) && !Number(a.values.loadBearing) && !Number(a.values.chimneyBreasts) && !Number(a.values.strip)));
+  const outdoorOnly = (!!small && small.outdoor && !active.length && !rooms.length) || !rooms.length && active.length > 0 && active.every(a => a.pkg.id === "garden" || a.pkg.id === "cleaning" || a.pkg.id === "external" || a.pkg.id === "outbuilding" || (a.pkg.id === "demolition" && !Number(a.values.kitchens) && !Number(a.values.bathrooms) && !Number(a.values.partitions) && !Number(a.values.loadBearing) && !Number(a.values.chimneyBreasts) && !Number(a.values.strip)));
   // Installer-type jobs (boiler, solar, windows, alarms) clean as they go – no builders' clean.
   const light = (a: { pkg: WorkPackage; values: Values }) => ["heating", "aircon", "joinery", "energy", "windows"].includes(a.pkg.id) || (a.pkg.id === "internal" && !Number(a.values.partitions) && !Number(a.values.doorways) && !String(a.values.stairs).startsWith("REPLACE"));
   const serviceOnly = !rooms.length && active.length > 0 && active.every(light);
@@ -45,13 +49,13 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   // How big the job is decides what site set-up it needs: a small job is not a project.
   //   PROJECT – structural / roof / building-control work or over 10 days on site; MEDIUM – 3 to 10 days; SMALL – up to 3 days.
   const insideDemo0 = !!demo && (Number(demo.values.chimneyBreasts) > 0 || Number(demo.values.loadBearing) > 0 || Number(demo.values.partitions) > 0 || Number(demo.values.kitchens) > 0 || Number(demo.values.bathrooms) > 0);
-  const bigProject = structural || !!anyRoof || !!has("conversion") || !!has("outbuilding") || !!has("extension") || insideDemo0;
+  const bigProject = structuralPkg || !!anyRoof || !!has("conversion") || !!has("outbuilding") || !!has("extension") || insideDemo0;
   const size: "SMALL" | "MEDIUM" | "PROJECT" = bigProject || workDays > 10 ? "PROJECT" : workDays > 3 ? "MEDIUM" : "SMALL";
   // Dusty work: strip-out, plastering, ceilings, tiles off, chasing for cables, refits, anything structural.
   const dustyRoom = (r: RoomInput) => { const v = roomValues(r); return v.strip !== "NONE" || (v.walls ?? "NONE") !== "NONE" || (v.ceiling ?? "NONE") !== "NONE" || v.kitchenRefit === true || v.bathroomRefit === true || (v.electrics ?? "NONE") !== "NONE" || Number(v.oldTiles) > 0; };
   const dustyRooms = rooms.filter(dustyRoom).length;
-  const dusty = dustyRooms > 0 || insideDemo0 || structural || !!internal || !!has("conversion") || !!has("damp");
-  const roomCount = Math.max(1, rooms.length || (internal ? 2 : 1));
+  const dusty = dustyRooms > 0 || insideDemo0 || structural || !!internal || !!has("conversion") || !!has("damp") || !!small?.dusty;
+  const roomCount = Math.max(1, rooms.length || (internal ? 2 : small ? Math.min(small.count, 4) : 1));
   const siteDays = Math.max(1, Math.ceil(workDays));
 
   if (pr.siteProtection && !outdoorOnly) {
@@ -163,7 +167,7 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     if (p0.access === "RESTRICTED" && size !== "SMALL") { const d = Math.max(0.5, Math.round(workDays * 0.08 * 2) / 2); ctx.material(O, "access_handling", d, `restricted access: ${fmt1(workDays)} days × 8% = ${d} labourer day${d > 1 ? "s" : ""} carrying materials & waste`); }
   }
   // Parking and the congestion charge: per day on site.
-  if (pr.permits) {
+  if (pr.permits && workDays > 0) {
     const red = p0.access === "RED_ROUTE";
     if (p0.parking === "PERMIT" || p0.parking === "NONE" || red) ctx.material(O, "parking_daily", siteDays, `${siteDays} days on site (${red ? "red route – car park nearby" : p0.parking === "PERMIT" ? "visitor permit / pay & display" : "no parking nearby – car park"})`);
     if (inCongestionZone(p0.postcode)) ctx.material(O, "congestion_charge", siteDays, `${siteDays} days in the congestion charge zone (${p0.postcode.toUpperCase()})`);
@@ -195,7 +199,7 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   if (first && pr.moveStopcock && !pr.waterMainRun) { ctx.material(Wt, "stopcock_15", 1, "1 stopcock"); ctx.material(Wt, "drain_cock", 1, "1"); ctx.labour(Wt, "stopcock_move", 1, "move / renew stopcock"); }
   if (first && pr.outsideTaps) { ctx.material(Wt, "outside_tap_kit", pr.outsideTaps, `${pr.outsideTaps} taps`); ctx.labour(Wt, "outside_tap_fit", pr.outsideTaps, `${pr.outsideTaps} taps`); ctx.scope(`Fit ${pr.outsideTaps} outside tap${pr.outsideTaps > 1 ? "s" : ""} with double check valve.`, Wt); }
 
-  if (first && pr.electricalCertificate && (elec.any || board)) {
+  if (first && pr.electricalCertificate && (elec.any || board) && !elec.certified) {
     ctx.labour(E, "elec_certificate", 1, "One test & certificate for all electrical work (Part P / EIC)");
     ctx.scope("Test, inspect and certify all electrical work (Part P notification / Electrical Installation Certificate).", E);
   }

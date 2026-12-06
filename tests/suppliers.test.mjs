@@ -90,6 +90,16 @@ await (async () => {
   assert.equal(r.price, 30.5); assert.equal(r.exVat, true); assert.equal(r.imageUrl, 'https://www.selcobw.com/i.jpg');
   await assert.rejects(srv.fetchSupplierPrice({ supplier: 'SELCO', url: 'https://www.selcobw.com/concrete-padstone-999' }, selcoFetch(items)), /not found/);
   await assert.rejects(srv.selcoPrice('https://evil.com/concrete-padstone-440-x-215-x-102mm', selcoFetch(items)), /Only https Selco/);
+  // One size of a product sold in several lengths: the link ends ?sku=…, read from Selco's product data (inc VAT ÷ 1.2).
+  const productFetch = async url => {
+    const u = new URL(url); const v = JSON.parse(u.searchParams.get('variables'));
+    assert.equal(v.k, 'graded-roof-batten-treated-50-x-25mm-2-x-1-020062099p');
+    return new Response(JSON.stringify({ data: { products: { items: [{ name: 'Graded Roof Batten', sku: '020062099P', price_range: { minimum_price: { final_price: { value: 4.79 } } },
+      variants: [{ product: { sku: '020062093', name: 'Batten 4.2m', price_range: { minimum_price: { final_price: { value: 4.79 } } } } }, { product: { sku: '020062094', name: 'Batten 4.8m', price_range: { minimum_price: { final_price: { value: 5.47 } } } } }] }] } } }), { status: 200 });
+  };
+  const v48 = await srv.selcoPrice('https://www.selcobw.com/graded-roof-batten-treated-50-x-25mm-2-x-1-020062099p?sku=020062094', productFetch);
+  assert.equal(v48.price, 4.56); assert.equal(v48.exVat, true);
+  await assert.rejects(srv.selcoPrice('https://www.selcobw.com/graded-roof-batten-treated-50-x-25mm-2-x-1-020062099p?sku=999', productFetch), /no longer sold/);
   // An ex-VAT Selco price on a link saved as "VAT included" is turned into the inc-VAT pack price, so the unit price stays right.
   const seen = [];
   const db = { query: async (sql, params = []) => {

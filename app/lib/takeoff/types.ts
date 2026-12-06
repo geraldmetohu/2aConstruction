@@ -136,6 +136,8 @@ export interface TakeoffLine {
   /** The process inside the phase, e.g. "Beam preparation", "Electrical first fix". */
   process?: string;
   /** Where this line goes when it is not where its step would put it (e.g. sockets fitted at second fix). */
+  /** Labour basis chosen on the library job this line came from. */
+  jobBasis?: LabourBasis;
   placeAs?: { phase: WorkPhase; process: string };
   /** Stable id of this material in this area: "<area>::<rateKey>" (used for type choices and client supply). */
   materialKey?: string;

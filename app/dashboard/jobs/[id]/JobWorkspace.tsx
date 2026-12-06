@@ -20,9 +20,11 @@ import {
   addClientActionAction, addExpenseAction, addPhotosAction, adminCheckInAction, assignWorkerAction, postMessageAction, rateWorkerAction, recordPaymentAction, reviewPaymentAction,
   addDocumentsAction, addSnagAction, issueInvoiceAction, resendInvoiceAction, saveClientInfoAction, setManagerAction, setSnagAction, setClientActionStatusAction, updateDocumentAction, reorderDocumentsAction, setOrderAction, setStageAction, setSupplyAction, updateJobAction, updatePhotoAction, voidExpenseAction, addExtraAction, removeExtraAction,
   setMaterialsAction, addExtraMaterialAction, removeExtraMaterialAction,
-  saveProfessionalAction, removeProfessionalAction, shareDocumentsAction,
+  saveProfessionalAction, removeProfessionalAction, shareDocumentsAction, priceLibraryJobAction,
 } from "../actions";
 import { PriceListPicker } from "@/app/componets/takeoff/PriceListPicker";
+import { PackageFields } from "@/app/componets/takeoff/PackageFields";
+import { searchJobs, smallJobById } from "@/app/lib/takeoff/small-jobs";
 import { clientRate, type PriceListItem } from "@/app/lib/takeoff/price-list";
 import { PRO_ROLES, proRoleLabel } from "@/app/lib/takeoff/professional-roles";
 
@@ -526,6 +528,41 @@ function ClientTab({ j, act, busy }: P) {
 
 // ---------------------------------------------------------------- Variations
 
+/** Price a variation from the job library: pick the job, give its sizes, priced with this job's rates and margins. */
+function LibraryJobPicker({ quoteId, onPriced }: { quoteId: string; onPriced: (title: string, net: number, note: string) => void }) {
+  const [q, setQ] = useState(""), [job, setJob] = useState(""), [values, setValues] = useState<Record<string, string | number | boolean>>({});
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+  const [priced, setPriced] = useState<{ byUnit: number; byDay: number; days: number; summary: string } | null>(null);
+  const def = job ? smallJobById.get(job) : undefined;
+  const found = q.trim() ? searchJobs(q, 8) : [];
+  return (
+    <details className="mt-2 rounded-lg border p-2 text-xs">
+      <summary className="cursor-pointer font-semibold text-neutral-700">From the job library – give the sizes, we price it</summary>
+      <input className={`${input} mt-2`} placeholder="Search: block up doorway, extra socket, insulate wall, skip…" value={q} onChange={e => setQ(e.target.value)} />
+      {found.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{found.map(x => <button key={x.id} onClick={() => { setJob(x.id); setValues({}); setQ(""); setMsg(""); setPriced(null); }} className={`rounded-full border px-2 py-0.5 ${job === x.id ? "border-amber-500 bg-amber-100" : ""}`}>{x.label}</button>)}</div>}
+      {def && <div className="mt-2 space-y-2 rounded border border-amber-200 bg-amber-50/50 p-2">
+        <p className="font-semibold">{def.label}</p>
+        <PackageFields pkg={{ fields: def.fields, defaults: Object.fromEntries(def.fields.map(f => [f.key, f.default])) }} values={values} onChange={v => { setValues(v as Record<string, string | number | boolean>); setPriced(null); }} inputClass={input} />
+        <button disabled={busy} onClick={async () => {
+          setBusy(true); setMsg(""); setPriced(null);
+          const r = await priceLibraryJobAction(quoteId, { job: def.id, values });
+          setBusy(false);
+          if (!r.ok) { setMsg(r.message); return; }
+          setPriced({ byUnit: r.byUnit, byDay: r.byDay, days: r.days, summary: r.summary });
+        }} className={`${btn} bg-amber-500 text-neutral-950`}>{busy ? "Pricing…" : "Price it"}</button>
+        {priced && <div className="flex flex-wrap items-center gap-2">
+          <span className="text-neutral-600">{priced.summary}</span>
+          {([["by unit prices", priced.byUnit], [`by day rates (${priced.days} day${priced.days === 1 ? "" : "s"})`, priced.byDay]] as [string, number][]).map(([how, net]) => (
+            <button key={how} onClick={() => { onPriced(def.label, net, `${priced.days} day${priced.days === 1 ? "" : "s"}`); setMsg(`Added ${how}: ${gbp(net)} + VAT.`); setJob(""); setPriced(null); }}
+              className={`${btn} border border-amber-500 bg-white`}>Add {how}: <strong>{gbp(net)}</strong></button>
+          ))}
+        </div>}
+      </div>}
+      {msg && <p className="mt-1 text-neutral-600">{msg}</p>}
+    </details>
+  );
+}
+
 type VLine = { key: string; title: string; quantity: number; unit: string; rate: number };
 /** Build a variation from the price list, your saved jobs, or your own lines; the client approves it in their portal. */
 function VariationBuilder({ j, act, busy }: P) {
@@ -546,6 +583,7 @@ function VariationBuilder({ j, act, busy }: P) {
         <textarea className={`${input} sm:col-span-3`} rows={2} placeholder="Why it's needed (the client reads this)" value={why} onChange={e => setWhy(e.target.value)} />
       </div>
       <div className="mt-2"><PriceListPicker list={j.priceList} price={i => clientRate(i, j.margins)} onPick={add} /></div>
+      <LibraryJobPicker quoteId={j.quoteId} onPriced={(t, net, note) => setLines(ls => [...ls, { key: `${Date.now()}${ls.length}`, title: note ? `${t} (${note})` : t, quantity: 1, unit: "job", rate: net }])} />
       {lines.length > 0 && <ul className="mt-2 space-y-2">{lines.map(l => (
         <li key={l.key} className="grid grid-cols-6 gap-2 rounded-lg border p-2 text-xs">
           <input className={`${input} col-span-6 sm:col-span-3`} value={l.title} placeholder="What" onChange={e => set(l.key, { title: e.target.value })} />

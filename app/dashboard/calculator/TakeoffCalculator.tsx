@@ -25,6 +25,7 @@ import { defaultCompany, missingCompanyFields, resolveSigner, type CompanyProfil
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 import { saveTakeoffQuote, sendTakeoffQuote, setQuoteSignerAction } from "./actions";
 import { linkVisitQuoteAction } from "../site-visits/actions";
+import { JobLibrary } from "./JobLibrary";
 import { CustomWork, fieldsForTrades, LoftRooms, TradeFilter, WordingEditor } from "./QuoteExtras";
 import { ClientCard, missingClientDetails, ModePicker, packageTrades, ProjectPicker, QuickStart, ReviewCard, ScaffoldCard, TradePicker, WholeHome } from "./Wizard";
 
@@ -176,7 +177,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
     floors: ["Floors", <LayoutList key="f" className="h-4 w-4" />, "What's included, rooms per floor"],
     rooms: [`Rooms (${input.rooms.length})`, <LayoutList key="r" className="h-4 w-4" />, mode === "TRADE" ? "Rooms / areas for this trade" : "Sizes and work in each room"],
     projects: [mode === "TRADE" ? "Services" : "Projects", <HardHat key="p" className="h-4 w-4" />, mode === "PROJECT" ? "The project's specification" : mode === "TRADE" ? "Projects this trade can do" : "Loft, extension, conversion, roof, render, garden…"],
-    extras: [`Custom work (${input.customItems.length})`, <Wrench key="e" className="h-4 w-4" />, "Jobs you price by hand"],
+    extras: [`Small jobs & custom (${input.smallJobs.length + input.customItems.length})`, <Wrench key="e" className="h-4 w-4" />, "Any job from the library by its sizes, or priced by hand"],
     site: ["Site & scaffold", <Settings2 key="si" className="h-4 w-4" />, "Scaffold, site costs, terms, margins"],
     review: ["Review", <Eye key="rv" className="h-4 w-4" />, "Check items, confirm, save draft"],
     wording: ["Quote layout", <PenLine key="w" className="h-4 w-4" />, "Simple / normal / itemised"],
@@ -331,6 +332,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
           </>}
 
           {step === "extras" && <>
+            <JobLibrary jobs={input.smallJobs} areas={areaNames.map(a => { const pkg = workPackages.find(p => p.label === a); return (pkg && result?.projectNames?.[pkg.id]) || a; })} result={result} inputClass={field} onChange={smallJobs => update(i => ({ ...i, smallJobs }))} />
             <CustomWork items={input.customItems} areas={areaNames} rates={rates} margins={input.commercial} library={savedJobs} canSave={storage} onChange={customItems => update(i => ({ ...i, customItems }))} />
             {next("extras")}
           </>}

@@ -7,7 +7,7 @@ import { claddingOptions, cladNewWall, newRenderOptions, renderNewWall } from ".
 import { fmt, qty2 } from "../util";
 import type { ElecSpec } from "./common";
 import { buildBathroom } from "./bathroom";
-import { bearingFields, bearings, boardAndSkim, elecSummary, electricsItems, fasciaSoffit, fitWindows, makeGood, flooring, flooringOptions, newDoors, paint, paintSystemOptions, radiators, rainwater, rooflineFields, skirting, studWall } from "./common";
+import { bearingFields, bearings, boardAndSkim, leadwork, elecSummary, electricsItems, fasciaSoffit, fitWindows, makeGood, flooring, flooringOptions, newDoors, paint, paintSystemOptions, radiators, rainwater, rooflineFields, skirting, studWall } from "./common";
 
 /** Geometry shared by the formulas (exported for tests and the UI). */
 export function loftGeometry(width: number, length: number, loftHeight: number) {
@@ -418,7 +418,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
         if (tileHung) {
           ctx.material(S, "clad_tile_hanging", total, `${fmt(total)} m² gable`, "Tile hanging to the gable – tiles to match, battens, membrane");
           ctx.material(S, "slate_nails", total, `${fmt(total)} m² gable`, "Tile nails – tile-hung gable");
-          ctx.material(S, "lead_flashing", qty2(n * 2 * g.rafterLength), `${n} gable × 2 verges`, "Lead soakers / verge flashing – tile-hung gable");
+          leadwork(ctx, S, { label: "tile-hung gable verges", cover: qty2(n * 2 * g.rafterLength) });
           ctx.labour(S, "tile_hanging", total, `${fmt(total)} m² tile-hung gable`);
         } else { ctx.material(S, "render_krend", total, `${fmt(total)} m²`); ctx.labour(S, "render_apply", total, `${fmt(total)} m²`); }
         ctx.material(S, "restraint_strap", Math.ceil(n * L / 1.2) + 2, `straps @ 1.2 m along ${n} gable${n > 1 ? "s" : ""}`);
@@ -486,8 +486,13 @@ export function buildLoft(ctx: Ctx, v: Values) {
       fasciaSoffit(ctx, S, { length: qty2(W + oW + oL), fascia: str(v, "fasciaWidth"), soffit: str(v, "soffitWidth"), colour: str(v, "rooflineColour"), corners: 2, label: "dormer" });
       rainwater(ctx, S, { length: qty2(W + oW + oL), downpipes: num(v, "downpipes"), height: num(v, "downpipeHeight"), angles90: num(v, "angles90"), angles135: num(v, "angles135"),
         stopEnds: num(v, "stopEnds"), profile: str(v, "gutterProfile"), pipe: str(v, "pipe") as "ROUND" | "SQUARE", label: "dormer" });
-      ctx.material(S, "lead_flashing", qty2(2 * Math.max(0, g.flatRoofLength) + W), "abutments and cheek flashings");
     }
+    // Leadwork round the dormer (always, whatever the fascia): where the main roof meets the dormer roof (apron across
+    // the width), the side abutments along each cheek (cover flashings), and – in a tile / slate hung face – a head
+    // flashing over and an apron under every dormer window.
+    const hung = cladding === "TILE" || cladding === "SLATE", dormerWindows = rearWindows + oWin;
+    leadwork(ctx, S, { label: "dormer", apron: qty2(W), cover: qty2(2 * Math.max(0, g.flatRoofLength)) });
+    if (hung && dormerWindows) leadwork(ctx, S, { label: "dormer windows", heads: qty2(dormerWindows * 1.4), apron: qty2(dormerWindows * 1.4) });
     ctx.scope(`Supply and fit ${frontWindows + flatWindows} roof window${frontWindows + flatWindows === 1 ? "" : "s"} and ${rearWindows} ${str(v, "windowType") === "ALU" ? "aluminium" : "uPVC"} dormer window${rearWindows === 1 ? "" : "s"}${bool(v, "juliet") ? " and a Juliet balcony" : ""}.`, S);
     ctx.scope(`Clad the dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? "; new fascia, soffit and guttering" : ""}.`, S);
   }

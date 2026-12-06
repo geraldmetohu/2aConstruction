@@ -265,6 +265,18 @@ export const takeoffInputSchema = z.object({
   trades: z.array(tradeSchema).max(20).default([]),
   /** Jobs added by hand for this project. */
   customItems: z.array(customItemSchema).max(80).default([]),
+  /** Jobs from the job library, each priced from its own measurements (a wall, a window, an extra skip…). */
+  smallJobs: z.array(z.object({
+    id: z.string().trim().min(1).max(40),
+    job: z.string().trim().min(1).max(60),
+    /** Where it goes on the quote: "Small works", or a project / room it belongs to (e.g. as a variation). */
+    area: z.string().trim().max(80).default("Small works"),
+    /** Its own name on the quote (blank = the job's name). */
+    title: z.string().trim().max(120).optional(),
+    /** Price this job's labour by the unit (m², each…) or by the trades' day rates; blank = the quote's choice. */
+    basis: z.enum(["UNIT", "DAY"]).optional(),
+    values: z.record(z.unknown()).default({}),
+  })).max(150).default([]),
   /** The order the projects are done in (loft, then chimney removal…), by project name; empty = biggest first. */
   projectOrder: z.array(z.string().max(80)).max(40).default([]),
   wording: wordingSchema.default({}),

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { prisma } from "@/app/lib/db";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { companyRates } from "@/app/lib/takeoff/prices.server";
-import { defaultRateBook } from "@/app/lib/takeoff/ratebook";
+import { defaultRateBook, MATERIAL_KITS } from "@/app/lib/takeoff/ratebook";
+import { priceSourceOf } from "@/app/lib/takeoff/price-sources";
 import { latestObservations, listLinks, listSuggestions, prismaDb, storageReady, suggestionsReady } from "@/app/lib/takeoff/store";
 import { SupplierLinks } from "./SupplierLinks";
 
@@ -19,7 +20,7 @@ export default async function SupplierPricesPage() {
   const [links, observations, suggestions, merchants] = storage ? await Promise.all([listLinks(db), latestObservations(db), listSuggestions(db), suggestionsReady(db)]) : [[], [], [], false];
   const materials = Object.entries(rates.materials).filter(([, m]) => m.kind === "MATERIAL" || m.kind === "SUPPORTING").map(([key, m]) => {
     const edited = (overrides.materials?.[key] as { price?: unknown } | undefined)?.price;
-    return { key, name: m.name, unit: m.unit, price: m.price, defaultPrice: defaultRateBook.materials[key]?.price ?? m.price, edited: typeof edited === "number" ? edited : null, use: choice[key] ?? "EDITED" };
+    return { key, name: m.name, unit: m.unit, price: m.price, defaultPrice: defaultRateBook.materials[key]?.price ?? m.price, edited: typeof edited === "number" ? edited : null, use: choice[key] ?? "EDITED", source: priceSourceOf(key), parts: MATERIAL_KITS[key] ? [...new Set(MATERIAL_KITS[key](10).map(([k]) => k))] : undefined };
   });
   return <SupplierLinks storage={storage} allMerchants={merchants} materials={materials}
     links={links.map(l => ({ ...l, url: l.active ? l.url : "" }))}

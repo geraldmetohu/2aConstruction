@@ -2,13 +2,13 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, ChevronDown, CircleCheck, CircleX, ExternalLink, FileUp, Pencil, RefreshCw, Search, Sparkles } from "lucide-react";
-import { importPriceList, findNow, monthlyRunNow, refreshNow, saveSupplierLink, acceptSuggestion, saveMaterialPrice } from "./actions";
+import { importPriceList, findNow, refreshNow, updateStep, saveSupplierLink, acceptSuggestion, saveMaterialPrice } from "./actions";
 import { SUPPLIER_IDS, searchTerms, searchUrl, supplierName, type SupplierId } from "@/app/lib/takeoff/supplier-parse";
 
 type Link = { id: string; rateKey: string; supplier: SupplierId; url: string; packQuantity: number; vatIncluded: boolean; active: boolean };
 type Obs = { linkId: string; rateKey: string; supplier: string; status: string; packPrice: number | null; unitPriceExVat: number | null; error: string | null; observedAt: string };
 type Sug = { id: string; rateKey: string; supplier: SupplierId; url: string; productName: string; packPrice: number | null; imageUrl: string | null; packGuess: number; packSure: boolean; score: number; createdAt: string };
-type Material = { key: string; name: string; unit: string; price: number; defaultPrice: number; edited: number | null; use: "EDITED" | "WEBSITE" };
+type Material = { key: string; name: string; unit: string; price: number; defaultPrice: number; edited: number | null; use: "EDITED" | "WEBSITE"; source: "PRODUCT" | "KIT" | "QUOTE"; parts?: string[] };
 const OLD: SupplierId[] = ["SELCO", "BUILDER_DEPOT"];
 const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -18,7 +18,7 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
   const router = useRouter();
   const merchants = allMerchants ? SUPPLIER_IDS : OLD;
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<"all" | "edited" | "linked" | "unlinked" | "found">("all");
+  const [filter, setFilter] = useState<"all" | "edited" | "linked" | "unlinked" | "found" | "allowance">("all");
   const [busy, setBusy] = useState<"" | "check" | "month" | "import">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [csv, setCsv] = useState("");
@@ -26,10 +26,15 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
   const foundKeys = new Set(suggestions.filter(s => !links.some(l => l.active && l.rateKey === s.rateKey && l.supplier === s.supplier && l.url === s.url)).map(s => s.rateKey));
   // Edited prices first (easy to find), then everything else A–Z.
   const shown = useMemo(() => materials.filter(m => (!q || m.name.toLowerCase().includes(q.toLowerCase()))
-    && (filter === "all" || (filter === "edited" ? m.edited !== null : filter === "linked" ? linkedKeys.has(m.key) : filter === "unlinked" ? !linkedKeys.has(m.key) : foundKeys.has(m.key))))
+    && (filter === "all" || (filter === "edited" ? m.edited !== null : filter === "linked" ? linkedKeys.has(m.key) : filter === "unlinked" ? !linkedKeys.has(m.key) && m.source === "PRODUCT" : filter === "allowance" ? m.source === "QUOTE" : foundKeys.has(m.key))))
     .sort((a, b) => (a.edited !== null ? 0 : 1) - (b.edited !== null ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 150), [materials, q, filter, linkedKeys, foundKeys]);
   const editedCount = materials.filter(m => m.edited !== null).length;
   const linked = links.filter(l => l.active).length;
+  // Live = a linked product, or a kit whose parts are all linked. Quote items keep your own price.
+  const isLive = (m: Material) => m.source === "PRODUCT" ? linkedKeys.has(m.key) : m.source === "KIT" ? (m.parts ?? []).every(k => linkedKeys.has(k)) : false;
+  const priced = materials.filter(m => m.source !== "QUOTE"), live = priced.filter(isLive).length;
+  const products = materials.filter(m => m.source === "PRODUCT"), productsLinked = products.filter(m => linkedKeys.has(m.key)).length;
+  const allowances = materials.length - priced.length;
 
   async function check() {
     setBusy("check"); setMsg(null);
@@ -37,10 +42,36 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
     setMsg(r.ok ? { ok: !r.failed.length, text: `Checked ${r.checked}: ${r.updated} updated${r.failed.length ? `, ${r.failed.length} failed – ${r.failed.slice(0, 3).join("; ")}` : ""}.${r.checked === 0 ? " Everything was checked in the last 20 hours." : ""}` } : { ok: false, text: r.message });
     router.refresh();
   }
+  // Update prices now: 50 products a step, step after step until every linked product has been read again; then
+  // the ones a busy merchant refused are tried again (twice, a little later). Works for any number of products.
+  const [progress, setProgress] = useState("");
   async function month() {
     setBusy("month"); setMsg(null);
-    const r = await monthlyRunNow(); setBusy("");
-    setMsg(r.ok ? { ok: !r.failed.length, text: `Re-checked ${r.checked} linked products (${r.updated} updated). Found ${r.found.length} new product${r.found.length === 1 ? "" : "s"} to confirm below${r.notFound.length ? `; ${r.notFound.length} not found – ${r.notFound.slice(0, 2).join("; ")}` : ""}.${r.remaining ? " More to do – run again." : ""}` } : { ok: false, text: r.message });
+    const start = new Date().toISOString();
+    let read = 0, updated = 0, failed: string[] = [];
+    // First pass: every linked product, 50 at a time.
+    for (let step = 0; step < 400; step++) {
+      const r = await updateStep(start);
+      if (!r.ok) { setMsg({ ok: false, text: r.message }); setBusy(""); setProgress(""); return; }
+      read += r.checked; updated += r.updated; failed.push(...r.failed);
+      setProgress(`${read} read, ${updated} updated – ${r.left} left…`);
+      if (!r.left || !r.checked) break;
+    }
+    // Then the ones that failed (a merchant that was busy), twice, a little later – each try reads each one once.
+    for (let pass = 1; pass <= 2 && failed.length; pass++) {
+      const steps = Math.ceil(failed.length / 50); failed = [];
+      setProgress(`Waiting a moment, then trying again the ones that failed…`);
+      await new Promise(r => setTimeout(r, 20000));
+      for (let step = 0; step < steps; step++) {
+        const r = await updateStep(start, true);
+        if (!r.ok) break;
+        updated += r.updated; failed.push(...r.failed);
+        setProgress(`Trying again: ${updated} updated – ${r.left} without a fresh price…`);
+        if (!r.checked) break;
+      }
+    }
+    setBusy(""); setProgress("");
+    setMsg({ ok: !failed.length, text: `Prices updated: ${updated} of ${read} linked products read.${failed.length ? ` ${failed.length} could not be read this time – they keep their last good price and are tried again on the next run: ${failed.slice(0, 4).join("; ")}` : " Every linked product has a fresh price."}` });
     router.refresh();
   }
   async function doImport() {
@@ -62,9 +93,11 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
           </div>
           <div className="flex flex-wrap gap-2">
             <button disabled={!storage || !!busy || !linked} onClick={check} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40"><RefreshCw className={`h-4 w-4 ${busy === "check" ? "animate-spin" : ""}`} />{busy === "check" ? "Checking…" : "Check linked prices"}</button>
-            <button disabled={!storage || !!busy} onClick={month} className="inline-flex items-center gap-2 rounded-full bg-neutral-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"><CalendarClock className={`h-4 w-4 ${busy === "month" ? "animate-pulse" : ""}`} />{busy === "month" ? "Reading every product (up to 4 min)…" : "Update prices now"}</button>
+            <button disabled={!storage || !!busy} onClick={month} className="inline-flex items-center gap-2 rounded-full bg-neutral-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"><CalendarClock className={`h-4 w-4 ${busy === "month" ? "animate-pulse" : ""}`} />{busy === "month" ? "Updating prices…" : "Update prices now"}</button>
           </div>
         </div>
+        <p className="text-sm"><strong>{live} of {priced.length}</strong> materials have a live price ({Math.round(live / Math.max(1, priced.length) * 100)}%) – a linked product, or a kit whose parts are all linked. <span className="text-neutral-500">{allowances} are quote items (made to measure, fitted by a specialist, fabricated, hired or a provisional sum): no shop sells them online, so they keep your price – the “Quote items” filter lists them.</span></p>
+        {progress && <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">{progress}</p>}
         {msg && <p className={`rounded-lg px-3 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>{msg.text}</p>}
         {!storage && <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">Needs the new database tables (migration 20261101120000_add_takeoff_quotes).</p>}
         {storage && !allMerchants && <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">Apply migration <code>20261110120000_more_suppliers</code> to add Screwfix, Toolstation, Travis Perkins, Wickes, Jewson, B&amp;Q, MKM, City Plumbing, CEF and Topps Tiles, and automatic product finding. Until then only Selco and Builder Depot links work.</p>}
@@ -84,7 +117,7 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
 
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 rounded-full border bg-white px-3 py-1.5 text-sm"><Search className="h-4 w-4 text-neutral-400" /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search materials" className="w-48 outline-none" /></label>
-        {([["all", "All"], ["edited", `Edited (${editedCount})`], ["linked", "Linked"], ["unlinked", "Not linked"], ["found", `Found – to confirm (${foundKeys.size})`]] as const).map(([k, l]) =>
+        {([["all", "All"], ["edited", `Edited (${editedCount})`], ["linked", "Linked"], ["unlinked", `Not linked (${products.length - productsLinked})`], ["found", `Found – to confirm (${foundKeys.size})`], ["allowance", `Quote items (${allowances})`]] as const).map(([k, l]) =>
           <button key={k} onClick={() => setFilter(k)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${filter === k ? "border-amber-500 bg-amber-500 text-neutral-950" : "bg-white"}`}>{l}</button>)}
         {shown.length === 150 && <span className="text-xs text-neutral-500">Showing the first 150 – search to narrow down</span>}
       </div>

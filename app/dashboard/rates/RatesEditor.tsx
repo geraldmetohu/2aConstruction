@@ -126,7 +126,7 @@ export function RatesEditor({ rates, defaults, version, overrides, storage }: { 
               );
             })}
           </tbody></table>
-          <p className="px-4 py-3 text-xs text-neutral-500">Defaults are London 2026 day rates for self-employed trades (researched Dec 2026). They price labour when a quote uses day rates, and set the day-work rates in the contract (plus your contingency and markup). Each quote can still change them for that job.</p>
+          <p className="px-4 py-3 text-xs text-neutral-500">Defaults are London 2026 day rates for self-employed trades (researched Dec 2026). They price labour when a quote uses day rates, and set the day-work rates in the contract (plus your contingency and markup). Each quote can still change them for that job. These general trade rates are the only rates the calculator and job library price with – the named workers’ own rates on the Team page are for pay and the company financial plan, not for quotes.</p>
         </section>
       )}
 

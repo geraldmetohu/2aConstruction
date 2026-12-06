@@ -135,4 +135,12 @@ await test('payment reminders: 3 days before, on the day, day after, a week afte
   assert.deepEqual(days.filter(d => remindPaymentToday(due, d)), ['2027-01-12', '2027-01-15', '2027-01-16', '2027-01-22', '2027-01-29']);
 });
 
+await test('variations can be stored as job requests once the check is widened', async () => {
+  await pg.exec(mig('20261207130000_variation_requests'));
+  const r = await jobs.addAction(db, Q, { kind: 'VARIATION', title: 'Extra socket', detail: 'Price: £100.00 + VAT at 20% = £120.00 including VAT', dueDate: null }, 'admin');
+  assert.ok(r.id);
+  const [a] = (await jobs.listActions(db, Q)).filter(x => x.kind === 'VARIATION');
+  assert.equal(a.title, 'Extra socket');
+});
+
 console.log(`\n${passed} passed`);

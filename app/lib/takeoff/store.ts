@@ -301,12 +301,14 @@ export async function countLinksDue(db: Sql, hours = 20, okOnly = false) {
 }
 
 /** Links whose newest observation (newest good one, with okOnly) is older than `hours` (or none yet), oldest first. */
-export async function linksDue(db: Sql, hours = 20, limit = 40, okOnly = false) {
+export async function linksDue(db: Sql, hours = 20, limit = 40, okOnly = false, notTriedHours?: number) {
+  // notTriedHours: skip links read at all (good or not) in that time – a retry pass reads each failed product once.
+  const tried = notTriedHours === undefined ? "" : ` AND NOT EXISTS (SELECT 1 FROM "TakeoffPriceObservation" t WHERE t."linkId" = l."id" AND t."observedAt" >= now() - (${Math.max(0, Number(notTriedHours) || 0)}::float8 * interval '1 hour'))`;
   return db.query<LinkRow>(`
     SELECT l."id"::text AS "id", l."rateKey", l."supplier", l."url", l."packQuantity"::float8 AS "packQuantity", l."vatIncluded", l."active"
     FROM "TakeoffSupplierLink" l
     LEFT JOIN LATERAL (SELECT max("observedAt") AS "at" FROM "TakeoffPriceObservation" o WHERE o."linkId" = l."id" AND ($3::boolean = false OR o."status" = 'OK')) last ON true
-    WHERE l."active" AND (last."at" IS NULL OR last."at" < now() - ($1::float8 * interval '1 hour'))
+    WHERE l."active" AND (last."at" IS NULL OR last."at" < now() - ($1::float8 * interval '1 hour'))${tried}
     ORDER BY last."at" ASC NULLS FIRST LIMIT $2::int`, [hours, limit, okOnly]);
 }
 

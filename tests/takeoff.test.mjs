@@ -1517,4 +1517,28 @@ test('price sources: every material is a product, a kit of real parts, or a quot
   assert.ok(fenceParts.length >= 3, 'fence kit expands into real products');
 });
 
+test('rates: who does a job (any trades, any number of people) can be changed and prices by day rates', () => {
+  const job = { packages: {}, rooms: [], smallJobs: [{ id: 'b', job: 'board_skim', basis: 'DAY', values: { area: 20 } }] };
+  const plain = calc(job), crewed = calc(job, {}, mergeRateBook(defaultRateBook, { labour: { plasterboard: { price: defaultRateBook.labour.plasterboard.price, gang: [{ trade: 'PLASTERER', n: 3 }, { trade: 'LABOURER', n: 1 }] } } }));
+  const a = key(plain, 'labour:plasterboard'), b = key(crewed, 'labour:plasterboard');
+  assert.deepEqual(b.gang, [{ trade: 'PLASTERER', n: 3 }, { trade: 'LABOURER', n: 1 }]);
+  assert.ok(b.byDay > a.byDay, 'a bigger gang costs more by day rates');
+  // Unknown trades are dropped; an empty gang keeps the default.
+  assert.deepEqual(mergeRateBook(defaultRateBook, { labour: { plasterboard: { gang: [{ trade: 'WIZARD', n: 2 }] } } }).labour.plasterboard.gang, defaultRateBook.labour.plasterboard.gang);
+});
+
+test('materials: timber grades & sizes, steel sections, columns with base and cap plates of any thickness, sorted by category', () => {
+  const { materialCategory } = load('app/lib/takeoff/material-categories.ts');
+  for (const g of materialVariants) for (const k of g.keys) assert.ok(defaultRateBook.materials[k], `${g.id}: ${k} exists`);
+  for (const k of ['timber_c24_47x125', 'timber_c16_47x100', 'timber_pse_18x94', 'glulam_115x270', 'ub_305x165x40', 'uc_254x254x73', 'pfc_150x75', 'shs_100x100x5', 'plate_250x250x15', 'plate_200x200x8']) assert.ok(defaultRateBook.materials[k], k);
+  const r = calc({ packages: {}, rooms: [], smallJobs: [{ id: 'c', job: 'steel_column', values: { count: 2, height: 2.5, section: 'shs_120x120x6_3', baseSize: '300', baseT: '20', capSize: '200', capT: '10' } }] });
+  assert.equal(key(r, 'shs_120x120x6_3').quantity, 5);
+  assert.equal(key(r, 'plate_300x300x20').quantity, 2, 'base plates');
+  assert.equal(key(r, 'plate_200x200x10').quantity, 2, 'cap plates');
+  assert.ok(key(r, 'plate_300x300x20').unitPrice > key(r, 'plate_200x200x10').unitPrice, 'thicker, bigger plate costs more');
+  assert.equal(materialCategory('timber_c24_47x150'), 'Timber'); assert.equal(materialCategory('ub_254x146x37'), 'Steel & metalwork');
+  assert.equal(materialCategory('tile_concrete'), 'Roofing'); assert.equal(materialCategory('cable_25'), 'Electrical'); assert.equal(materialCategory('pipe_cu_15'), 'Plumbing');
+  assert.equal(Object.keys(defaultRateBook.materials).filter(k => materialCategory(k, defaultRateBook.materials[k].name) === 'Other').length, 0, 'every material has a category');
+});
+
 console.log(`\n${passed} takeoff tests passed`);

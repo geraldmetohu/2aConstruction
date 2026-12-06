@@ -1455,3 +1455,41 @@ model FinanceRule {
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
   @@unique([pattern, direction])
 }
+model TakeoffPriceRun {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  startedAt   DateTime  @default(now()) @db.Timestamptz(6)
+  finishedAt  DateTime? @db.Timestamptz(6)
+  status      String    @default("RUNNING")
+  pass        Int       @default(0)
+  passLeft    Int       @default(0)
+  passStartedAt DateTime? @db.Timestamptz(6)
+  total       Int       @default(0)
+  done        Int       @default(0)
+  checked     Int       @default(0)
+  updated     Int       @default(0)
+  failed      Int       @default(0)
+  requestedBy String    @default("")
+  leaseUntil  DateTime? @db.Timestamptz(6)
+  lastStepAt  DateTime? @db.Timestamptz(6)
+  @@index([status, startedAt])
+}
+model AdminNotice {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind      String
+  title     String
+  body      String    @default("")
+  href      String    @default("")
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  readAt    DateTime? @db.Timestamptz(6)
+  @@index([readAt, createdAt])
+}
+model TakeoffJobTask {
+  id      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quoteId String   @db.Uuid
+  stage   String
+  task    String
+  done    Boolean  @default(true)
+  doneBy  String   @default("")
+  doneAt  DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([quoteId, stage, task])
+}

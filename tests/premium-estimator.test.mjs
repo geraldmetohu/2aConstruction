@@ -35,7 +35,7 @@ test('review presents fee scope, optional work and unpriced requests without int
   const r = requirements(); r.rooms[0].works[0].inclusion = 'optional'; r.rooms[0].works[0].quantity = ''; r.specialRequests = 'Inspect hidden structure';
   const ui = typescriptLoader({ 'lucide-react': icons, 'next/link': { __esModule: true, default: ({ children, ...props }) => React.createElement('a', props, children) }, './actions': { startPremiumCheckout() { throw new Error('Rendering cannot initiate checkout'); } } })('app/(storefront)/premium-estimator/PremiumWizard.tsx');
   const html = renderToStaticMarkup(React.createElement(ui.Review, { draft: r }));
-  assert.match(html, /Optional/); assert.match(html, /Quantity to confirm/); assert.match(html, /excluded from the calculated total/); assert.match(html, /Inspect hidden structure/);
+  assert.match(html, /Optional/); assert.match(html, /Unconfirmed doors/); assert.match(html, /excluded from the calculated total/); assert.match(html, /Inspect hidden structure/);
   const wizard = renderToStaticMarkup(React.createElement(ui.PremiumWizard, { enabled: false }));
   assert.match(wizard, /£50/); assert.match(wizard, /Premium payments are not open/); assert.match(wizard, /Rooms &amp; work/);
 });
@@ -75,12 +75,12 @@ test('result page filters by signed-in owner and redirects before reads when sig
   await assert.rejects(() => Page({ params: Promise.resolve({ id }) }), /Redirect:/); assert.equal(queries, 0);
   owner = 'owner'; await assert.rejects(() => Page({ params: Promise.resolve({ id }) }), /Not found/); assert.equal(queries, 1);
 });
-test('checkout action requires enablement and login before service access', async () => {
-  let enabled = false; let owner = null; let calls = 0;
-  const { startPremiumCheckout } = typescriptLoader({ '@/app/lib/premium/server': { premiumEnabled: () => enabled, premiumOwner: async () => owner, premiumService: () => { calls++; throw new Error('Not expected'); } } })('app/(storefront)/premium-estimator/actions.ts');
-  assert.equal((await startPremiumCheckout('{}', randomUUID())).ok, false); assert.equal(calls, 0);
-  enabled = true; assert.equal((await startPremiumCheckout('{}', randomUUID())).needsLogin, true); assert.equal(calls, 0);
-  owner = 'owner'; assert.equal((await startPremiumCheckout('x'.repeat(65000), randomUUID())).ok, false); assert.equal(calls, 0);
+// Online card payments for estimates were removed: the action now always refuses and never reaches the service.
+test('checkout action refuses without reaching the payment service', async () => {
+  let calls = 0;
+  const { startPremiumCheckout } = typescriptLoader({ '@/app/lib/premium/server': { premiumEnabled: () => true, premiumOwner: async () => 'owner', premiumService: () => { calls++; throw new Error('Not expected'); } } })('app/(storefront)/premium-estimator/actions.ts');
+  for (const raw of ['{}', 'x'.repeat(65000)]) { const r = await startPremiumCheckout(raw, randomUUID(), '1'); assert.equal(r.ok, false); assert.match(r.message, /no longer offered/); }
+  assert.equal(calls, 0);
 });
 test('webhook verifies raw Stripe signatures and returns retryable errors', async t => {
   const old = process.env.STRIPE_PREMIUM_WEBHOOK_SECRET; const secret = 'whsec_synthetic_fixture_only'; process.env.STRIPE_PREMIUM_WEBHOOK_SECRET = secret;

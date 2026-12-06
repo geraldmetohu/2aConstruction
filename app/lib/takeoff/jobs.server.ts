@@ -12,12 +12,13 @@ import { takeoffInputSchema, type TakeoffInput } from "./schema";
 import { getQuoteRow, getVersionLite, prismaDb, storageReady, type QuoteRow } from "./store";
 import type { TakeoffResult } from "./types";
 import {
-  getJob, jobsReady, listActions, listAssignments, listCheckIns, listEvents, listExpenses, listJobs, listOrders, listPayments, listPhotos, listStages,
+  getJob, jobsReady, listActions, listAssignments, listCheckIns, listEvents, listExpenses, listJobs, listOrders, listPayments, listPhotos, listStages, listTaskTicks,
   listSupplies, listWorkers, monthlyMoney, unreadSince,
 } from "./jobs-store";
 import { listDocuments } from "./job-documents";
 import { confirmedStages, listMaterials, materialsFor, materialsReady } from "./materials";
 import { approvedVariations } from "./variations";
+import { autoProgress } from "./work-plan";
 import { addDaysIso, clientSupplies, invoiceAmounts, invoiceNumber, invoicesDue, londonDay, ordersToPlace, paymentsDue, payOwed, stageProgress, todoOrder, type Todo } from "./jobs";
 import { getPortalInfo, issueInvoice, listInvoices, listSnags, markInvoiceEmailed, portalReady, type InvoiceRow, type PortalInfo, type SnagRow } from "./portal-store";
 import { emailInvoice } from "./quote-mail.server";
@@ -44,11 +45,14 @@ export async function loadJob(quoteId: string, opts: { forClient?: boolean } = {
   const today = londonDay(new Date());
   const docs: QuoteDocs = buildDocuments({ customer, input, company, client: { name: q.quote.clientName, email: q.quote.clientEmail, siteAddress: q.quote.siteAddress },
     reference: q.quote.reference, version: versionNo, issueDate: londonDay(version.createdAt), autoStart: false, signer, clientSigned });
-  const [stagesSaved, events, photos, actions, supplies, payments, documents] = await Promise.all([
+  const [stagesSaved, events, photos, actions, supplies, payments, documents, ticks, materialRows] = await Promise.all([
     listStages(d, quoteId), listEvents(d, quoteId, opts.forClient), listPhotos(d, quoteId, opts.forClient), listActions(d, quoteId), listSupplies(d, quoteId), listPayments(d, quoteId),
-    listDocuments(d, quoteId, opts.forClient).catch(() => []),
+    listDocuments(d, quoteId, opts.forClient).catch(() => []), listTaskTicks(d, quoteId).catch(() => []), listMaterials(d, quoteId).catch(() => []),
   ]);
-  const progress = stageProgress(docs.programme, stagesSaved, today);
+  // Progress moves on its own as work is ticked off and materials are bought (by value); the client sees it per stage.
+  const result = version.result as TakeoffResult;
+  const auto = autoProgress(result.lines ?? [], ticks, materialRows);
+  const progress = stageProgress(docs.programme, stagesSaved, today, auto);
   // Approved variations are added to the payment schedule (payable with the next stage payment).
   const variations = approvedVariations(actions);
   const schedule = [...docs.payments, ...variations.list.map((v, i) => ({ n: docs.payments.length + i + 1, label: `Variation: ${v.action.title}`,
@@ -69,10 +73,9 @@ export async function loadJob(quoteId: string, opts: { forClient?: boolean } = {
   const base = { quote: q.quote, versionNo, job, input, customer, company, docs, today, progress, events, photos, documents, actions, payments, money, supplies: supplyList, portalOn, portal, invoices, snags, schedule,
     variations: { net: variations.net, gross: variations.gross, count: variations.list.length }, professionals, shares };
   if (opts.forClient) return { ...base, admin: null };
-  const result = version.result as TakeoffResult;
-  const [savedOrders, expenses, assignments, checkIns, workers, unread, materialRows, materialsOn] = await Promise.all([
+  const [savedOrders, expenses, assignments, checkIns, workers, unread, materialsOn] = await Promise.all([
     listOrders(d, quoteId), listExpenses(d, { quoteId }), listAssignments(d, { quoteId }), listCheckIns(d, { quoteId }), listWorkers(d), unreadSince(d, quoteId, "ADMIN"),
-    listMaterials(d, quoteId).catch(() => []), materialsReady(d),
+    materialsReady(d),
   ]);
   // Materials item by item; a stage whose items are all confirmed counts as ordered (or delivered).
   const materials = materialsFor(result.lines, progress.stages, materialRows);
@@ -85,7 +88,7 @@ export async function loadJob(quoteId: string, opts: { forClient?: boolean } = {
   return {
     ...base,
     admin: {
-      result, orders, expenses, team, checkIns, workers, unread, materials, materialsOn,
+      result, orders, expenses, team, checkIns, workers, unread, materials, materialsOn, ticks,
       toOrder: ordersToPlace(result.lines, docs.programme, orders, today, 5, finished),
       // Planned cost is the quote's direct cost; actual is what has been spent so far.
       finance: { contract: customer.gross + variations.gross, net: customer.net + variations.net, plannedCost: result.totals.costSubtotal, spent, received: money.received, profitSoFar: money.received / (1 + input.commercial.vatPercent / 100) - spent },

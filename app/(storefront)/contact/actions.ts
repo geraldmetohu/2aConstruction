@@ -1,6 +1,9 @@
 "use server";
 import { officeInbox, sendMail } from "@/app/lib/takeoff/mail.server";
 import { z } from "zod";
+import { prisma } from "@/app/lib/db";
+import { prismaDb } from "@/app/lib/takeoff/store";
+import { upsertContact } from "@/app/lib/contacts/auto-contact";
 
 export type EnquiryState = { ok: boolean; message: string; errors?: Record<string, string> };
 
@@ -38,6 +41,10 @@ export async function sendEnquiry(_: EnquiryState, form: FormData): Promise<Enqu
   const html = `<div style="font-family:system-ui,sans-serif;color:#071a33"><h2 style="margin:0 0 12px">New website enquiry</h2>
     <table cellpadding="6" style="border-collapse:collapse">${rows.map(([k, x]) => `<tr><td style="color:#667"><b>${esc(k)}</b></td><td>${esc(x)}</td></tr>`).join("")}</table>
     <h3 style="margin:18px 0 6px">Message</h3><p style="white-space:pre-wrap">${esc(v.message)}</p></div>`;
+
+  // The enquirer goes into Contacts even if the email to the office fails.
+  await upsertContact(prismaDb(prisma), { name: v.name, email: v.email, phone: v.phone, address: v.postcode.toUpperCase(), role: "client",
+    note: `Website enquiry${v.service ? ` – ${v.service}` : ""}${v.budget ? `, ${v.budget}` : ""}: ${v.message.slice(0, 120)}` });
 
   const to = officeInbox();
   if (!to.length) {

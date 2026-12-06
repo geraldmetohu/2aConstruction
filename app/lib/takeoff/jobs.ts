@@ -18,11 +18,17 @@ export const supplyKey = (o: { area: string; description: string }) => `${o.area
 
 export interface StageProgress { stage: string; label: string; days: number; start?: string; end?: string; status: StageRow["status"]; percent: number; note: string; late: boolean }
 
-export function stageProgress(rows: ProgrammeRow[], saved: StageRow[], today: string): { stages: StageProgress[]; percent: number; current?: StageProgress; behind: number } {
+/**
+ * Each stage's progress. `auto` (work ticked and materials bought, by value) moves the percentage on its own: a stage
+ * is in progress as soon as anything is ticked or bought and done at 100%. A stage marked done by hand stays done.
+ */
+export function stageProgress(rows: ProgrammeRow[], saved: StageRow[], today: string, auto?: Map<string, number>): { stages: StageProgress[]; percent: number; current?: StageProgress; behind: number } {
   const byStage = new Map(saved.map(s => [s.stage, s]));
   const stages = rows.filter(r => r.days > 0).map(r => {
-    const s = byStage.get(r.stage);
-    const status = s?.status ?? "NOT_STARTED", percent = s?.percent ?? 0;
+    const s = byStage.get(r.stage), a = auto?.get(r.stage) ?? 0;
+    const manual = s?.status ?? "NOT_STARTED";
+    const percent = manual === "DONE" ? 100 : Math.max(s?.percent ?? 0, a);
+    const status: StageRow["status"] = manual === "DONE" || percent >= 100 ? "DONE" : percent > 0 || manual === "IN_PROGRESS" ? "IN_PROGRESS" : "NOT_STARTED";
     return { stage: r.stage, label: r.label, days: r.days, start: r.start, end: r.end, status, percent, note: s?.note ?? "", late: !!r.end && r.end < today && status !== "DONE" };
   });
   const total = stages.reduce((s, x) => s + x.days, 0) || 1;

@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import type { QuoteRow } from "@/app/lib/takeoff/quote-format";
 
-import { longDate, workingDate, type DocSection, type QuoteDocs } from "@/app/lib/takeoff/documents";
+import { longDate, type DocSection, type QuoteDocs } from "@/app/lib/takeoff/documents";
 import type { QuoteLayout } from "@/app/lib/takeoff/quote-format";
 
 import { PACK_RENDER, packKinds, type PackKind } from "./ProjectPack";
@@ -46,62 +46,6 @@ const Parties = ({ d }: { d: QuoteDocs }) => (
     <div className="rounded-lg border border-neutral-200 p-4"><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-neutral-500">Site address</p><p className="mt-1 whitespace-pre-line text-neutral-700">{d.client.siteAddress || "—"}</p></div>
   </div>
 );
-
-/** Working day → "Week 3 · days 11–13" (programme without a start date). */
-const dayRange = (a: number, b: number) => {
-  const s = Math.floor(a) + 1, e = Math.max(s, Math.floor(b) + 1), w1 = Math.floor((s - 1) / 5) + 1, w2 = Math.floor((e - 1) / 5) + 1;
-  return `${w1 === w2 ? `Week ${w1}` : `Weeks ${w1}–${w2}`} · day${s === e ? ` ${s}` : `s ${s}–${e}`}`;
-};
-
-/** Programme as a bar chart: one bar per stage over whole working days, week-commencing dates on top,
- *  bars coloured by part of the job, and the stage payments marked where they fall due. */
-const PALETTE = ["#071a33", "#28508a", "#b07d00", "#2f7d6d", "#8a3b5c", "#5b4ea8", "#a35a1f", "#3f6f2a"];
-const packOf = (stage: string) => stage.split(" · ")[0].trim();
-const shortDay = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-function Gantt({ d }: { d: QuoteDocs }) {
-  const rows = d.programme.filter(r => r.days > 0);
-  const total = Math.max(1, ...rows.map(r => r.endDay + 1));
-  const dpw = d.daysPerWeek ?? 5;
-  const weeks = Math.ceil(total / dpw);
-  const step = weeks > 16 ? 4 : weeks > 8 ? 2 : 1;
-  const pct = (day: number) => `${(day / total) * 100}%`;
-  // Colour per part of the job (Site works grey); a key underneath.
-  const packs = [...new Set(rows.map(r => packOf(r.stage)))];
-  const colour = new Map(packs.filter(p => p !== "Site").map((p, i) => [p, PALETTE[i % PALETTE.length]] as const)).set("Site", "#7a8699");
-  // Week-commencing date for each week (first working day of the week).
-  const wc = (w: number) => d.start ? shortDay(workingDate(d.start, w * dpw, dpw === 6)) : "";
-  const paidAfter = new Map<string, string>();
-  for (const p of d.payments) if (p.kind === "STAGE" && p.stages?.length) paidAfter.set(p.stages[p.stages.length - 1], p.label);
-  const labelMin = Math.max(2, Math.ceil(total / 22));
-  return (
-    <div className="mt-3 break-inside-avoid overflow-hidden rounded-lg border border-neutral-200">
-      <div className="grid grid-cols-[34%_3rem_1fr] bg-[#071a33] text-[10px] font-bold uppercase tracking-wide text-white">
-        <div className="px-2 py-1.5">Stage</div><div className="py-1.5 pr-2 text-right">Days</div>
-        <div className="mr-5"><div className="relative h-8">{Array.from({ length: weeks }, (_, i) => i % step || (i > 0 && i * dpw / total > 0.88) ? null : (
-          <span key={i} className="absolute top-1 whitespace-nowrap leading-tight" style={{ left: pct(i * dpw) }}><span className="block">W{i + 1}</span>{d.start && <span className="block text-[9px] font-semibold normal-case text-white/65">{wc(i)}</span>}</span>))}</div></div>
-      </div>
-      {rows.map((r, i) => {
-        const len = r.endDay - r.startDay + 1, pay = paidAfter.get(r.stage);
-        return (
-          <div key={r.stage} className={`grid grid-cols-[34%_3rem_1fr] items-center text-[11px] ${i % 2 ? "bg-neutral-50" : "bg-white"}`}>
-            <div className="truncate px-2 py-1" title={r.label}>{r.label}</div>
-            <div className="pr-2 text-right font-semibold tabular-nums text-neutral-700">{r.days}</div>
-            <div className="mr-5"><div className="relative h-6">
-              {Array.from({ length: weeks }, (_, w) => <span key={w} aria-hidden className="absolute inset-y-0 border-l border-neutral-200" style={{ left: pct(w * dpw) }} />)}
-              <span className="absolute top-1 flex h-4 items-center justify-center overflow-hidden rounded-sm text-[9px] font-bold text-white" style={{ left: pct(r.startDay), width: `max(6px, ${(len / total) * 100}%)`, background: colour.get(packOf(r.stage)) }}>{len >= labelMin ? `${len}d` : ""}</span>
-              {pay && <span title={`${pay} due`} aria-label={`${pay} due`} className="absolute top-[7px] block h-2.5 w-2.5 rotate-45 bg-[#f5b400] ring-1 ring-[#071a33]/40" style={{ left: `calc(${pct(r.endDay + 1)} + 3px)` }} />}
-            </div></div>
-          </div>
-        );
-      })}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-neutral-200 bg-white px-2 py-1.5 text-[10px] text-neutral-600">
-        {packs.map(p => <span key={p} className="inline-flex items-center gap-1"><span aria-hidden className="h-2.5 w-4 rounded-sm" style={{ background: colour.get(p) }} />{p === "Site" ? "Site & testing" : p}</span>)}
-        <span className="inline-flex items-center gap-1"><span aria-hidden className="h-2 w-2 rotate-45 bg-[#f5b400]" />Stage payment due</span>
-        <span className="ml-auto">Whole working days, Mon–Fri{d.start ? `; W = week commencing${d.startProvisional ? " (provisional)" : ""}` : ""}</span>
-      </div>
-    </div>
-  );
-}
 
 /** Payment schedule as a bar split by percentage. */
 const PaymentBar = ({ d }: { d: QuoteDocs }) => (
@@ -153,17 +97,14 @@ function Quotation({ d }: { d: QuoteDocs }) {
 
         {d.layout ? <ScopeTable layout={d.layout} price={d.price} n={no("Scope")} /> : <div><SectionTitle n={no("Scope")}>Scope of works</SectionTitle>
           <ol className="mt-2 space-y-3">{d.scope.map(s => (
-            <li key={s.heading} className="break-inside-avoid"><p className="font-semibold">{s.heading}{s.dates && <span className="ml-2 text-xs font-normal text-neutral-500">{s.dates}</span>}</p>
+            <li key={s.heading} className="break-inside-avoid"><p className="font-semibold">{s.heading}</p>
               <ul className="mt-0.5 list-disc space-y-0.5 pl-5">{s.items.map((x, i) => <li key={i}>{x}</li>)}</ul></li>
           ))}</ol>
         </div>}
 
         <div className="break-inside-avoid"><SectionTitle n={no("Programme")}>Programme</SectionTitle>
           <p className="mt-2">{d.start ? <>{d.startProvisional ? "Provisional start" : "Start"} <strong>{longDate(d.start)}</strong>, practical completion around <strong>{longDate(d.finish!)}</strong> – </> : null}about {d.workingDays} working days (≈ {d.weeks} weeks), Monday to Friday excluding bank holidays.</p>
-          <Gantt d={d} />
-          <table className="mt-3 w-full text-xs"><thead><tr className="border-b border-neutral-300 text-left text-[10px] uppercase tracking-wide text-neutral-500"><th className="py-1.5">Stage</th><th className="text-right">Days</th><th className="text-right">{d.start ? "Dates" : "When"}</th></tr></thead>
-            <tbody>{d.programme.filter(r => r.days > 0).map(r => <tr key={r.stage} className="border-b border-neutral-100"><td className="py-1.5">{r.label}</td><td className="text-right tabular-nums text-neutral-700">{r.days}</td><td className="text-right text-neutral-700">{r.start ? (r.start === r.end ? longDate(r.start) : `${longDate(r.start)} – ${longDate(r.end!)}`) : dayRange(r.startDay, r.endDay)}</td></tr>)}</tbody></table>
-          <p className="mt-1 text-[11px] text-neutral-500">The programme is our planned sequence; stages may overlap and dates move with weather, inspections and any changes you ask for.</p>
+          <p className="mt-1 text-[11px] text-neutral-500">The work is done in the order set out in the scope above. Once you accept, your client portal shows the live programme stage by stage, kept up to date as the job goes; dates can move with weather, inspections and any changes you ask for.</p>
           {!!d.holdPoints?.length && <div className="mt-3"><p className="text-xs font-semibold">Ordering, inspections and sign-offs the programme waits on</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[11px] text-neutral-700">{d.holdPoints.map(h => <li key={h}>{h}</li>)}</ul></div>}
         </div>

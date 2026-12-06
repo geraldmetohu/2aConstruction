@@ -8,7 +8,7 @@ import { addSnag, issueInvoice, listSnags, portalReady, setManager, setSnagStatu
 import { addDaysIso, invoiceAmounts, invoiceNumber, londonDay } from "@/app/lib/takeoff/jobs";
 import {
   addAction, addEvent, addExpense, addPhotos, assignWorker, checkIn, rateWorker, recordPayment, reviewPayment, saveClientInfo, saveWorker,
-  setActionStatus, setOrder, setStage, setSupply, setWorkerToken, updateJob, updatePhoto, voidExpense, getWorker, getJob, listStages,
+  setActionStatus, setOrder, setStage, setSupply, setWorkerToken, updateJob, updatePhoto, voidExpense, getWorker, getJob, listStages, setTaskTick,
 } from "@/app/lib/takeoff/jobs-store";
 import { StoreError } from "@/app/lib/takeoff/store";
 import { notifyClient } from "@/app/lib/takeoff/notify.server";
@@ -23,6 +23,7 @@ import { calculateTakeoff } from "@/app/lib/takeoff/engine";
 import { takeoffInputSchema } from "@/app/lib/takeoff/schema";
 import { resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
 import { smallJobById } from "@/app/lib/takeoff/small-jobs";
+import { roleForTrade, upsertContact } from "@/app/lib/contacts/auto-contact";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const uuid = z.string().uuid();
@@ -187,7 +188,11 @@ const workerSchema = z.object({
   phone: z.string().trim().max(40), email: z.union([z.literal(""), z.string().trim().email("Check the email")]), payBasis: z.enum(["DAY", "JOB"]), dayRate: money.nullable(), notes: z.string().trim().max(1000), active: z.boolean(),
 });
 export async function saveWorkerAction(raw: unknown) {
-  return run<{ id: string }>(null, async () => saveWorker(db(), workerSchema.parse(raw)));
+  return run<{ id: string }>(null, async () => {
+    const w = workerSchema.parse(raw), r = await saveWorker(db(), w);
+    await upsertContact(db(), { name: w.name, email: w.email, phone: w.phone, role: roleForTrade(w.trade), note: `${w.kind === "EMPLOYEE" ? "Worker" : "Subcontractor"}${w.trade ? ` – ${w.trade.toLowerCase().replace(/_/g, " ")}` : ""} on the team` });
+    return r;
+  });
 }
 
 /** New personal check-in link (the old one stops working). Emails it when email is set up and asked for. */
@@ -326,6 +331,14 @@ export async function removeExtraAction(quoteId: string, extraId: string, typed:
 const matStatus = z.enum(["NEEDED", "ORDERED", "DELIVERED", "NOT_NEEDED"]);
 const matItem = z.object({ itemKey: z.string().min(1).max(600), stage: z.string().max(200), description: z.string().min(1).max(400), quantity: z.number().finite().min(0).max(1e7), unit: z.string().max(40) });
 async function needMaterials() { if (!(await materialsReady(db()))) throw new StoreError("Materials need the database update 20261118130000_admin_tools (run npx prisma migrate deploy)."); }
+
+/** Tick a job of a stage as done (or untick it); the stage's percentage – and the client's progress – follow. */
+export async function setTaskAction(quoteId: string, raw: unknown) {
+  return run(quoteId, async actor => {
+    const p = z.object({ stage: z.string().min(1).max(300), task: z.string().min(1).max(600), done: z.boolean() }).parse(raw);
+    await setTaskTick(db(), uuid.parse(quoteId), p.stage, p.task, p.done, actor);
+  });
+}
 
 /** Confirm one item or a whole stage: bought, delivered, not needed (or back to needed); supplier, cost and note too. */
 export async function setMaterialsAction(quoteId: string, raw: unknown) {

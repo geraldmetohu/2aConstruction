@@ -140,6 +140,9 @@ export const termsSchema = z.object({
   depositPercent: z.number().finite().min(0).max(50).default(10),
   /** Interim stage payments between the deposit and the final payment. */
   stagePayments: z.number().int().min(1).max(8).default(3),
+  /** BY_SIZE: the number of stage payments follows the job size, and jobs over £120k are paid stage by stage of the
+   *  work. Not set (quotes saved before this option) = the fixed number above. */
+  paymentPlan: z.enum(["BY_SIZE", "FIXED"]).optional(),
   finalPercent: z.number().finite().min(0).max(30).default(5),
   paymentDays: z.number().int().min(0).max(60).default(7),
   /** Days the price is held (30 by default). */
@@ -294,6 +297,7 @@ export function defaultTakeoffInput(): TakeoffInput {
     prelims: {},
     commercial: {},
     finishesByClient: true,
+    terms: { paymentPlan: "BY_SIZE" },
   });
 }
 

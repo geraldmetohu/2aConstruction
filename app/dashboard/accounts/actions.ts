@@ -7,6 +7,7 @@ import { accountByEmail, accountById, authReady, createAccount, createToken, rec
 import { db } from "@/app/lib/auth/session.server";
 import { sendInvite, sendResetEmail } from "@/app/lib/auth/emails.server";
 import { tradeKeys } from "@/app/lib/takeoff/schema";
+import { roleForTrade, upsertContact } from "@/app/lib/contacts/auto-contact";
 
 const role = z.enum(["CLIENT", "TRADE", "STAFF"]);
 const trade = z.enum(tradeKeys).nullable();
@@ -26,6 +27,8 @@ export async function inviteAccount(raw: unknown) {
     let a = await accountByEmail(d, v.email);
     if (!a) a = await createAccount(d, { email: v.email, name: v.name, role: v.role, trade: v.role === "TRADE" ? v.trade : null });
     else await updateAccount(d, a.id, { role: v.role, trade: v.role === "TRADE" ? v.trade : null, ...(v.name && !a.name ? { name: v.name } : {}) });
+    await upsertContact(d, { name: v.name || a!.name, email: v.email, role: v.role === "CLIENT" ? "client" : v.role === "TRADE" ? roleForTrade(v.trade ?? "") : "other",
+      note: v.role === "CLIENT" ? "Client – invited to the client portal" : v.role === "TRADE" ? "Trade – app account" : "Staff – app account" });
     if (await recentTokens(d, v.email) >= 5) throw new Error("Several emails were sent to this address in the last hour – wait a little.");
     const r = a!.passwordHash ? await sendResetEmail(v.email, await createToken(d, "RESET", v.email, a!.id))
       : await sendInvite(v.email, await createToken(d, "INVITE", v.email, a!.id), v.role, v.name || a!.name);

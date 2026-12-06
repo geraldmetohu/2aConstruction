@@ -390,7 +390,13 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 <Num label="Or fix the job length (weeks)" hint="0 = worked out from the work + extra time" int value={input.terms.programmeWeeks} onChange={v => setTerms({ programmeWeeks: Math.min(260, Math.max(0, v)) })} />
                 <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-neutral-700"><input type="checkbox" checked={input.terms.workSaturdays} onChange={e => setTerms({ workSaturdays: e.target.checked })} />Work Saturdays (never Sundays)</label>
                 <Num label="Deposit %" value={input.terms.depositPercent} onChange={v => setTerms({ depositPercent: v })} />
-                <Num label="Stage payments" int value={input.terms.stagePayments} onChange={v => setTerms({ stagePayments: v })} />
+                <label className="block text-xs font-semibold text-neutral-700">Stage payments
+                  <select className={field} value={input.terms.paymentPlan ?? "FIXED"} onChange={e => setTerms({ paymentPlan: e.target.value as "BY_SIZE" | "FIXED" })}>
+                    <option value="BY_SIZE">By job size (over £120k: one per stage of the work)</option>
+                    <option value="FIXED">A set number</option>
+                  </select>
+                  <span className="mt-0.5 block font-normal text-neutral-500">{(input.terms.paymentPlan ?? "FIXED") === "BY_SIZE" ? "Under £15k: 1 · £15–40k: 2 · £40–75k: 3 · £75–120k: 4 · over £120k: deposit, beams, roof structure, weatherproofing, first fix, plastering … handover" : "The number below, split by the value of the work"}</span></label>
+                {(input.terms.paymentPlan ?? "FIXED") === "FIXED" && <Num label="Number of stage payments" int value={input.terms.stagePayments} onChange={v => setTerms({ stagePayments: Math.min(8, Math.max(1, v)) })} />}
                 <Num label="Final payment %" value={input.terms.finalPercent} onChange={v => setTerms({ finalPercent: v })} />
                 <Num label="Pay invoices within (days)" int value={input.terms.paymentDays} onChange={v => setTerms({ paymentDays: v })} />
                 <Num label="Quote valid for (days)" hint="Price held – 30 days as standard" int value={input.terms.validityDays} onChange={v => setTerms({ validityDays: Math.min(365, Math.max(7, v)) })} />

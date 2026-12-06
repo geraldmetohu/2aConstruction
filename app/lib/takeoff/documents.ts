@@ -16,6 +16,8 @@ import { phaseLabels, ROOMS_SITE_AREA, workPhaseLabels, workPhaseOrder, type Sco
 import { renderSystemOptions } from "./modules/external";
 import type { QuoteLayout } from "./quote-format";
 import { buildSitePack, type SitePack } from "./site-pack";
+import { placeLine } from "./phases";
+import type { TakeoffLine } from "./types";
 
 const label = (opts: readonly (readonly [string, string])[], k: unknown) => opts.find(([v]) => v === k)?.[1] ?? String(k ?? "");
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -208,6 +210,54 @@ function scopeByStage(c: CustomerTakeoff, rows: ProgrammeRow[]) {
   return out.map((s, i) => ({ ...s, heading: `${i + 1}. ${s.heading}` }));
 }
 
+/** Jobs over this (inc VAT) are paid stage by stage of the work rather than in a few equal parts. */
+export const LARGE_JOB = 120000;
+/** Interim stage payments by job size (inc VAT), for quotes on the "by size" payment plan. */
+export function stagesForSize(gross: number): number {
+  return gross < 15000 ? 1 : gross < 40000 ? 2 : gross < 75000 ? 3 : 4;
+}
+const MILESTONE: Record<WorkPhase, string> = {
+  SITE_PREP: "Site set-up & strip-out", STRIP_OUT: "Site set-up & strip-out", GROUNDWORKS: "Groundworks & foundations", STRUCTURE: "Structure",
+  WEATHERPROOF: "Weatherproofing", FIRST_FIX: "First fix", PLASTERING: "Drylining & plastering", STAIRS: "Staircase", SECOND_FIX: "Second fix",
+  DECORATION: "Decoration", EXTERNAL: "Outside works", SNAGGING: "",
+};
+/**
+ * The payment stages of a large job: one per stage of the work, in programme order (deposit and final payment
+ * are added around them). Structure splits into beams / roof structure / floor structure. Stages worth under 4%
+ * of the interim money ride with the next one so nobody is invoiced for a few hundred pounds.
+ */
+export function workMilestones(c: CustomerTakeoff, work: ProgrammeRow[], netOf: (r: ProgrammeRow) => number): { label: string; rows: ProgrammeRow[]; net: number }[] {
+  const items = (c.scopeItems ?? []) as ScopeItem[];
+  const placeOf = (r: ProgrammeRow): { phase?: WorkPhase; process?: string } => {
+    const it = items.find(x => x.stage === r.stage && x.workPhase);
+    if (it) return { phase: it.workPhase, process: it.process };
+    try { return placeLine({ stage: r.stage, rateKey: "", description: r.label } as TakeoffLine); } catch { return {}; }
+  };
+  const labelOf = (r: ProgrammeRow) => {
+    const { phase, process = "" } = placeOf(r), text = `${process} ${r.label}`;
+    if (!phase) return /roof|tile|slate/i.test(text) ? "Weatherproofing" : "Building work";
+    if (phase === "STRUCTURE") return /beam|steel|opening|needle|column|padstone/i.test(text) ? "Beam preparation & installation" : /roof|dormer|rafter|mansard|gable/i.test(text) ? "Roof structure" : /floor|joist/i.test(text) ? "Floor structure" : "Structure & walls";
+    return MILESTONE[phase] || "";
+  };
+  const groups: { label: string; rows: ProgrammeRow[]; net: number }[] = [];
+  for (const r of work) {
+    if (/extra time/i.test(r.stage)) continue;
+    const label = labelOf(r);
+    if (!label) continue; // snagging & handover is the final payment
+    const g = groups.find(x => x.label === label);
+    if (g) { g.rows.push(r); g.net += netOf(r); } else groups.push({ label, rows: [r], net: netOf(r) });
+  }
+  const total = groups.reduce((s, g) => s + g.net, 0) || 1;
+  for (let i = 0; i < groups.length; i++) {
+    if (groups.length > 1 && groups[i].net / total < 0.04) {
+      const into = groups[i + 1] ?? groups[i - 1];
+      into.rows = i + 1 < groups.length ? [...groups[i].rows, ...into.rows] : [...into.rows, ...groups[i].rows]; into.net += groups[i].net;
+      groups.splice(i, 1); i--;
+    }
+  }
+  return groups.length ? groups : [{ label: "The works", rows: work, net: total }];
+}
+
 export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: ProgrammeRow[], issueDate: string): PaymentRow[] {
   const t = input.terms, gross = c.gross;
   const deposit = r2(gross * t.depositPercent / 100), final = r2(gross * t.finalPercent / 100);
@@ -215,11 +265,15 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
   const work = rows.filter(r => r.days > 0 && !/electrical testing/i.test(r.stage));
   const netOf = (r: ProgrammeRow) => c.sections.find(s => s.stage === r.stage)?.net ?? 0;
   const totalNet = work.reduce((s, r) => s + netOf(r), 0) || 1;
-  const n = Math.max(1, Math.min(t.stagePayments, work.length || 1));
+  // BY_SIZE: bigger jobs get more stage payments; over £120k one payment per stage of the work (beams, roof
+  // structure, weatherproofing, first fix, plastering …). Quotes saved before this option keep their fixed count.
+  const bySize = t.paymentPlan === "BY_SIZE";
+  const milestones = bySize && gross > LARGE_JOB ? workMilestones(c, work, netOf) : null;
+  const n = Math.max(1, Math.min(bySize ? stagesForSize(gross) : t.stagePayments, work.length || 1));
   const chunks: ProgrammeRow[][] = Array.from({ length: n }, () => []);
   let acc = 0;
-  for (const r of work) { const k = Math.min(n - 1, Math.floor((acc / totalNet) * n + 1e-9)); chunks[k].push(r); acc += netOf(r); }
-  const filled = chunks.filter(ch => ch.length);
+  if (!milestones) for (const r of work) { const k = Math.min(n - 1, Math.floor((acc / totalNet) * n + 1e-9)); chunks[k].push(r); acc += netOf(r); }
+  const filled = milestones ? milestones.map(m => m.rows) : chunks.filter(ch => ch.length);
   const out: PaymentRow[] = [];
   const start = t.startDate;
   if (deposit > 0) out.push({ n: 0, label: "Deposit", when: "On signing the contract, to book the start date and order long-lead materials", date: start ? (addDays(start, -7) > issueDate ? addDays(start, -7) : issueDate) : undefined, percent: t.depositPercent, amount: deposit, kind: "DEPOSIT" });
@@ -229,7 +283,10 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
     const amount = i === filled.length - 1 ? r2(middle - paid) : r2(middle * share);
     paid = r2(paid + amount);
     const lastRow = ch[ch.length - 1];
-    out.push({ n: 0, label: `Stage payment ${i + 1}`, when: `On completion of: ${ch.map(r => r.label).join(", ")}`, date: lastRow.end, percent: r2(amount / gross * 100), amount, kind: "STAGE", stages: ch.map(r => r.stage) });
+    const m = milestones?.[i];
+    const end = ch.reduce((a, r) => (r.end && (!a || r.end > a) ? r.end : a), lastRow.end);
+    out.push({ n: 0, label: m ? `Stage ${i + 1}: ${m.label}` : `Stage payment ${i + 1}`, when: m ? `On completion of ${m.label.toLowerCase()} (${ch.map(r => r.label).join(", ")})` : `On completion of: ${ch.map(r => r.label).join(", ")}`,
+      date: m ? end : lastRow.end, percent: r2(amount / gross * 100), amount, kind: "STAGE", stages: ch.map(r => r.stage) });
   });
   if (final > 0) {
     const end = rows.length ? rows[rows.length - 1].end : undefined;

@@ -94,6 +94,21 @@ export async function listJobs(db: Sql) {
 
 // ---------------------------------------------------------------- Stages
 
+// ---------------------------------------------------------------- Work ticked off (migration 20261206120000)
+export async function tasksReady(db: Sql) {
+  try { const [r] = await db.query<{ ok: boolean }>(`SELECT to_regclass('"TakeoffJobTask"') IS NOT NULL AS ok`); return !!r?.ok; } catch { return false; }
+}
+export async function listTaskTicks(db: Sql, quoteId: string): Promise<{ stage: string; task: string }[]> {
+  if (!(await tasksReady(db))) return [];
+  return db.query(`SELECT "stage", "task" FROM "TakeoffJobTask" WHERE "quoteId" = $1::uuid AND "done"`, [quoteId]);
+}
+/** Tick a job of a stage as done, or untick it (kept as a row marked not done – nothing is deleted). */
+export async function setTaskTick(db: Sql, quoteId: string, stage: string, task: string, done: boolean, actor: string) {
+  if (!(await tasksReady(db))) throw new StoreError("Ticking work off needs the database update 20261206120000_price_runs_notices (npx prisma migrate deploy).");
+  await db.query(`INSERT INTO "TakeoffJobTask" ("quoteId", "stage", "task", "done", "doneBy") VALUES ($1::uuid, $2, $3, $4::boolean, $5)
+    ON CONFLICT ("quoteId", "stage", "task") DO UPDATE SET "done" = EXCLUDED."done", "doneBy" = EXCLUDED."doneBy", "doneAt" = now()`, [quoteId, stage.slice(0, 300), task.slice(0, 600), done, actor]);
+}
+
 export async function listStages(db: Sql, quoteId: string) {
   return db.query<StageRow>(`SELECT "stage", "status", "percent", "note", "updatedBy", "updatedAt" FROM "TakeoffJobStage" WHERE "quoteId" = $1::uuid`, [quoteId]);
 }

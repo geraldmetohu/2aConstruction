@@ -3,13 +3,14 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Banknote, Pin, Boxes, FolderKanban, Sparkles, Camera, CircleCheck, ClipboardCheck, ClipboardList, Receipt, UserCog, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Search, HardHat, LogIn, LogOut, Mail, MapPin, MessageSquare, Package, Phone, Printer, Send, Star, Trash2, TriangleAlert, Users, X,
+  ListOrdered, ArrowDown, ArrowLeft, ArrowUp, Banknote, Pin, Boxes, FolderKanban, Sparkles, Camera, CircleCheck, ClipboardCheck, ClipboardList, Receipt, UserCog, ExternalLink, Eye, EyeOff, FileText, FolderOpen, Search, HardHat, LogIn, LogOut, Mail, MapPin, MessageSquare, Package, Phone, Printer, Send, Star, Trash2, TriangleAlert, Users, X,
 } from "lucide-react";
 import { UploadDropzone } from "@/app/lib/uploadthing";
 import type { DueRow, OrderNeed, PayOwed, StageProgress, SupplyNeed } from "@/app/lib/takeoff/jobs";
 import { daysWorked, outOfPhase } from "@/app/lib/takeoff/jobs";
 import type { ExtraRow } from "@/app/lib/takeoff/extras-store";
 import type { MaterialItem, MaterialStage, MaterialStatus } from "@/app/lib/takeoff/materials";
+import type { PlanMaterial, WorkPlan } from "@/app/lib/takeoff/work-plan";
 import { DOC_CATEGORIES, docCategoryLabel, type DocCategory } from "@/app/lib/takeoff/doc-categories";
 import { docKinds } from "@/app/componets/takeoff/QuoteDocuments";
 import { SnagList, type SnagView } from "@/app/componets/takeoff/SnagList";
@@ -19,7 +20,7 @@ import type { ActionRow, CheckInRow, ClientContact, ExpenseRow, JobEvent, JobSta
 import {
   addClientActionAction, addExpenseAction, addPhotosAction, adminCheckInAction, assignWorkerAction, postMessageAction, rateWorkerAction, recordPaymentAction, reviewPaymentAction,
   addDocumentsAction, addSnagAction, issueInvoiceAction, resendInvoiceAction, saveClientInfoAction, setManagerAction, setSnagAction, setClientActionStatusAction, updateDocumentAction, reorderDocumentsAction, setOrderAction, setStageAction, setSupplyAction, updateJobAction, updatePhotoAction, voidExpenseAction, addExtraAction, removeExtraAction,
-  setMaterialsAction, addExtraMaterialAction, removeExtraMaterialAction,
+  setMaterialsAction, addExtraMaterialAction, removeExtraMaterialAction, setTaskAction,
   saveProfessionalAction, removeProfessionalAction, shareDocumentsAction, priceLibraryJobAction,
 } from "../actions";
 import { PriceListPicker } from "@/app/componets/takeoff/PriceListPicker";
@@ -31,6 +32,8 @@ import { PRO_ROLES, proRoleLabel } from "@/app/lib/takeoff/professional-roles";
 type Iso<T, K extends keyof T> = Omit<T, K> & { [P in K]: string };
 type WorkerLite = { id: string; name: string; trade: string; kind: string; payBasis: "DAY" | "JOB"; dayRate: number | null; phone: string; email: string; rating: number | null; active: boolean };
 export interface JobView {
+  /** Internal step-by-step plan and the order-by list. */
+  plan: WorkPlan;
   quoteId: string; reference: string; status: string; clientName: string; clientEmail: string; siteAddress: string; jobStatus: JobStatus; startDate: string; contacts: ClientContact[]; accessNotes: string; phone: string;
   progress: { stages: StageProgress[]; percent: number; behind: number };
   events: Iso<JobEvent, "createdAt">[]; photos: { id: string; url: string; caption: string; stage: string; visibleToClient: boolean; favourite: boolean; createdAt: string }[];
@@ -67,7 +70,7 @@ const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric"
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
 const input = "w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm";
 const btn = "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold disabled:opacity-40";
-const TABS = [["manage", "Manage", FolderKanban], ["progress", "Progress", ClipboardList], ["photos", "Photos", Camera], ["documents", "Documents", FileText], ["client", "Client", MessageSquare], ["money", "Money", Banknote], ["snags", "Snagging", ClipboardCheck], ["team", "Team", Users], ["materials", "Materials", Boxes], ["orders", "Orders", Package], ["extras", "Free extras", Sparkles]] as const;
+const TABS = [["manage", "Manage", FolderKanban], ["plan", "Work plan", ListOrdered], ["progress", "Progress", ClipboardList], ["photos", "Photos", Camera], ["documents", "Documents", FileText], ["client", "Client", MessageSquare], ["money", "Money", Banknote], ["snags", "Snagging", ClipboardCheck], ["team", "Team", Users], ["materials", "Materials", Boxes], ["orders", "Orders", Package], ["extras", "Free extras", Sparkles]] as const;
 type Tab = (typeof TABS)[number][0];
 const stateTone: Record<DueRow["state"], string> = { PAID: "bg-emerald-100 text-emerald-800", PART_PAID: "bg-sky-100 text-sky-800", DUE: "bg-amber-100 text-amber-800", OVERDUE: "bg-red-100 text-red-800", UPCOMING: "bg-neutral-100 text-neutral-700" };
 
@@ -118,9 +121,11 @@ export function JobWorkspace({ job: j, initialTab }: { job: JobView; initialTab?
         {TABS.map(([k, l, Icon]) => <button key={k} onClick={() => setTab(k)} className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 ${tab === k ? "bg-white shadow" : "text-neutral-600"}`}><Icon className="h-4 w-4" />{l}
           {k === "client" && openRequests > 0 && <span className="rounded-full bg-amber-500 px-1.5 text-[10px] text-white">{openRequests}</span>}
           {k === "money" && j.money.reported > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[10px] text-white">!</span>}
+          {k === "plan" && j.plan.orderNow > 0 && <span className={`rounded-full px-1.5 text-[10px] text-white ${j.plan.late ? "bg-red-500" : "bg-amber-500"}`}>{j.plan.orderNow}</span>}
           {k === "orders" && j.toOrder.some(o => !o.ordered) && <span className="rounded-full bg-red-500 px-1.5 text-[10px] text-white">{j.toOrder.filter(o => !o.ordered).length}</span>}</button>)}
       </nav>
       {tab === "manage" && <ManageTab {...p} go={setTab} />}
+      {tab === "plan" && <PlanTab {...p} />}
       {tab === "progress" && <ProgressTab {...p} />}
       {tab === "photos" && <PhotosTab {...p} />}
       {tab === "documents" && <DocumentsTab {...p} />}
@@ -784,6 +789,85 @@ function TeamRow({ t, j, act, busy }: { t: JobView["team"][number] } & P) {
 
 const M_LABEL: Record<MaterialStatus, string> = { NEEDED: "To buy", ORDERED: "Bought", DELIVERED: "Delivered", NOT_NEEDED: "Not needed" };
 const M_TONE: Record<MaterialStatus, string> = { NEEDED: "bg-amber-100 text-amber-900", ORDERED: "bg-sky-100 text-sky-800", DELIVERED: "bg-emerald-100 text-emerald-800", NOT_NEEDED: "bg-neutral-100 text-neutral-500" };
+
+// ---------------------------------------------------------------- Work plan (internal)
+const leadTone = (m: PlanMaterial) => m.status !== "NEEDED" ? "bg-emerald-100 text-emerald-800" : m.daysLeft === undefined ? "bg-neutral-100 text-neutral-600" : m.daysLeft < 0 ? "bg-red-100 text-red-800" : m.daysLeft <= 5 ? "bg-amber-100 text-amber-900" : "bg-neutral-100 text-neutral-600";
+const leadText = (m: PlanMaterial) => m.status === "ORDERED" ? "Bought" : m.status === "DELIVERED" ? "Delivered" : m.status === "NOT_NEEDED" ? "Not needed"
+  : m.daysLeft === undefined ? `${m.lead.days} working days before day ${m.neededDay}` : m.daysLeft < 0 ? `Late – order by ${dm(m.orderBy)}` : m.daysLeft === 0 ? "Order today" : `Order by ${dm(m.orderBy)} (${m.daysLeft} working day${m.daysLeft > 1 ? "s" : ""})`;
+
+function PlanTab({ j, act, busy }: P) {
+  const [view, setView] = useState<"steps" | "orders">("steps");
+  const [open, setOpen] = useState<string | null>(null);
+  const plan = j.plan;
+  const mark = (m: PlanMaterial, status: MaterialStatus) => act(() => setMaterialsAction(j.quoteId, { items: [{ itemKey: m.key, stage: m.stage, description: m.description, quantity: m.quantity, unit: m.unit }], patch: { status } }),
+    status === "ORDERED" ? `${m.description} marked bought.` : status === "DELIVERED" ? `${m.description} marked delivered.` : undefined);
+  const Mat = ({ m, showStage }: { m: PlanMaterial; showStage?: boolean }) => (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+      <span className="min-w-0 flex-1"><span className="font-semibold">{m.description}</span> <span className="text-neutral-500">· {m.quantity.toLocaleString("en-GB")} {m.unit}{showStage ? ` · step ${m.step}: ${m.stageLabel}` : ""}</span>
+        {m.lead.days >= 5 && <span className="block text-xs text-neutral-500">{m.lead.days} working days – {m.lead.why}</span>}</span>
+      <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${leadTone(m)}`}>{leadText(m)}</span>
+      {j.materialsOn && m.status === "NEEDED" && <span className="flex gap-1 print:hidden">
+        <button disabled={busy} onClick={() => mark(m, "ORDERED")} className={`${btn} border`}>Bought</button>
+        <button disabled={busy} onClick={() => mark(m, "DELIVERED")} className={`${btn} border`}>Delivered</button></span>}
+    </li>);
+  if (!plan.steps.length) return <p className="rounded-lg bg-neutral-50 px-4 py-3 text-sm text-neutral-600">No programme on this quote yet – the plan appears once the quote has stages with days.</p>;
+  const toOrder = plan.orderList.filter(m => m.status === "NEEDED");
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-4">
+        {[["Steps", plan.steps.length], ["Materials to order", toOrder.length], ["Order in the next 5 days", plan.orderNow], ["Late", plan.late]].map(([k, v]) => (
+          <div key={k as string} className={`rounded-xl border bg-white p-3 ${k === "Late" && plan.late ? "border-red-300" : k === "Order in the next 5 days" && plan.orderNow ? "border-amber-300" : ""}`}><p className="text-[11px] font-bold uppercase tracking-wide text-neutral-500">{k}</p><p className="text-xl font-black">{v}</p></div>))}
+      </div>
+      {!plan.dated && <p className="rounded-lg bg-sky-50 px-4 py-2 text-sm text-sky-900">Set the start date above to turn the order-by days into real dates.</p>}
+      <p className="text-xs text-neutral-500">Each stage&apos;s percentage moves as you tick its jobs done and mark its materials bought (by value). At 100% the stage is done: the client sees it in their portal and its stage payment falls due.</p>
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <button onClick={() => setView("steps")} className={`${btn} ${view === "steps" ? "bg-neutral-950 text-white" : "border"}`}>Step by step</button>
+        <button onClick={() => setView("orders")} className={`${btn} ${view === "orders" ? "bg-neutral-950 text-white" : "border"}`}>What to order, by date</button>
+        <button onClick={() => window.print()} className={`${btn} border`}><Printer className="h-3.5 w-3.5" />Print</button>
+      </div>
+      {view === "orders" ? (
+        <Card title="Materials in the order you need to buy them" right={<span className="text-xs text-neutral-500">Longest lead times first, then by the stage they are for</span>}>
+          <ul className="divide-y">{plan.orderList.map(m => <Mat key={m.key} m={m} showStage />)}</ul>
+        </Card>
+      ) : (
+        <ol className="space-y-3">
+          {plan.steps.map(s => {
+            const isOpen = open === s.stage || open === "all";
+            const due = s.materials.filter(m => m.status === "NEEDED");
+            return (
+              <li key={s.stage} className="rounded-2xl border bg-white">
+                <button type="button" onClick={() => setOpen(isOpen ? null : s.stage)} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left">
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-black ${s.status === "DONE" ? "bg-emerald-500 text-white" : s.status === "IN_PROGRESS" ? "bg-amber-500 text-white" : "bg-neutral-200"}`}>{s.status === "DONE" ? <CircleCheck className="h-4 w-4" /> : s.n}</span>
+                  <span className="min-w-0 flex-1"><span className="block font-bold">{s.label}</span>
+                    <span className="text-xs text-neutral-500">{s.start ? `${dm(s.start)} – ${dm(s.end)}` : `Day ${s.startDay}–${s.endDay}`} · {s.days} day{s.days === 1 ? "" : "s"}{s.trades.length ? ` · ${s.trades.map(t => `${t.people > 1 ? `${t.people} × ` : ""}${t.name}`).join(", ")}` : ""}</span></span>
+                  {due.length > 0 && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">{due.length} to order</span>}
+                  <span className="flex w-28 items-center gap-1.5 text-xs font-bold tabular-nums"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-200"><span className={`block h-full rounded-full ${s.percent >= 100 ? "bg-emerald-500" : "bg-amber-500"}`} style={{ width: `${s.percent}%` }} /></span>{s.percent}%</span>
+                </button>
+                {isOpen && <div className="grid gap-4 border-t px-4 py-3 md:grid-cols-2">
+                  <div>
+                    {s.before.length > 0 && <><p className="text-xs font-bold uppercase tracking-wide text-neutral-500">Before it starts</p><ul className="mb-3 mt-1 list-disc space-y-1 pl-5 text-sm">{s.before.map(b => <li key={b}>{b}</li>)}</ul></>}
+                    <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">The work <span className="font-normal normal-case">– tick each job when it is done</span></p>
+                    <ul className="mt-1 space-y-1 text-sm">{s.tasks.map(t => { const ok = s.done.includes(t); return (
+                      <li key={t}><label className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" checked={ok} disabled={busy}
+                        onChange={e => act(() => setTaskAction(j.quoteId, { stage: s.stage, task: t, done: e.target.checked }))} /><span className={ok ? "text-neutral-400 line-through" : ""}>{t}</span></label></li>); })}</ul>
+                    {s.trades.length > 0 && <p className="mt-3 text-xs text-neutral-500">{s.trades.map(t => `${t.name}: ${t.people} ${t.people > 1 ? "people" : "person"}, ${t.days} day${t.days === 1 ? "" : "s"}`).join(" · ")}</p>}
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">Materials for this step</p>
+                    {s.materials.length ? <ul className="divide-y">{s.materials.map(m => <Mat key={m.key} m={m} />)}</ul> : <p className="mt-1 text-sm text-neutral-500">Nothing to buy – labour only.</p>}
+                  </div>
+                </div>}
+              </li>
+            );
+          })}
+          <li className="print:hidden"><button onClick={() => setOpen(open === "all" ? null : "all")} className={`${btn} border`}>{open === "all" ? "Close all steps" : "Open all steps"}</button></li>
+        </ol>
+      )}
+      {plan.holdPoints.length > 0 && <Card title="Hold points – inspections and sign-offs the programme waits on"><ul className="list-disc space-y-1 pl-5 text-sm">{plan.holdPoints.map(h => <li key={h}>{h}</li>)}</ul></Card>}
+    </div>
+  );
+}
+
 const ST_LABEL = { DONE: "Stage done", IN_PROGRESS: "In progress", NOT_STARTED: "Not started" } as const;
 const ref = (i: MaterialItem) => ({ itemKey: i.itemKey, stage: i.stage, description: i.description, quantity: i.quantity, unit: i.unit });
 

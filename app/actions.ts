@@ -8,6 +8,7 @@ import { bannerSchema, beforeafterSchema, ProjectSchema, ContactSchema, heroVide
 import { prisma } from "./lib/db";
 import { prismaDb } from "./lib/takeoff/store";
 import { recordConsent } from "./lib/marketing/contacts";
+import { upsertContact } from "./lib/contacts/auto-contact";
 import { officeInbox, sendMail } from "@/app/lib/takeoff/mail.server";
 import { headers } from "next/headers";
 import { deleteFile } from "./api/uploadthing/delete-file";
@@ -359,6 +360,8 @@ export async function sendContact(prevState: any, formData: FormData) {
   if (!name || !email || !message) {
     return { ok: false, message: "Please fill in your name, email, and message." };
   }
+
+  await upsertContact(prismaDb(prisma), { name, email, phone, role: "client", note: `Website enquiry: ${message.slice(0, 120)}` });
 
   // Build email contents
   const text = [
@@ -887,6 +890,9 @@ export async function submitEstimator(formData: FormData) {
         project: client.projects[0],
       };
     });
+
+    // Everyone who uses the estimator goes into Contacts (updated, not duplicated, if they are already there).
+    await upsertContact(prismaDb(prisma), { name: fullName, email, phone, address, role: "client", note: `Estimator enquiry – ${projectType}${budgetRange ? `, ${budgetRange}` : ""}` });
 
     // Marketing is a separate, optional "yes" (agreeing to the terms isn't consent to marketing).
     if (formData.get("newsOptIn") === "on") {

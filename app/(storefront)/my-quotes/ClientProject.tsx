@@ -226,6 +226,8 @@ function Overview({ v, todo, openActions, toOrder, due, current, go }: {
           <ol className="relative mt-4 space-y-0">
             {v.progress.stages.map((s, i) => {
               const on = s.status === "IN_PROGRESS", ok = s.status === "DONE", last = i === v.progress.stages.length - 1;
+              // The stage payment that falls due when this stage is finished.
+              const pay = v.money.rows.find(r => r.kind === "STAGE" && r.stages?.length && r.stages[r.stages.length - 1] === s.stage) ?? (last ? v.money.rows.find(r => r.kind === "FINAL") : undefined);
               return (
                 <li key={s.stage} className="relative flex gap-3 pb-4">
                   {!last && <span aria-hidden className={`absolute left-[15px] top-8 h-[calc(100%-1.5rem)] w-0.5 ${ok ? "bg-emerald-400" : "bg-neutral-200"}`} />}
@@ -234,7 +236,9 @@ function Overview({ v, todo, openActions, toOrder, due, current, go }: {
                   <div className="min-w-0 flex-1 pt-1">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-2"><span className={`text-sm font-semibold ${ok ? "text-neutral-500" : "text-[#071a33]"}`}>{s.label}{on && <span className="ml-2 rounded-full bg-[#f5b400]/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#8a6500]">Now</span>}{s.late && !ok && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold uppercase text-red-700">Behind</span>}</span>
                       <span className="text-xs text-neutral-500">{s.start ? (s.start === s.end ? day(s.start) : `${day(s.start)} – ${day(s.end!)}`) : ""}</span></div>
-                    {on && <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-100"><div className="h-full rounded-full bg-[#f5b400]" style={{ width: `${s.percent}%` }} /></div>}
+                    {!ok && s.percent > 0 && <div className="mt-1.5 flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-100"><div className="h-full rounded-full bg-[#f5b400] transition-all duration-700" style={{ width: `${s.percent}%` }} /></div><span className="text-[11px] font-bold tabular-nums text-[#8a6500]">{s.percent}%</span></div>}
+                    {pay && <p className={`mt-1 inline-flex flex-wrap items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${pay.state === "PAID" ? "bg-emerald-50 text-emerald-800" : ok || pay.state === "DUE" || pay.state === "OVERDUE" ? "bg-amber-50 text-amber-900" : "bg-neutral-100 text-neutral-600"}`}>
+                      <Banknote className="h-3 w-3" />{pay.label} · {gbp(pay.amount)} – {pay.state === "PAID" ? "paid, thank you" : pay.state === "PART_PAID" ? `${gbp(pay.balance)} left to pay` : ok || pay.state === "DUE" || pay.state === "OVERDUE" ? "due now this stage is finished" : "due when this stage is finished"}</p>}
                     {s.note && <p className="mt-0.5 text-xs text-neutral-600">{s.note}</p>}
                   </div>
                 </li>

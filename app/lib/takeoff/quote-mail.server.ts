@@ -13,7 +13,10 @@ async function safe(fn: () => Promise<{ sent: boolean; reason?: string }>) {
   try { return await fn(); } catch (e) { console.error("[quote-mail]", e); return { sent: false, reason: "Email failed." }; }
 }
 
-export function emailQuoteSent(q: { quoteId: string; reference: string; clientName: string; clientEmail: string; pdf?: Buffer | null }) {
+/** Opens "choose your password" for the client's account, then their quote. */
+const inviteLink = (token: string, quoteId: string) => `${siteUrl() || "https://2aconstruction.co.uk"}/verify-email?token=${encodeURIComponent(token)}&next=${encodeURIComponent(`/my-quotes/${quoteId}`)}`;
+
+export function emailQuoteSent(q: { quoteId: string; reference: string; clientName: string; clientEmail: string; pdf?: Buffer | null; invite?: string | null }) {
   return safe(() => sendMail({
     to: q.clientEmail,
     ...(q.pdf ? { attachments: [{ filename: `Quotation ${q.reference}.pdf`, content: q.pdf, contentType: "application/pdf" }] } : {}),
@@ -23,10 +26,12 @@ export function emailQuoteSent(q: { quoteId: string; reference: string; clientNa
       paragraphs: [
         "Thank you for inviting us to quote. Your quotation is attached as a PDF, and the full version – with your contract, guarantee and health & safety documents – is waiting in your private client area.",
         "You can read the price breakdown and scope of works, choose your finishes and see the new price straight away, then accept online when you're happy.",
-        `Sign in or create an account with this email address (${q.clientEmail}) to open it.`,
-      ],
-      button: { label: "View my quotation", url: link(q.quoteId) },
-      footnote: `Reference ${q.reference}. Any questions, just reply to this email or give us a call. Now and then we may email you news and seasonal offers from 2A Construction – every email has a one-click unsubscribe, or just reply “no marketing”.`,
+        q.invite ? `We've made your client account with this email address (${q.clientEmail}). Press the button, choose a password, and your quotation opens – from then on you just sign in with your email and password (your phone or browser can save it).`
+          : `Sign in with this email address (${q.clientEmail}) to open it.`,
+        q.invite ? "Once you accept, the same place shows your project as it happens: each stage, how far along it is, photos from site and the stage payments." : "",
+      ].filter(Boolean),
+      button: q.invite ? { label: "Set my password & view my quotation", url: inviteLink(q.invite, q.quoteId) } : { label: "View my quotation", url: link(q.quoteId) },
+      footnote: `Reference ${q.reference}.${q.invite ? ` The password link works for 7 days – after that, use "Forgot password" on the sign-in page, or sign in with a link sent to your email.` : ""} Any questions, just reply to this email or give us a call. Now and then we may email you news and seasonal offers from 2A Construction – every email has a one-click unsubscribe, or just reply “no marketing”.`,
     }),
   }));
 }

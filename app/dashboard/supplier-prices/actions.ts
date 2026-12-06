@@ -9,6 +9,8 @@ import { priceSourceOf } from "@/app/lib/takeoff/price-sources";
 import { countLinksDue, latestRateSet, saveRateSet, listSuggestions, prismaDb, recordObservation, storageReady, suggestionsReady, upsertLink, listLinks, StoreError, type SupplierCode } from "@/app/lib/takeoff/store";
 import { findProduct, monthlyPriceRun, refreshSupplierPrices } from "@/app/lib/takeoff/supplier.server";
 import { SUPPLIER_IDS, supplierHome, supplierName, validSupplierUrl, type SupplierId } from "@/app/lib/takeoff/supplier-parse";
+import { latestRun, priceRunsReady, runPercent, startRun, type PriceRun } from "@/app/lib/takeoff/price-run";
+import { driveRunLater } from "@/app/lib/takeoff/price-run.server";
 
 const supplier = z.enum(SUPPLIER_IDS as [SupplierId, ...SupplierId[]]);
 const linkSchema = z.object({
@@ -73,6 +75,36 @@ export async function updateStep(startedAt: string, retry = false) {
     const left = await countLinksDue(db, Math.max(0, (Date.now() - start) / 3_600_000), retry);
     if (left === 0) done();
     return { ok: true as const, checked: r.checked, updated: r.ok, left, failed: r.results.filter(x => !x.ok).map(x => `${x.rateKey} (${supplierName(x.supplier)}): ${x.error}`) };
+  } catch (e) { return { ok: false as const, message: msg(e) }; }
+}
+
+const runView = (r: PriceRun | null) => r && { ...r, percent: runPercent(r) };
+
+/**
+ * Update prices now, in the background: starts a run (or carries on the one going) and returns at once. The run reads
+ * 50 products at a time, step after step, with nobody needing to keep the page open, and posts a notice at 100%.
+ */
+export async function startPriceRun() {
+  try {
+    const actor = await requireCatalogueAdmin();
+    const db = await ready();
+    if (!(await priceRunsReady(db))) throw new StoreError("Background updates need migration 20261206120000_price_runs_notices (npx prisma migrate deploy). Until then the page reads them while it stays open.");
+    const { run, started } = await startRun(db, actor);
+    driveRunLater(run.id);
+    return { ok: true as const, started, run: runView(run) };
+  } catch (e) { return { ok: false as const, message: msg(e) }; }
+}
+
+/** Where the background run is. A run nobody has moved on for 3 minutes (no cron secret set) is moved on from here. */
+export async function priceRunStatus() {
+  try {
+    await requireCatalogueAdmin();
+    const db = await ready();
+    if (!(await priceRunsReady(db))) return { ok: true as const, ready: false, run: null };
+    const run = await latestRun(db);
+    if (run?.status === "RUNNING" && (!run.lastStepAt || Date.now() - new Date(run.lastStepAt).getTime() > 180_000)) driveRunLater(run.id);
+    if (run && run.status !== "RUNNING") done();
+    return { ok: true as const, ready: true, run: runView(run) };
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }
 

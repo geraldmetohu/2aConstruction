@@ -171,11 +171,12 @@ export function ForgotForm() {
 
 // ---------------------------------------------------------------- Choose a password (verify / invite / reset)
 
-export function ChoosePasswordForm({ token, email, rules, cta = "Save password & sign in" }: { token: string; email: string; rules: string; cta?: string }) {
+export function ChoosePasswordForm({ token, email, rules, cta = "Save password & sign in", next }: { token: string; email: string; rules: string; cta?: string; next?: string }) {
   const [state, action] = useActionState(choosePassword, {});
   return (
     <form action={action} className="space-y-4" noValidate>
       <input type="hidden" name="token" value={token} />
+      {next && <input type="hidden" name="next" value={next} />}
       <Message state={state} />
       {/* The email sits next to the new password so the password manager saves both together. */}
       <Field id="email" label="Email"><EmailInput defaultValue={email} readOnly /></Field>

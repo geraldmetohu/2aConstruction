@@ -11,6 +11,9 @@ import { resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
 import { latestRateSet } from "@/app/lib/takeoff/store";
 import { customItemSchema } from "@/app/lib/takeoff/schema";
 import { priceList, savedJobsList } from "@/app/lib/takeoff/price-list";
+import { workPlan } from "@/app/lib/takeoff/work-plan";
+import { defaultRateBook } from "@/app/lib/takeoff/ratebook";
+import type { RateBook } from "@/app/lib/takeoff/types";
 
 export const metadata: Metadata = { title: "Job" };
 export const dynamic = "force-dynamic";
@@ -29,7 +32,14 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     latestRateSet(db()).then(r => z.array(customItemSchema).catch([]).parse((r?.overrides as { savedJobs?: unknown } | null)?.savedJobs ?? [])).catch(() => [])]);
   // For variations: anything from the price list or your saved jobs, priced with this job's margins.
   const variationList = [...savedJobsList(savedJobs), ...(rates ? priceList(rates) : [])];
+  // Internal work plan: stage by stage, and every material by the date it has to be ordered.
+  const tradeBook: RateBook["trades"] = rates?.trades ?? defaultRateBook.trades;
+  const tradeNames = Object.fromEntries(Object.entries(tradeBook).map(([k, t]) => [k, t.name]));
+  const plan = workPlan(a.result.lines, job.docs.programme, { today: job.today, tradeNames, holdPoints: a.result.holdPoints, materials: a.materials,
+    stageStatus: Object.fromEntries(job.progress.stages.map(st => [st.stage, st.status])), ticks: a.ticks,
+    stagePercent: Object.fromEntries(job.progress.stages.map(st => [st.stage, st.percent])) });
   return <JobWorkspace initialTab={tab} job={{
+    plan,
     quoteId: id, reference: job.quote.reference, status: job.quote.status, clientName: job.quote.clientName, clientEmail: job.quote.clientEmail, siteAddress: job.quote.siteAddress,
     jobStatus: job.job.status, startDate: job.job.startDate ?? job.input.terms.startDate ?? "", contacts: job.job.clientContacts, accessNotes: job.job.accessNotes, phone: job.input.terms.clientPhone,
     progress: job.progress, events: job.events.map(e => ({ ...e, createdAt: new Date(e.createdAt).toISOString() })),

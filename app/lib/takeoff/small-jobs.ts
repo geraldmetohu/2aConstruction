@@ -161,7 +161,7 @@ const J: SmallJob[] = [
     } },
   { id: "structural_opening", label: "Remove a load-bearing wall (steel beam)", group: "Walls & partitions", keywords: "knock through load bearing wall steel beam rsj opening open plan structural", dusty: true, structural: true,
     description: "Structural opening: props and needles, steel beam on padstones, dry-pack, fire protection and making good. To the engineer's design.",
-    fields: [m("width", "Opening width", 3, 12), pick("beam", "Steel", [["beam_152x89", "152 × 89 UB"], ["beam_178x102", "178 × 102 UB"], ["beam_203x133", "203 × 133 UB"], ["beam_152x152", "152 × 152 UC"], ["beam_203x203", "203 × 203 UC"], ["beam_254x146", "254 × 146 UB"]], "beam_203x133"),
+    fields: [m("width", "Opening width", 3, 12), pick("beam", "Steel", [["beam_152x89", "152 × 89 UB"], ["beam_178x102", "178 × 102 UB"], ["ub_203x102x23", "203 × 102 × 23 UB"], ["beam_203x133", "203 × 133 × 25 UB"], ["ub_203x133x30", "203 × 133 × 30 UB"], ["beam_152x152", "152 × 152 × 23 UC"], ["uc_152x152x30", "152 × 152 × 30 UC"], ["beam_203x203", "203 × 203 × 46 UC"], ["beam_254x146", "254 × 146 × 31 UB"], ["ub_254x146x37", "254 × 146 × 37 UB"], ["ub_305x165x40", "305 × 165 × 40 UB"], ["ub_356x171x45", "356 × 171 × 45 UB"], ["ub_406x178x54", "406 × 178 × 54 UB"], ["pfc_150x75", "150 × 75 PFC (channel)"], ["glulam_115x270", "Glulam 115 × 270"], ["lvl_45x240", "LVL 45 × 240"]], "beam_203x133"),
       pick("bearing", "Bearings", [["padstone", "Precast padstones"], ["padstone_cast_mix", "Cast-in padstones"]]), yes("fireProtect", "Fire-board the steel"), cnt("skips", "Skips", 1, 10)],
     build(ctx, v) {
       const W = n(v, "width"), beam = qty2(W + 0.3), S = "Structural", label = `${fmt(W)} m opening`;
@@ -849,10 +849,27 @@ const J: SmallJob[] = [
     description: "Traditional mass-concrete underpinning in 1 m bays with dry pack; engineer's design and Building Control.",
     fields: [m("length", "Wall length", 4, 40), m("depth", "Depth below existing", 1, 3)],
     build(ctx, v) { const S = "Groundworks", L = qty2(n(v, "length")), d = n(v, "depth"); ctx.material(S, "concrete_c25", qty2(L * d * 0.6), `${fmt(L)} m × ${fmt(d)} m × 0.6 m`); ctx.material(S, "dry_pack", ceil(L * 2), `${fmt(L)} m × 2 bags`); ctx.labour(S, "underpin", L, `${fmt(L)} m`); spoil(ctx, S, L * d * 0.8, "dig"); skipLine(ctx, "Waste", ceil(L * d * 0.8 / 5)); ctx.material(S, "structural_engineer", 1, "design"); ctx.material(S, "building_control", 1, "1"); } },
-  { id: "steel_column", label: "Steel column & pad foundation", group: "Damp & structure", keywords: "steel post column pad foundation support beam", structural: true,
-    description: "Dig and pour a pad, erect a steel column with base and cap plates, fire protected.",
-    fields: [cnt("count", "Columns", 1, 6)],
-    build(ctx, v) { const S = "Structure", c = n(v, "count"); ctx.material(S, "concrete_c25", qty2(c * 0.6), `${c} × 0.6 m³`); ctx.labour(S, "pad_foundation", c, `${c}`); ctx.material(S, "steel_column", c, `${c}`); ctx.labour(S, "column_fit", c, `${c}`); } },
+  { id: "steel_column", label: "Steel column & pad foundation", group: "Structural", keywords: "steel post column pad foundation support beam shs uc box section cap plate base plate", structural: true,
+    description: "Dig and pour a pad, erect a steel column (box section or UC) with a base plate and a cap plate of the size and thickness the engineer specifies, bolted down and fire protected.",
+    fields: [cnt("count", "Columns", 1, 6), m("height", "Column height", 2.4, 6),
+      pick("section", "Column", [["shs_100x100x5", "SHS 100 × 100 × 5"], ["shs_80x80x5", "SHS 80 × 80 × 5"], ["shs_90x90x5", "SHS 90 × 90 × 5"], ["shs_100x100x6_3", "SHS 100 × 100 × 6.3"], ["shs_120x120x6_3", "SHS 120 × 120 × 6.3"],
+        ["shs_150x150x6_3", "SHS 150 × 150 × 6.3"], ["shs_150x150x8", "SHS 150 × 150 × 8"], ["beam_152x152", "UC 152 × 152 × 23"], ["uc_152x152x30", "UC 152 × 152 × 30"], ["beam_203x203", "UC 203 × 203 × 46"]], "shs_100x100x5"),
+      pick("baseSize", "Base plate (bottom)", [["150", "150 × 150"], ["200", "200 × 200"], ["250", "250 × 250"], ["300", "300 × 300"], ["NONE", "No base plate"]], "250"),
+      pick("baseT", "Base plate thickness", [["8", "8 mm"], ["10", "10 mm"], ["12", "12 mm"], ["15", "15 mm"], ["20", "20 mm"], ["25", "25 mm"]], "15"),
+      pick("capSize", "Cap plate (top)", [["150", "150 × 150"], ["200", "200 × 200"], ["250", "250 × 250"], ["300", "300 × 300"], ["NONE", "No cap plate"]], "200"),
+      pick("capT", "Cap plate thickness", [["8", "8 mm"], ["10", "10 mm"], ["12", "12 mm"], ["15", "15 mm"], ["20", "20 mm"], ["25", "25 mm"]], "12"),
+      yes("pad", "Pad foundation (dig & pour)", true), yes("fire", "Fire protection (boxed in fire board)", true)],
+    build(ctx, v) {
+      const S = "Structure", c = n(v, "count"), h = n(v, "height");
+      if (b(v, "pad")) { ctx.material(S, "concrete_c25", qty2(c * 0.6), `${c} × 0.6 m³ pad`); ctx.labour(S, "pad_foundation", c, `${c}`); }
+      ctx.material(S, s(v, "section"), qty2(c * h), `${c} × ${fmt(h)} m`);
+      if (v.baseSize !== "NONE") { ctx.material(S, `plate_${s(v, "baseSize")}x${s(v, "baseSize")}x${s(v, "baseT")}`, c, `${c} base plate${c > 1 ? "s" : ""}`); ctx.material(S, "holding_down_bolts", c, `${c} × 4 bolts`); }
+      if (v.capSize !== "NONE") ctx.material(S, `plate_${s(v, "capSize")}x${s(v, "capSize")}x${s(v, "capT")}`, c, `${c} cap plate${c > 1 ? "s" : ""}`);
+      if (v.baseSize !== "NONE" || v.capSize !== "NONE") ctx.material(S, "column_weld_plates", c, `${c} column${c > 1 ? "s" : ""}`);
+      ctx.labour(S, "column_fit", c, `${c}`);
+      if (b(v, "fire")) { ctx.material("Making good", "plasterboard_fire", ceil(c * h * 0.5 / SHEET * 2), "2 layers round each column"); ctx.labour("Making good", "steel_fire_protect", qty2(c * h), `${fmt(c * h)} m of column`); }
+      ctx.warn("Steel column: section, plates and pad size to the structural engineer's design.");
+    } },
   { id: "manhole", label: "Move / rebuild a manhole", group: "Drains", keywords: "manhole inspection chamber drain move rebuild", outdoor: true,
     description: "New inspection chamber, drains reconnected and tested.",
     fields: [cnt("count", "Chambers", 1, 4)],
@@ -938,12 +955,223 @@ const J: SmallJob[] = [
     description: "Acrow props, mini digger, access platform – by the week or day.",
     fields: [cnt("propsWeeks", "Props (set) – weeks", 1, 20), cnt("diggerDays", "Mini digger – days", 0, 30), cnt("platformDays", "Access platform – days", 0, 30)],
     build(ctx, v) { const S = "Plant", p = n(v, "propsWeeks"), d = n(v, "diggerDays"), a = n(v, "platformDays"); if (p) ctx.material(S, "props_hire", p, `${p} weeks`); if (d) ctx.material(S, "mini_digger", d, `${d} days`); if (a) ctx.material(S, "access_platform", a, `${a} days`); } },
+  // ======== Added Dec 2026: single jobs people ask for on their own
+  { id: "window_opening_new", label: "Form a new window opening (structural only)", group: "Structural", keywords: "new window opening cut window hole outside wall lintel structural only form opening", dusty: true, structural: true,
+    description: "Cut a new window opening in an outside wall: props, cut out, lintel, cavity closers and DPC, made good inside and out. The window itself is a separate job (or tick it here).",
+    fields: [cnt("count", "Openings", 1, 10), m("width", "Opening width", 1.2, 4), pick("wall", "Wall", [["CAVITY", "Cavity wall (lintel L1/S)"], ["SOLID", "Solid 9\" wall (2 lintels)"]]),
+      pick("window", "Window in it", [["NONE", "No window – opening only"], ...windowOptions], "NONE"), yes("board", "Window board", true), cnt("skips", "Skips", 0, 5)],
+    build(ctx, v) {
+      const c = n(v, "count"), W = n(v, "width"), S = "Structural", lin = qty2(c * (W + 0.3)), label = `${c} × ${fmt(W)} m opening${c > 1 ? "s" : ""}`;
+      if (v.wall === "SOLID") ctx.material(S, "lintel_solid_l9", ceil(c * 2), `${c} × 2 (inner & outer)`); else ctx.material(S, "lintel", lin, `${c} × (${fmt(W)} m + 2 × 150 mm bearings)`);
+      ctx.material(S, "cavity_closer", ceil(c * (W + 2.4) / 2.44 * 2.44), `${c} × (width + 2 sides) round the opening`);
+      ctx.material(S, "dpc_hyload", Math.max(1, ceil(c / 4)), `${c} openings`);
+      ctx.material(S, "props_hire", 1, "1 week");
+      ctx.material("Making good", "bonding_plaster", c * 2, `${c} × 2 bags`); ctx.material("Making good", "multifinish", c, `${c} bag${c > 1 ? "s" : ""}`);
+      ctx.labour(S, "window_opening_form", c, label);
+      spoil(ctx, S, c * W * 1.2 * 0.3, "masonry");
+      if (s(v, "window") !== "NONE") { ctx.material("Windows & outside doors", s(v, "window"), c, `${c}`); ctx.material("Windows & outside doors", "window_fixings_kit", c, `${c}`); ctx.labour("Windows & outside doors", "window_fit", c, `${c}`); }
+      if (b(v, "board")) { ctx.material("Windows & outside doors", "window_board", c, `${c}`); ctx.labour("Windows & outside doors", "window_board_fit", c, `${c}`); }
+      skipLine(ctx, "Waste", n(v, "skips"));
+      ctx.warn(`${label}: check with Building Control (and the engineer if it is wider than 1.2 m or near a corner) before cutting.`);
+    } },
+  { id: "window_to_door", label: "Turn a window into a door opening", group: "Structural", keywords: "window to door drop sill lower window opening back door french doors patio opening structural", dusty: true, structural: true,
+    description: "Cut the wall out below an existing window down to floor level for a door – closers, threshold and making good. Door is a separate job or picked here.",
+    fields: [cnt("count", "Openings", 1, 5), yes("widen", "Widen the opening too (new lintel)", false), m("widenBy", "Widen by", 0.6, 3), pick("door", "Door in it", [["NONE", "No door – opening only"], ["patio_door_upvc", "uPVC French / patio doors"], ["door_composite", "Composite back door"]], "NONE")],
+    build(ctx, v) {
+      const c = n(v, "count"), S = "Structural";
+      ctx.labour(S, "window_to_door", c, `${c} opening${c > 1 ? "s" : ""}`); ctx.material(S, "cavity_closer", ceil(c * 2.2), `${c} × 2 sides`); ctx.material(S, "dpc_hyload", 1, "threshold DPC");
+      ctx.material("Making good", "bonding_plaster", c * 2, `${c} × 2 bags`); ctx.material("Making good", "multifinish", c, `${c}`);
+      if (b(v, "widen")) { const w = n(v, "widenBy"); ctx.labour(S, "opening_widen", qty2(c * w), `${c} × ${fmt(w)} m wider`); ctx.material(S, "lintel", qty2(c * 2.2), `${c} × new lintel`); ctx.material(S, "props_hire", 1, "1 week"); }
+      spoil(ctx, S, c * 0.4, "masonry");
+      if (s(v, "door") !== "NONE") { ctx.material("Windows & outside doors", s(v, "door"), c, `${c}`); ctx.material("Windows & outside doors", "window_fixings_kit", c, `${c}`); ctx.labour("Windows & outside doors", s(v, "door") === "door_composite" ? "front_door_replace" : "patio_door_replace", c, `${c}`); }
+      ctx.warn("Window to door: Building Control notice needed; check the drop does not cut a DPC or a drain run.");
+    } },
+  { id: "opening_widen", label: "Widen an existing doorway or opening", group: "Structural", keywords: "widen doorway enlarge opening wider door opening new lintel steel structural", dusty: true, structural: true,
+    description: "Make an existing doorway or opening wider: props, cut back, new lintel or steel, making good.",
+    fields: [m("by", "Widen by", 0.6, 4), m("newSpan", "New total width", 1.5, 6), pick("support", "Support", [["LINTEL", "Concrete / steel lintel"], ["STEEL", "Steel beam on padstones"]])],
+    build(ctx, v) {
+      const by = n(v, "by"), span = n(v, "newSpan"), S = "Structural";
+      ctx.labour(S, "opening_widen", qty2(by), `${fmt(by)} m wider`);
+      if (v.support === "STEEL") { ctx.material(S, "beam_152x89", qty2(span + 0.3), `${fmt(span)} m + bearings`); ctx.material(S, "padstone", 2, "2 ends"); ctx.material(S, "dry_pack", 2, "2 ends"); ctx.material(S, "beam_transport", 1, "delivery"); }
+      else ctx.material(S, "lintel", qty2(span + 0.3), `${fmt(span)} m + bearings`);
+      ctx.material(S, "props_hire", 1, "1 week"); ctx.material("Making good", "bonding_plaster", 2, "both sides"); ctx.material("Making good", "multifinish", 1, "1 bag");
+      spoil(ctx, S, by * 2.1 * 0.23, "masonry");
+      if (v.support === "STEEL") ctx.warn("Widened opening on a steel: engineer's calcs and Building Control needed.");
+    } },
+  { id: "roof_refelt", label: "Re-felt & re-batten (re-use the same tiles)", group: "Roof", keywords: "refelt re-felt rebatten re-batten new felt membrane battens reuse tiles same tiles relay roof leak", outdoor: true,
+    description: "Strip the tiles or slates carefully and stack them, new breathable membrane and treated battens, then re-lay the same tiles with replacements for breakages. Ridge re-bedded or dry-fixed.",
+    fields: [m2("area", "Roof area", 40), pick("type", "Covering", [["CONCRETE", "Concrete interlocking tiles"], ["SLATE", "Natural slate"], ["PLAIN", "Clay plain tiles"]]), m("ridge", "Ridge / hip length", 6, 50),
+      pick("ridgeFix", "Ridge", [["dry", "Dry ridge system"], ["bed", "Re-bed in mortar"]]), yes("eaves", "Eaves protector trays", true), m("eavesLen", "Eaves length", 8, 60), pick("replace", "Replacement tiles", [["5", "5% (normal)"], ["10", "10% (old / brittle)"], ["15", "15% (slates, poor)"]]), yes("scaffold", "Scaffold (by area)", true), cnt("skips", "Skips", 1, 5)],
+    build(ctx, v) {
+      const a = qty2(n(v, "area")), t = s(v, "type"), S = "Roof tiling", pct = Number(v.replace) || 5;
+      const [key, per, gauge] = t === "SLATE" ? ["slate_natural", 20, 5] : t === "PLAIN" ? ["tile_clay_plain", 60, 10] : ["tile_concrete", 10, 3.2];
+      ctx.labour("Roof strip-out", "roof_strip_reuse", a, `${fmt(a)} m² stripped & stacked`);
+      ctx.material(S, "breather_membrane", ceil(a * 1.15), `${fmt(a)} m² + laps`);
+      ctx.material(S, "batten_25x50", ceil(a * gauge), `${fmt(a)} m² × ${gauge} m a m²`);
+      ctx.material(S, "slate_nails", ceil(a), `${fmt(a)} m²`);
+      ctx.material(S, key, ceil(a * per * pct / 100), `${fmt(a)} m² × ${per} a m² × ${pct}% replacements`);
+      ctx.labour(S, "roof_relay_reuse", a, `${fmt(a)} m² re-laid`);
+      const r = n(v, "ridge"); if (r) { if (v.ridgeFix === "dry") { ctx.material(S, "dry_ridge", qty2(r), `${fmt(r)} m`); } else { ctx.material(S, "mortar_cement", Math.max(1, ceil(r / 4)), `${fmt(r)} m`); } ctx.labour(S, "ridge_rebed", qty2(r), `${fmt(r)} m`); }
+      if (b(v, "eaves")) { const e = n(v, "eavesLen"); ctx.material(S, "eaves_protector", ceil(e / 1.5), `${fmt(e)} m ÷ 1.5 m`); }
+      if (b(v, "scaffold")) ctx.material("Scaffolding", "scaffold_area", ceil(a * 0.8), `≈ ${fmt(a)} m² × 0.8 elevation`);
+      skipLine(ctx, "Waste", n(v, "skips"));
+    } },
+  { id: "dry_verge", label: "Fit dry verge (replace mortar verge)", group: "Roof", keywords: "dry verge gable verge mortar verge falling out", outdoor: true,
+    description: "Take off the old mortar verge and fit a dry verge system.",
+    fields: [m("length", "Verge length", 8, 60)],
+    build(ctx, v) { const L = qty2(n(v, "length")), S = "Roof tiling"; ctx.material(S, "dry_ridge", L, `${fmt(L)} m`); ctx.labour(S, "dry_verge_fit", L, `${fmt(L)} m`); } },
+  { id: "eaves_repair", label: "Repair rotten eaves felt", group: "Roof", keywords: "eaves felt rotten felt gutter leak eaves protector", outdoor: true,
+    description: "Lift the bottom courses, fit eaves protector trays and a felt strip, re-lay.",
+    fields: [m("length", "Eaves length", 8, 60)],
+    build(ctx, v) { const L = qty2(n(v, "length")), S = "Roof tiling"; ctx.material(S, "eaves_protector", ceil(L / 1.5), `${fmt(L)} m ÷ 1.5 m`); ctx.material(S, "breather_membrane", ceil(L * 0.6), `${fmt(L)} m × 0.6 m strip`); ctx.labour(S, "eaves_repair", L, `${fmt(L)} m`); } },
+  { id: "flat_roof_repair", label: "Patch repair a flat roof", group: "Roof", keywords: "flat roof leak patch repair felt blister garage roof", outdoor: true,
+    description: "Cut out the failed area, prime and torch-on a patch.",
+    fields: [cnt("count", "Patches", 1, 10)],
+    build(ctx, v) { const c = n(v, "count"), S = "Flat roof covering"; ctx.material(S, "bitumen_primer_1l", c, `${c}`); ctx.material(S, "torch_capsheet", Math.max(1, ceil(c / 4)), `${c} patches`); ctx.labour(S, "flat_roof_patch", c, `${c}`); } },
+  { id: "chimney_cap", label: "Cap or cowl a chimney", group: "Roof", keywords: "chimney cap cowl pot bird guard rain cap disused chimney", outdoor: true,
+    description: "Cap or cowl chimney pots (vented), from roof access.",
+    fields: [cnt("count", "Pots", 1, 8), yes("access", "Chimney scaffold", true)],
+    build(ctx, v) { const c = n(v, "count"); ctx.labour("Roof tiling", "chimney_cap_fit", c, `${c}`); ctx.material("Roof tiling", "vent_tile", c, `${c} vented caps`); if (b(v, "access")) ctx.material("Scaffolding", "chimney_scaffold", 1, "roof access"); } },
+  { id: "radiator_hang", label: "Hang radiators only (client supplies)", group: "Plumbing & heating", keywords: "hang radiator fit radiator client supplied customer supplied radiator only swap like for like",
+    description: "Fit radiators the client supplies onto the existing pipework: brackets, valves (ours or theirs), connect, fill, bleed and balance.",
+    fields: [cnt("count", "Radiators", 1, 20), yes("valves", "We supply the valves", true), yes("trv", "Thermostatic valves (TRV)", true), yes("adjust", "Pipe tails need adjusting", false)],
+    build(ctx, v) {
+      const c = n(v, "count"), S = "Radiators";
+      if (b(v, "valves")) ctx.material(S, b(v, "trv") ? "trv_valve" : "rad_valves", c, `${c}`);
+      if (b(v, "adjust")) { ctx.material(S, "pipe_cu_15", c * 2, `${c} × 2 m`); ctx.material(S, "elbow90_15_cu", c * 4, `${c} × 4`); }
+      ctx.material(S, "inhibitor", 1, "top up");
+      ctx.labour(S, "radiator_hang", c, `${c} radiator${c > 1 ? "s" : ""} (supplied by the client)`);
+    } },
+  { id: "trv_fit", label: "Fit thermostatic radiator valves (TRVs)", group: "Plumbing & heating", keywords: "trv thermostatic radiator valve valves swap",
+    description: "Drain down, swap valves for TRVs, refill with inhibitor.",
+    fields: [cnt("count", "Radiators", 4, 30)],
+    build(ctx, v) { const c = n(v, "count"), S = "Radiators"; ctx.material(S, "trv_valve", c, `${c}`); ctx.material(S, "inhibitor", 1, "refill"); ctx.labour(S, "trv_fit", c, `${c}`); } },
+  { id: "magnetic_filter", label: "Fit a magnetic system filter", group: "Plumbing & heating", keywords: "magnetic filter magnaclean boiler filter sludge",
+    description: "Magnetic filter on the boiler return with inhibitor.",
+    fields: [],
+    build(ctx) { ctx.material("Plumbing & heating second fix", "magnetic_filter", 1, "1"); ctx.material("Plumbing & heating second fix", "inhibitor", 1, "1"); ctx.labour("Plumbing & heating second fix", "magnetic_filter_fit", 1, "1"); } },
+  { id: "tap_replace", label: "Replace taps", group: "Plumbing & heating", keywords: "tap taps mixer basin tap kitchen tap bath tap dripping",
+    description: "Replace basin, bath or kitchen taps with new connectors.",
+    fields: [cnt("count", "Taps / mixers", 1, 10), pick("type", "Tap", [["basin_mixer", "Basin mixer"], ["kitchen_mixer", "Kitchen mixer"], ["bath_shower_mixer", "Bath / shower mixer"], ["CLIENT", "Client supplies"]])],
+    build(ctx, v) { const c = n(v, "count"), S = "Sanitaryware"; if (v.type !== "CLIENT") ctx.material(S, s(v, "type"), c, `${c}`); ctx.material(S, "flexi_connector", c * 2, `${c} × 2`); ctx.labour(S, "tap_replace", c, `${c}`); } },
+  { id: "wc_repair", label: "Repair a toilet (flush / fill valve)", group: "Plumbing & heating", keywords: "toilet repair running toilet flush not working fill valve syphon cistern",
+    description: "Replace flush or fill valve, washer or seat.",
+    fields: [cnt("count", "Toilets", 1, 5), yes("seat", "New seat", false)],
+    build(ctx, v) { const c = n(v, "count"), S = "Sanitaryware"; ctx.material(S, "plumbing_sundries", c, `${c}`); if (b(v, "seat")) ctx.material(S, "toilet_seat", c, `${c}`); ctx.labour(S, "wc_repair", c, `${c}`); } },
+  { id: "leak_repair", label: "Find & fix a leak (call-out)", group: "Plumbing & heating", keywords: "leak leaking pipe drip call out emergency plumber burst",
+    description: "Call-out, first hour and small parts. Extra time on a day rate.",
+    fields: [cnt("count", "Call-outs", 1, 5)],
+    build(ctx, v) { const c = n(v, "count"); ctx.material("Plumbing & heating second fix", "plumbing_sundries", c, `${c}`); ctx.labour("Plumbing & heating second fix", "leak_repair", c, `${c}`); } },
+  { id: "elec_wall_lights", label: "Wall lights only", group: "Electrics", keywords: "wall light wall lights sconce lighting point",
+    description: "New wall light points: chase, cable, box, connect; fittings ours or the client's.",
+    fields: [cnt("count", "Wall lights", 2, 30), yes("fittingsByClient", "Client supplies the fittings", true)],
+    build(ctx, v) { electricsItems(ctx, "Electrical first fix", { wallLights: n(v, "count") }, { label: "wall lights", fittingsByClient: b(v, "fittingsByClient") }); const c = n(v, "count"); ctx.labour("Making good", "make_good_chases", c, `${c} points`); ctx.material("Making good", "bonding_plaster", 1, "1 bag"); } },
+  { id: "elec_downlights", label: "Downlights / spotlights only", group: "Electrics", keywords: "downlights spotlights spots led recessed ceiling lights",
+    description: "Cut out, wire and fit recessed downlights.",
+    fields: [cnt("count", "Downlights", 6, 60), yes("fittingsByClient", "Client supplies the fittings", false)],
+    build(ctx, v) { electricsItems(ctx, "Electrical first fix", { downlights: n(v, "count") }, { label: "downlights", fittingsByClient: b(v, "fittingsByClient") }); } },
+  { id: "elec_outside_lights", label: "Outside lights & sockets", group: "Electrics", keywords: "outside light outdoor socket external light security light pir garden socket",
+    description: "Outside lights and weatherproof sockets.",
+    fields: [cnt("lights", "Outside lights", 2, 20), cnt("sockets", "Outdoor sockets", 1, 10), yes("fittingsByClient", "Client supplies the light fittings", false)],
+    build(ctx, v) { electricsItems(ctx, "Electrical first fix", { outside: n(v, "lights"), outdoorSockets: n(v, "sockets") }, { label: "outside", fittingsByClient: b(v, "fittingsByClient") }); } },
+  { id: "elec_cooker_circuit", label: "Cooker / hob circuit", group: "Electrics", keywords: "cooker circuit hob induction oven 45a switch",
+    description: "New cooker circuit with 45 A switch.",
+    fields: [cnt("count", "Circuits", 1, 3)],
+    build(ctx, v) { const c = n(v, "count"), S = "Electrical first fix"; ctx.material(S, "cable_6", c * 15, `${c} × 15 m`); ctx.material(S, "cooker_switch", c, `${c}`); ctx.material(S, "rcbo", c, `${c}`); ctx.labour(S, "elec_cooker", c, `${c}`); } },
+  { id: "elec_shower_circuit", label: "Electric shower circuit", group: "Electrics", keywords: "electric shower circuit 10mm pull cord switch",
+    description: "10 mm circuit, RCBO and 45 A pull switch for an electric shower.",
+    fields: [m("run", "Cable run", 15, 40)],
+    build(ctx, v) { const S = "Electrical first fix", r = n(v, "run"); ctx.material(S, "cable_10", qty2(r), `${fmt(r)} m`); ctx.material(S, "rcbo", 1, "1"); ctx.labour(S, "elec_shower_circuit", 1, "1"); } },
+  { id: "door_hang_only", label: "Hang doors only (no frame / lining)", group: "Carpentry & joinery", keywords: "hang door door change swap door only no frame lining existing frame replace internal door",
+    description: "Hang new door leaves in the existing frames: trim, hinges, latch and handle. Doors ours or the client's.",
+    fields: [cnt("count", "Doors", 1, 30), pick("door", "Door", [["CLIENT", "Client supplies"], ...doorOptions], "door_moulded_4p"), yes("ironmongery", "New hinges, latch & handle", true)],
+    build(ctx, v) { const c = n(v, "count"), S = "Doors & carpentry"; if (v.door !== "CLIENT") ctx.material(S, s(v, "door"), c, `${c}`); if (b(v, "ironmongery")) { ctx.material(S, "hinges_pair", c, `${c}`); ctx.material(S, "handle_set", c, `${c}`); } ctx.labour(S, "door_hang_only", c, `${c} door${c > 1 ? "s" : ""}`); } },
+  { id: "ironmongery", label: "Change door handles & locks", group: "Carpentry & joinery", keywords: "door handles locks latch ironmongery hinges change handles",
+    description: "Change handles, latches or locks on existing doors.",
+    fields: [cnt("count", "Doors", 6, 40), pick("handle", "Handles", [["handle_set", "Standard"], ["handle_satin", "Satin chrome"], ["handle_black", "Matt black"], ["handle_brass", "Brass"], ["CLIENT", "Client supplies"]])],
+    build(ctx, v) { const c = n(v, "count"), S = "Doors & carpentry"; if (v.handle !== "CLIENT") ctx.material(S, s(v, "handle"), c, `${c}`); ctx.material(S, "tubular_latch", c, `${c}`); ctx.labour(S, "ironmongery_fit", c, `${c}`); } },
+  { id: "spindles", label: "Replace stair spindles & handrail", group: "Carpentry & joinery", keywords: "stair spindles balustrade banister handrail newel staircase",
+    description: "New spindles, handrail and baserail on an existing staircase.",
+    fields: [cnt("flights", "Flights", 1, 4), cnt("spindles", "Spindles a flight", 14, 40), cnt("newels", "New newel posts", 0, 6)],
+    build(ctx, v) { const f = n(v, "flights"), sp = f * n(v, "spindles"), nw = n(v, "newels"), S = "Doors & carpentry"; ctx.material(S, "stair_spindle", sp, `${f} × ${n(v, "spindles")}`); ctx.material(S, "stair_baserail", f, `${f}`); ctx.material(S, "balustrade_kit", f, `${f} handrail kits`); if (nw) ctx.material(S, "newel_post", nw, `${nw}`); ctx.labour(S, "spindles_replace", f, `${f} flight${f > 1 ? "s" : ""}`); } },
+  { id: "hallway_paint", label: "Paint a hallway, stairs & landing", group: "Decorating", keywords: "hallway hall stairs landing stairwell paint decorate hall stairs and landing",
+    description: "Hall, stairs and landing: walls, ceilings, stair spindles & strings, doors and skirting, with stairwell access (stair platform) included.",
+    fields: [pick("size", "Size", [["SMALL", "Small terrace / flat (2 floors)"], ["MEDIUM", "Semi / 3-bed (2 floors)"], ["LARGE", "Large / 3 floors"]], "MEDIUM"), cnt("doors", "Doors (both sides + frame)", 6, 20),
+      yes("stairs", "Paint the staircase (spindles, strings, handrail)", true), pick("system", "Wall paint", paintSystemOptions, "DURABLE"), pick("prep", "Prep", [["STANDARD", "Normal"], ["HEAVY", "Heavy (lots of filling)"]]), yes("radiator", "Radiator off & on", true)],
+    build(ctx, v) {
+      const sz = s(v, "size"), [walls, ceilings, skirt, flights] = sz === "SMALL" ? [45, 10, 18, 1] : sz === "LARGE" ? [110, 24, 40, 2] : [70, 15, 26, 1];
+      paint(ctx, "Decoration", { label: "hall, stairs & landing", walls, ceilings, skirting: skirt, doors: n(v, "doors"), stairs: b(v, "stairs") ? flights : 0, radiators: b(v, "radiator") ? 1 : 0, system: s(v, "system"), prep: s(v, "prep") as "STANDARD", rooms: 2 });
+      ctx.labour("Decoration", "stairwell_access", 1, "stair platform / staging");
+      if (b(v, "radiator")) ctx.labour("Decoration", "radiator_off_on", 1, "hall radiator");
+    } },
+  { id: "exterior_wood_paint", label: "Paint outside woodwork (windows, doors, fascias)", group: "Decorating", keywords: "exterior paint outside windows front door fascia barge board timber woodwork gloss",
+    description: "Prep, prime bare timber and two coats to outside windows, doors and fascia boards.",
+    fields: [cnt("items", "Windows / doors", 6, 40), m("fascia", "Fascia / bargeboard", 0, 80)],
+    build(ctx, v) { const c = n(v, "items"), f = qty2(n(v, "fascia")), S = "Decoration"; ctx.material(S, "wood_premium_25l", Math.max(1, ceil((c * 1.5 + f * 0.25) * 2 / 12 / 2.5)), `${c} × 1.5 m² + ${fmt(f)} m × 0.25 m, 2 coats`); ctx.material(S, "knotting_primer", Math.max(1, ceil(c / 6)), "bare spots"); ctx.material(S, "filler_caulk", 1, "1"); ctx.labour(S, "paint_exterior_wood", c + ceil(f / 4), `${c} items + ${fmt(f)} m fascia ÷ 4 m`); } },
+  { id: "artex_skim", label: "Skim over artex ceilings", group: "Plastering", keywords: "artex textured ceiling skim over cover artex",
+    description: "Seal and skim over artex (tested for asbestos first).",
+    fields: [m2("area", "Area", 12, 300)],
+    build(ctx, v) { const a = qty2(n(v, "area")), S = "Plastering"; ctx.material(S, "pva_bond", Math.max(1, ceil(a / 40)), `${fmt(a)} m²`); ctx.material(S, "multifinish", ceil(a / 8), `${fmt(a)} m² ÷ 8 m² a bag`); ctx.labour(S, "artex_skim", a, `${fmt(a)} m²`); ctx.warn("Artex: test for asbestos before sanding or scraping."); } },
+  { id: "regrout", label: "Re-grout tiles", group: "Tiling", keywords: "regrout re-grout grout mouldy grout tiles refresh",
+    description: "Rake out and re-grout wall or floor tiles.",
+    fields: [m2("area", "Area", 6, 100)],
+    build(ctx, v) { const a = qty2(n(v, "area")); ctx.material("Tiling", "grout", ceil(a / 4), `${fmt(a)} m² ÷ 4 m² a bag`); ctx.labour("Tiling", "regrout", a, `${fmt(a)} m²`); } },
+  { id: "carpet_fit", label: "Fit carpet", group: "Floors", keywords: "carpet fit carpet stairs bedroom underlay gripper",
+    description: "Carpet and underlay supplied and fitted with gripper and threshold strips.",
+    fields: [m2("area", "Area", 14, 300), yes("clientCarpet", "Client supplies the carpet", false), cnt("thresholds", "Door thresholds", 1, 20)],
+    build(ctx, v) { const a = qty2(n(v, "area")), S = "Flooring", th = n(v, "thresholds"); if (!b(v, "clientCarpet")) ctx.material(S, "floor_carpet_budget", ceil(a * 1.1), `${fmt(a)} m² + 10%`); else ctx.labour(S, "carpet_fit", a, `${fmt(a)} m²`); if (th) ctx.material(S, "threshold_strip", th, `${th}`); } },
+  { id: "floor_level", label: "Level a floor (latex)", group: "Floors", keywords: "level floor latex self levelling uneven floor screed thin",
+    description: "Prime and latex-level an uneven floor ready for the finish.",
+    fields: [m2("area", "Area", 12, 300)],
+    build(ctx, v) { const a = qty2(n(v, "area")); ctx.material("Flooring", "latex_leveller", ceil(a / 5), `${fmt(a)} m² ÷ 5 m² a bag at 3 mm`); ctx.labour("Flooring", "floor_level", a, `${fmt(a)} m²`); } },
+  { id: "worktop_replace", label: "Replace kitchen worktops only", group: "Kitchens & bathrooms", keywords: "worktop replace new worktop kitchen top laminate oak quartz",
+    description: "Take off the old tops, fit new ones with joints, sink and hob cut-outs.",
+    fields: [m("length", "Worktop", 4, 20), pick("top", "Worktop", [["worktop_laminate", "Laminate"], ["worktop_wood", "Solid wood"], ["worktop_compact", "Compact laminate"], ["worktop_quartz", "Quartz (templated by supplier)"]])],
+    build(ctx, v) { const L = qty2(n(v, "length")), S = "Kitchen fit-out"; ctx.material(S, s(v, "top"), L, `${fmt(L)} m`); ctx.material(S, "worktop_joint_kit", 1, "1"); if (v.top !== "worktop_quartz") ctx.labour(S, "worktop_fit", L, `${fmt(L)} m`); } },
+  { id: "kitchen_doors", label: "Replace kitchen doors & drawer fronts", group: "Kitchens & bathrooms", keywords: "kitchen doors fronts makeover replace doors cabinet doors",
+    description: "New doors and drawer fronts on existing carcasses (doors usually client supplied).",
+    fields: [cnt("count", "Doors & fronts", 15, 80), yes("handles", "New handles", true)],
+    build(ctx, v) { const c = n(v, "count"), S = "Kitchen fit-out"; if (b(v, "handles")) ctx.material(S, "cabinet_handle", c, `${c}`); ctx.labour(S, "kitchen_door_swap", c, `${c}`); } },
+  { id: "appliance_fit", label: "Fit kitchen appliances", group: "Kitchens & bathrooms", keywords: "appliance fit oven hob dishwasher washing machine fridge integrated",
+    description: "Fit and connect appliances (client supplied).",
+    fields: [cnt("count", "Appliances", 2, 10)],
+    build(ctx, v) { const c = n(v, "count"); ctx.labour("Kitchen fit-out", "appliance_fit", c, `${c}`); } },
 ];
+
+// ---------------------------------------------------------------- Trade categories
+/** The categories the library is shown in, in this order. Each job sits under the trade that does it. */
+export const JOB_CATEGORIES = [
+  "Structural", "Walls & partitions", "Roof", "Windows & outside doors", "Carpentry & joinery", "Plastering & ceilings",
+  "Insulation & loft", "Floors", "Tiling", "Kitchens & bathrooms", "Plumbing & heating", "Electrics", "Energy & renewables",
+  "Decorating", "Outside walls & render", "Damp & waterproofing", "Fireplaces & chimneys", "Groundworks & drains",
+  "Garden & landscaping", "Strip-out & waste", "Site, hire & labour", "Fees & surveys",
+] as const;
+const GROUP_CATEGORY: Record<string, string> = {
+  "Ceilings & loft": "Insulation & loft", "Damp & structure": "Structural", "Doors & windows": "Carpentry & joinery", Drains: "Groundworks & drains",
+  "Garden & outside": "Garden & landscaping", Insulation: "Insulation & loft", "Kitchens & bathrooms": "Kitchens & bathrooms", Bathrooms: "Kitchens & bathrooms",
+  Leadwork: "Roof", "Outside walls": "Outside walls & render", Plastering: "Plastering & ceilings", "Strip-out": "Strip-out & waste", "Waste & site": "Site, hire & labour",
+};
+const JOB_CATEGORY: Record<string, string> = {
+  structural_opening: "Structural", doorway_new: "Structural", doorway_block: "Structural", window_block: "Structural", lintel: "Structural", crack_stitch: "Structural",
+  wall_ties: "Structural", joist_repair: "Structural", chimney_breast: "Structural",
+  tanking: "Damp & waterproofing", damp_dpc: "Damp & waterproofing", air_brick: "Damp & waterproofing",
+  ceiling_replace: "Plastering & ceilings", ceiling_overboard: "Plastering & ceilings", coving: "Plastering & ceilings",
+  window_replace: "Windows & outside doors", front_door: "Windows & outside doors", patio_door: "Windows & outside doors", bifold: "Windows & outside doors", door_canopy: "Windows & outside doors",
+  roof_window: "Roof", gutter_clean: "Roof",
+  drain_run: "Groundworks & drains", concrete_break: "Groundworks & drains", soakaway: "Groundworks & drains", manhole: "Groundworks & drains",
+  silicone: "Kitchens & bathrooms", sanitary: "Kitchens & bathrooms", kitchen_plumbing: "Kitchens & bathrooms",
+  ufh_electric: "Electrics", ev_charger: "Electrics", acoustic_wall: "Walls & partitions",
+  skip: "Strip-out & waste", rubbish_removal: "Strip-out & waste", asbestos_small: "Strip-out & waste",
+};
+for (const j of J) j.group = JOB_CATEGORY[j.id] ?? GROUP_CATEGORY[j.group] ?? j.group;
 
 /** The library, by id. Jobs are added here; ids are stored on quotes, so never rename one. */
 export const SMALL_JOBS: SmallJob[] = J;
 export const smallJobById = new Map(J.map(j => [j.id, j]));
-export const SMALL_JOB_GROUPS = [...new Set(J.map(j => j.group))];
+export const SMALL_JOB_GROUPS: string[] = [...new Set(J.map(j => j.group))].sort((a, z) => {
+  const ia = (JOB_CATEGORIES as readonly string[]).indexOf(a), iz = (JOB_CATEGORIES as readonly string[]).indexOf(z);
+  return (ia < 0 ? 99 : ia) - (iz < 0 ? 99 : iz) || a.localeCompare(z);
+});
 
 /** Search the library: every word must appear in the title, group, description or keywords (word starts, any order). */
 export function searchJobs(q: string, limit = 30): SmallJob[] {

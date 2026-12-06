@@ -13,7 +13,8 @@ import { customItemSchema, takeoffInputSchema } from "@/app/lib/takeoff/schema";
 import { createQuote, getQuote, latestRateSet, prismaDb, saveRateSet, saveVersion, sendQuote, storageReady, StoreError } from "@/app/lib/takeoff/store";
 import { emailQuoteSent, emailQuoteUpdated } from "@/app/lib/takeoff/quote-mail.server";
 import { notifyOffice } from "@/app/lib/takeoff/notify.server";
-import { rememberClient } from "@/app/lib/takeoff/client-record";
+import { passwordInviteFor, rememberClient } from "@/app/lib/takeoff/client-record";
+import { upsertContact } from "@/app/lib/contacts/auto-contact";
 
 const clientSchema = z.object({
   clientName: z.string().trim().min(1, "Enter the client's name").max(200),
@@ -43,11 +44,13 @@ export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion
     if (args.quoteId) {
       z.string().uuid().parse(args.quoteId);
       const r = await saveVersion(db, args.quoteId, z.number().int().positive().parse(args.expectedVersion), client, payload, reason, actor);
+      await upsertContact(db, { name: client.clientName, email: client.clientEmail, phone: input.terms.clientPhone, address: input.terms.clientAddress || client.siteAddress, role: "client", note: `Client – quote ${r.reference}` });
       if (r.notified) await emailQuoteUpdated({ quoteId: args.quoteId, reference: r.reference, clientName: client.clientName, clientEmail: client.clientEmail, reason });
       revalidatePath("/dashboard/saved-quotes");
       return { ok: true as const, id: args.quoteId, version: r.version, notified: r.notified };
     }
     const r = await createQuote(db, client, payload, actor);
+    await upsertContact(db, { name: client.clientName, email: client.clientEmail, phone: input.terms.clientPhone, address: input.terms.clientAddress || client.siteAddress, role: "client", note: `Client – quote ${r.reference}` });
     revalidatePath("/dashboard/saved-quotes");
     return { ok: true as const, id: r.id, version: r.version, reference: r.reference, notified: false };
   } catch (e) { return { ok: false as const, message: message(e) }; }
@@ -61,7 +64,9 @@ export async function sendTakeoffQuote(quoteId: string) {
     const r = await sendQuote(db, id, actor);
     try { await rememberClient(db, id); } catch { /* the quote is sent either way; the login can be made later */ }
     const pdf = r.already ? null : await quotationPdf(db, id);
-    const mail = r.already ? { sent: false } : await emailQuoteSent({ quoteId: id, reference: r.reference, clientName: r.clientName, clientEmail: r.clientEmail, pdf });
+    // A client without a password gets a "choose your password" link that opens the quote – easy sign-in from then on.
+    const invite = r.already ? null : await passwordInviteFor(db, r.clientEmail).catch(() => null);
+    const mail = r.already ? { sent: false } : await emailQuoteSent({ quoteId: id, reference: r.reference, clientName: r.clientName, clientEmail: r.clientEmail, pdf, invite });
     if (!r.already) await notifyOffice(db, id, { kind: "QUOTE_SENT", emailed: mail.sent, pdf }); // office copy with the PDF
     revalidatePath("/dashboard/saved-quotes");
     return { ok: true as const, version: r.version, emailed: mail.sent };

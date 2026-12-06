@@ -25,7 +25,7 @@ export const navSections: NavSection[] = [
       { name: "Quote calculator", href: "/dashboard/calculator", icon: Calculator, hint: "Price a job room by room" },
       { name: "Saved quotes", href: "/dashboard/saved-quotes", icon: FolderOpen, hint: "Drafts, sent and accepted quotes, client choices" },
       { name: "Labour & material rates", href: "/dashboard/rates", icon: SlidersHorizontal, hint: "Your standard prices per job and material" },
-      { name: "Supplier prices", href: "/dashboard/supplier-prices", icon: Tag, hint: "Monthly merchant prices, price lists" },
+      { name: "Supplier prices", href: "/dashboard/supplier-prices", icon: Tag, hint: "Live merchant prices – \"Update prices now\" runs in the background" },
       { name: "Company & documents", href: "/dashboard/company", icon: FileSignature, hint: "Details on quotes, contracts & H&S documents" },
       { name: "ISO & tender documents", href: "/dashboard/compliance", icon: ShieldCheck, hint: "ISO 9001 / 14001 / 45001 system, policies, tender pack" },
       { name: "Client portal demo", href: "/dashboard/demo", icon: Film, hint: "Show a client their portal, step by step, then reset" },

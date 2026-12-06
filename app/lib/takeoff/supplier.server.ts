@@ -98,8 +98,8 @@ export async function fetchSupplierPrice(link: Pick<LinkRow, "supplier" | "url">
 }
 
 /** Check links not checked for `hours` hours. One request per product, a few at a time, a second apart. */
-export async function refreshSupplierPrices(db: Db, limit = 40, fetcher: typeof fetch = fetch, hours = 20, parallel = 4, okOnly = false) {
-  const due = await linksDue(db, hours, limit, okOnly);
+export async function refreshSupplierPrices(db: Db, limit = 40, fetcher: typeof fetch = fetch, hours = 20, parallel = 4, okOnly = false, notTriedHours?: number) {
+  const due = await linksDue(db, hours, limit, okOnly, notTriedHours);
   const results: { rateKey: string; supplier: string; ok: boolean; price?: number; error?: string }[] = [];
   // Different merchants in each batch, so no one site gets more than a couple of requests at once.
   due.sort((a, b) => a.supplier.localeCompare(b.supplier));

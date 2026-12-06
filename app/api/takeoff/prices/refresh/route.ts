@@ -4,6 +4,8 @@ import { companyRates } from "@/app/lib/takeoff/prices.server";
 import { priceSourceOf } from "@/app/lib/takeoff/price-sources";
 import { prismaDb, storageReady } from "@/app/lib/takeoff/store";
 import { monthlyPriceRun } from "@/app/lib/takeoff/supplier.server";
+import { priceRunsReady, startRun } from "@/app/lib/takeoff/price-run";
+import { driveRun } from "@/app/lib/takeoff/price-run.server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -25,6 +27,13 @@ async function handle(request: Request) {
   if (!ok(header, process.env.CRON_SECRET) && !ok(header, process.env.TAKEOFF_CRON_SECRET)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const db = prismaDb(prisma);
   if (!(await storageReady(db))) return Response.json({ error: "Storage not set up" }, { status: 503 });
+  // Monday: every linked product is read in a background run that carries itself on and posts a notice at 100%.
+  // Tuesday and Wednesday (below) try again anything that failed and look for products for unlinked materials.
+  if (new Date().getUTCDay() === 1 && (await priceRunsReady(db))) {
+    const { run } = await startRun(db, "Weekly update");
+    const r = await driveRun(run.id, 240_000);
+    return Response.json({ run: r?.id, status: r?.status, done: r?.done, total: r?.total, updated: r?.updated });
+  }
   const { rates } = await companyRates();
   const materials = Object.entries(rates.materials).filter(([key, m]) => (m.kind === "MATERIAL" || m.kind === "SUPPORTING") && priceSourceOf(key) === "PRODUCT").map(([key, m]) => ({ key, name: m.name, unit: m.unit }));
   // Monday reads everything not read for 6 days; Tuesday and Wednesday finish those and try again any that failed (a busy merchant).

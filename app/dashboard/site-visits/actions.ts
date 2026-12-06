@@ -8,6 +8,7 @@ import { prismaDb, StoreError } from "@/app/lib/takeoff/store";
 import { cleanTakeoff, startTakeoff } from "@/app/lib/site-visit/convert";
 import { cleanAnswers } from "@/app/lib/site-visit/template";
 import { createVisit, linkVisitQuote, saveVisit, setVisitStatus, type VisitDetails } from "@/app/lib/site-visit/store";
+import { upsertContact } from "@/app/lib/contacts/auto-contact";
 
 const message = (e: unknown) => e instanceof StoreError ? e.message : e instanceof z.ZodError ? e.issues.map(i => i.message).join("; ") : "Could not save. Nothing was changed.";
 
@@ -42,6 +43,7 @@ export async function createVisitAction(formData: FormData) {
     projectTypes: formData.getAll("projectTypes").map(String),
   });
   const r = await createVisit(prismaDb(prisma), d, {}, startTakeoff(d.projectTypes, d.postcode), actor);
+  await upsertContact(prismaDb(prisma), { name: d.clientName, email: d.clientEmail, phone: d.clientPhone, address: d.siteAddress, role: "client", note: `Client – site visit ${r.reference}` });
   revalidatePath("/dashboard/site-visits");
   redirect(`/dashboard/site-visits/${r.id}`);
 }
@@ -56,6 +58,7 @@ export async function importVisitAction(formData: FormData) {
   if (raw?.kind !== "2a-site-visit") throw new StoreError("That file isn't a prepared visit.");
   const d = details(raw.details ?? {});
   const r = await createVisit(prismaDb(prisma), d, cleanAnswers(raw.answers), cleanTakeoff(raw.takeoff), actor);
+  await upsertContact(prismaDb(prisma), { name: d.clientName, email: d.clientEmail, phone: d.clientPhone, address: d.siteAddress, role: "client", note: `Client – site visit ${r.reference}` });
   revalidatePath("/dashboard/site-visits");
   redirect(`/dashboard/site-visits/${r.id}`);
 }

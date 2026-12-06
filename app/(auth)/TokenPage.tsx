@@ -6,7 +6,7 @@ import { AuthShell } from "./AuthShell";
 import { ChoosePasswordForm, EmailLinkForm } from "./forms";
 
 /** Shared page for emailed links. Opening the link never uses it up – only pressing the button does. */
-export async function TokenPage({ token, purposes, title, lead, cta, kind }: { token?: string; purposes: TokenPurpose[]; title: string; lead: string; cta?: string; kind: "password" | "sign-in" }) {
+export async function TokenPage({ token, purposes, title, lead, cta, kind, next }: { token?: string; purposes: TokenPurpose[]; title: string; lead: string; cta?: string; kind: "password" | "sign-in"; next?: string }) {
   const d = db();
   const t = token && (await authReady(d)) ? await peekToken(d, token, purposes) : null;
   if (!t) return (
@@ -19,7 +19,7 @@ export async function TokenPage({ token, purposes, title, lead, cta, kind }: { t
   );
   return (
     <AuthShell title={title} lead={lead}>
-      {kind === "password" ? <ChoosePasswordForm token={token!} email={t.email} rules={PASSWORD_RULES} cta={cta} /> : <EmailLinkForm token={token!} email={t.email} />}
+      {kind === "password" ? <ChoosePasswordForm token={token!} email={t.email} rules={PASSWORD_RULES} cta={cta} next={next} /> : <EmailLinkForm token={token!} email={t.email} />}
     </AuthShell>
   );
 }

@@ -6,6 +6,7 @@ import { ArrowRight, CalendarCheck, Camera, ClipboardCheck, FileText, HardHat, M
 import { prisma } from "@/app/lib/db";
 import { listClientQuotes, prismaDb, storageReady } from "@/app/lib/takeoff/store";
 import { firstName, HelpCard, PortalHero, Steps } from "./PortalParts";
+import { BRAND } from "@/app/lib/brand";
 
 export const metadata: Metadata = { title: "Client area", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -68,7 +69,7 @@ export default async function MyQuotesPage() {
         lead={waiting.length
           ? `You have ${waiting.length === 1 ? "a quote" : `${waiting.length} quotes`} waiting for you. Take your time – read it through, pick your finishes and accept online when you're ready.`
           : active.length ? "Your project page has everything: progress, photos, payments, questions for you and all your documents."
-          : "This is your private 2A Construction area. As soon as we send you a quote it will appear here."}>
+          : `This is your private ${BRAND} area. As soon as we send you a quote it will appear here.`}>
         <Steps current={step} />
       </PortalHero>
 

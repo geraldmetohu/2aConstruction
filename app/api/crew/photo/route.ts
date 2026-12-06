@@ -19,6 +19,7 @@ export async function POST(req: Request) {
     const token = z.string().min(20).max(100).parse(form.get("token"));
     const quoteId = z.string().uuid().parse(form.get("quoteId"));
     const caption = z.string().trim().max(200).parse(form.get("caption") ?? "");
+    const stage = z.string().trim().max(200).parse(form.get("stage") ?? "");
     const file = form.get("file");
     if (!(file instanceof Blob) || !file.size) return NextResponse.json({ ok: false, message: "No photo." }, { status: 400 });
     if (file.size > 4_000_000 || !/^image\/(jpeg|png|webp)$/.test(file.type)) return NextResponse.json({ ok: false, message: "Photos only, up to 4 MB." }, { status: 400 });
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     const up = await new UTApi().uploadFiles(new UTFile([await file.arrayBuffer()], name, { type: file.type }));
     const url = up.data ? ((up.data as { ufsUrl?: string; url?: string }).ufsUrl ?? (up.data as { url?: string }).url) : undefined;
     if (!url) return NextResponse.json({ ok: false, message: "Upload failed – it will try again." }, { status: 502 });
-    await addPhotos(d, quoteId, [{ url, caption: caption || `From site – ${w.name}`, stage: "" }], `crew:${w.name}`);
+    await addPhotos(d, quoteId, [{ url, caption: caption || `From site – ${w.name}`, stage }], `crew:${w.name}`);
     return NextResponse.json({ ok: true });
   } catch (e) {
     if (e instanceof z.ZodError) return NextResponse.json({ ok: false, message: "Bad request." }, { status: 400 });

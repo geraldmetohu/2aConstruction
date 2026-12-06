@@ -14,6 +14,8 @@ import { priceList, savedJobsList } from "@/app/lib/takeoff/price-list";
 import { workPlan } from "@/app/lib/takeoff/work-plan";
 import { defaultRateBook } from "@/app/lib/takeoff/ratebook";
 import type { RateBook } from "@/app/lib/takeoff/types";
+import { listInductions, listMaterialRequests, listPurchaseOrders, siteAppReady, supplierContacts } from "@/app/lib/takeoff/site-store";
+import { siteRams } from "@/app/lib/takeoff/site-rams";
 
 export const metadata: Metadata = { title: "Job" };
 export const dynamic = "force-dynamic";
@@ -38,8 +40,19 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const plan = workPlan(a.result.lines, job.docs.programme, { today: job.today, tradeNames, holdPoints: a.result.holdPoints, materials: a.materials,
     stageStatus: Object.fromEntries(job.progress.stages.map(st => [st.stage, st.status])), ticks: a.ticks,
     stagePercent: Object.fromEntries(job.progress.stages.map(st => [st.stage, st.percent])) });
+  // Site app: who signed the induction, requests from site, purchase orders.
+  const d = db();
+  const [siteOn, inductions, requests, pos, suppliers] = await Promise.all([siteAppReady(d), listInductions(d, { quoteId: id }), listMaterialRequests(d, { quoteId: id }), listPurchaseOrders(d, id), supplierContacts(d)]);
+  const rams = siteRams(job.docs, { siteAddress: job.quote.siteAddress, reference: job.quote.reference, company: job.company, accessNotes: job.job.accessNotes,
+    manager: { name: job.portal.managerName || job.company.siteManager, phone: job.portal.managerPhone || job.company.siteManagerPhone } });
   return <JobWorkspace initialTab={tab} job={{
     plan,
+    site: {
+      on: siteOn, suppliers,
+      inductions: inductions.map(x => ({ workerId: x.workerId, name: a.workers.find(w => w.id === x.workerId)?.name ?? "Former worker", signedName: x.signedName, signedAt: new Date(x.signedAt).toISOString(), current: x.ramsHash === rams.hash })),
+      requests: requests.map(r => ({ id: r.id, item: r.item, quantity: r.quantity, unit: r.unit, neededBy: r.neededBy, note: r.note, status: r.status, poId: r.poId, requestedBy: r.requestedBy, createdAt: new Date(r.createdAt).toISOString() })),
+      pos: pos.map(o => ({ id: o.id, number: o.number, supplier: o.supplier, supplierEmail: o.supplierEmail, deliverTo: o.deliverTo, neededBy: o.neededBy, note: o.note, lines: o.lines, status: o.status, sentAt: o.sentAt ? new Date(o.sentAt).toISOString() : null, deliveredAt: o.deliveredAt ? new Date(o.deliveredAt).toISOString() : null, createdAt: new Date(o.createdAt).toISOString() })),
+    },
     quoteId: id, reference: job.quote.reference, status: job.quote.status, clientName: job.quote.clientName, clientEmail: job.quote.clientEmail, siteAddress: job.quote.siteAddress,
     jobStatus: job.job.status, startDate: job.job.startDate ?? job.input.terms.startDate ?? "", contacts: job.job.clientContacts, accessNotes: job.job.accessNotes, phone: job.input.terms.clientPhone,
     progress: job.progress, events: job.events.map(e => ({ ...e, createdAt: new Date(e.createdAt).toISOString() })),

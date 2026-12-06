@@ -1,7 +1,7 @@
 import {
   ClipboardList, Hammer, Bell, Bug, Database, Download, Megaphone, Star,
   Activity, BookUser, Calculator, Columns2, FileText, Film, FolderKanban, HardHat,
-  FolderOpen, Image as ImageIcon, Images, LayoutDashboard, Package, PoundSterling, Settings, ShieldCheck, SlidersHorizontal, Tag, Users, type LucideIcon,
+  FolderOpen, Image as ImageIcon, Images, LayoutDashboard, Package, PoundSterling, Settings, ShieldCheck, SlidersHorizontal, Tag, Users, ShoppingCart, Clock, Rocket, type LucideIcon,
 } from "lucide-react";
 
 // Dashboard navigation, shared by the sidebar (client) and the dashboard home page (server).
@@ -14,6 +14,7 @@ export const navSections: NavSection[] = [
     title: "Overview",
     links: [
       { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      { name: "Getting started", href: "/dashboard/setup", icon: Rocket, hint: "Setup checklist – what's left before sending quotes" },
       { name: "Operations", href: "/dashboard/operations", icon: Activity, hint: "Quotes, projects and money at a glance" },
       { name: "Finance", href: "/dashboard/finance", icon: PoundSterling, hint: "Job & company costs, bank, cash, CIS, VAT, year end" },
     ],
@@ -36,6 +37,8 @@ export const navSections: NavSection[] = [
     title: "Clients & projects",
     links: [
       { name: "Jobs", href: "/dashboard/jobs", icon: Hammer, hint: "Progress, photos, client requests, payments, team, orders" },
+      { name: "Purchase orders", href: "/dashboard/purchase-orders", icon: ShoppingCart, hint: "Orders to suppliers and requests from site" },
+      { name: "Timesheets", href: "/dashboard/timesheets", icon: Clock, hint: "Hours from check-ins, pay, and days worked vs priced" },
       { name: "Workers & subcontractors", href: "/dashboard/team", icon: HardHat, hint: "Call, rate, pay and check-in links" },
       { name: "Delivery projects", href: "/dashboard/delivery-projects", icon: HardHat, hint: "Accepted jobs, invoices, photos" },
       { name: "Client portal projects", href: "/dashboard/project-clients", icon: FolderKanban, hint: "Client dashboards and stages" },

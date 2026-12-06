@@ -24,6 +24,7 @@ import { takeoffInputSchema } from "@/app/lib/takeoff/schema";
 import { resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
 import { smallJobById } from "@/app/lib/takeoff/small-jobs";
 import { roleForTrade, upsertContact } from "@/app/lib/contacts/auto-contact";
+import { BRAND } from "@/app/lib/brand";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const uuid = z.string().uuid();
@@ -208,7 +209,7 @@ export async function checkInLinkAction(workerId: string, email: boolean) {
     if (email) {
       if (!w.email) emailNote = "No email address saved for this person.";
       else {
-        const r = await sendMail({ to: w.email, subject: "Your 2A Construction check-in link", text: `Hi ${w.name},\n\nUse this link every day to check in when you arrive on site and check out when you leave:\n${url}\n\nKeep it to yourself – it is personal to you.\n\nThanks` });
+        const r = await sendMail({ to: w.email, subject: `Your ${BRAND} check-in link`, text: `Hi ${w.name},\n\nUse this link every day to check in when you arrive on site and check out when you leave:\n${url}\n\nKeep it to yourself – it is personal to you.\n\nThanks` });
         emailed = r.sent; if (!r.sent) emailNote = r.reason;
       }
     }

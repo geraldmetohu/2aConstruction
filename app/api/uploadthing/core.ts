@@ -1,6 +1,8 @@
 import { getAuthSession } from "@/app/lib/auth/session.server";
 import { createUploadthing, type FileRouter } from "uploadthing/next";
 import { UploadThingError } from "uploadthing/server";
+import { isCatalogueAdmin } from "@/app/lib/catalogue/validation";
+import { IS_2A } from "@/app/lib/brand";
 
 const f = createUploadthing();
 
@@ -24,7 +26,8 @@ async function requireAdmin() {
     throw new UploadThingError("Unauthorized: no user");
   }
 
-  if (!allowedEmails.includes(user.email)) {
+  // The admins in ADMIN_EMAILS (same list as the dashboard); the three original 2A accounts as well on 2A's own copy.
+  if (!isCatalogueAdmin(user, process.env.ADMIN_EMAILS) && !(IS_2A && allowedEmails.includes(user.email))) {
     throw new UploadThingError("Unauthorized: not allowed");
   }
 

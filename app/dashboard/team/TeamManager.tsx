@@ -6,6 +6,7 @@ import type { PayOwed } from "@/app/lib/takeoff/jobs";
 import { checkInLinkAction, rateWorkerAction, saveWorkerAction } from "../jobs/actions";
 import { ConfirmDelete } from "@/app/componets/dashboard/ConfirmDelete";
 import { deleteWorkerAction } from "../delete-actions";
+import { BRAND } from "@/app/lib/brand";
 
 type W = { id: string; name: string; kind: "EMPLOYEE" | "SUBCONTRACTOR"; trade: string; phone: string; email: string; payBasis: "DAY" | "JOB"; dayRate: number | null; notes: string; active: boolean; hasLink: boolean;
   rating: number | null; ratings: number; jobs: (PayOwed & { job: string; active: boolean })[]; owed: number; paid: number; days: number; activeJobs: number };
@@ -99,7 +100,7 @@ function Card({ w, email, link, busy, edit, makeLink, rate }: { w: W; email: boo
         <span className="ml-auto flex items-center gap-1"><Star className="h-3.5 w-3.5 text-amber-500" /><select className="rounded border px-1 py-0.5" value="" onChange={e => rate(Number(e.target.value))}><option value="">Rate</option>{Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></span>
       </div>
       {link && <div className="mt-2 flex items-center gap-2 rounded-lg bg-amber-50 p-2 text-xs"><code className="min-w-0 flex-1 truncate">{link}</code><button onClick={() => navigator.clipboard.writeText(link)} className="inline-flex items-center gap-1 font-semibold"><Copy className="h-3.5 w-3.5" />Copy</button>
-        {w.phone && <a className="font-semibold text-emerald-700" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Your 2A Construction check-in link: ${link}`)}`}>Send by WhatsApp</a>}</div>}
+        {w.phone && <a className="font-semibold text-emerald-700" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Your ${BRAND} check-in link: ${link}`)}`}>Send by WhatsApp</a>}</div>}
     </article>
   );
 }

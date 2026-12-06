@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { BRAND } from "@/app/lib/brand";
 
 /** The friendly "something went wrong" screen. It tells us about the error (once) and lets the visitor retry. */
 export function ErrorScreen({ error, reset, homeHref = "/" }: { error: Error & { digest?: string }; reset: () => void; homeHref?: string }) {
@@ -9,7 +10,7 @@ export function ErrorScreen({ error, reset, homeHref = "/" }: { error: Error & {
   }, [error]);
   return (
     <div role="alert" className="mx-auto my-16 max-w-lg rounded-2xl border bg-white p-8 text-center shadow-sm">
-      <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-600">2A Construction</p>
+      <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-600">{BRAND}</p>
       <h1 className="mt-2 text-2xl font-black text-neutral-950">Something went wrong</h1>
       <p className="mt-2 text-sm text-neutral-600">Sorry – that page didn&apos;t load properly. We&apos;ve been told about it automatically. Please try again; if it keeps happening, call or email us.</p>
       <div className="mt-6 flex justify-center gap-3">

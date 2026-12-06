@@ -3,10 +3,20 @@ import { Banknote, ChevronRight, Package, TrendingUp, TriangleAlert, Wallet } fr
 import { navSections } from "../componets/dashboard/nav-config";
 import { companyOverview, jobsAvailable } from "../lib/takeoff/jobs.server";
 import { FinanceChart } from "./FinanceChart";
+import { setupChecklist } from "../lib/setup/checklist.server";
 
 export const dynamic = "force-dynamic";
 const gbp = (x: number) => `£${Math.round(x).toLocaleString("en-GB")}`;
 const levelTone = { urgent: "border-red-300 bg-red-50", soon: "border-amber-300 bg-amber-50", info: "border-neutral-200 bg-white" } as const;
+
+/** Until everything is set up: how far along, and the next thing to do. */
+async function SetupBanner() {
+  const r = await setupChecklist().catch(() => null);
+  if (!r || r.done === r.total) return null;
+  const next = r.steps.find(s => !s.done)!;
+  return <Link href="/dashboard/setup" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm hover:shadow-sm">
+    <span className="font-bold">Getting started: {r.done} of {r.total} done</span><span className="text-neutral-700">Next: {next.title}</span><ChevronRight className="ml-auto h-4 w-4" /></Link>;
+}
 
 /** Activity panel: what needs doing, and how the business is doing. */
 async function ActivityPanel() {
@@ -54,6 +64,7 @@ export default async function Dashboard() {
         <h2 className="text-2xl font-black text-neutral-900">Welcome back</h2>
         <p className="mt-1 text-sm text-neutral-600">What needs you today, how the business is doing, and everything else below.</p>
       </div>
+      {await SetupBanner()}
       {await ActivityPanel()}
       {sections.map(section => (
         <section key={section.title}>

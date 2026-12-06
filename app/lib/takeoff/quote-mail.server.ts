@@ -1,5 +1,6 @@
 import "server-only";
 import { brandEmail, mailConfigured, officeInbox, sendMail, siteUrl } from "./mail.server";
+import { BRAND } from "@/app/lib/brand";
 
 /**
  * Emails around a quote. They never throw: if email is not set up or the mail server
@@ -20,7 +21,7 @@ export function emailQuoteSent(q: { quoteId: string; reference: string; clientNa
   return safe(() => sendMail({
     to: q.clientEmail,
     ...(q.pdf ? { attachments: [{ filename: `Quotation ${q.reference}.pdf`, content: q.pdf, contentType: "application/pdf" }] } : {}),
-    subject: `Your quotation from 2A Construction (${q.reference})`,
+    subject: `Your quotation from ${BRAND} (${q.reference})`,
     ...brandEmail({
       heading: `Hi ${first(q.clientName)}, your quotation is ready`,
       paragraphs: [
@@ -31,7 +32,7 @@ export function emailQuoteSent(q: { quoteId: string; reference: string; clientNa
         q.invite ? "Once you accept, the same place shows your project as it happens: each stage, how far along it is, photos from site and the stage payments." : "",
       ].filter(Boolean),
       button: q.invite ? { label: "Set my password & view my quotation", url: inviteLink(q.invite, q.quoteId) } : { label: "View my quotation", url: link(q.quoteId) },
-      footnote: `Reference ${q.reference}.${q.invite ? ` The password link works for 7 days – after that, use "Forgot password" on the sign-in page, or sign in with a link sent to your email.` : ""} Any questions, just reply to this email or give us a call. Now and then we may email you news and seasonal offers from 2A Construction – every email has a one-click unsubscribe, or just reply “no marketing”.`,
+      footnote: `Reference ${q.reference}.${q.invite ? ` The password link works for 7 days – after that, use "Forgot password" on the sign-in page, or sign in with a link sent to your email.` : ""} Any questions, just reply to this email or give us a call. Now and then we may email you news and seasonal offers from ${BRAND} – every email has a one-click unsubscribe, or just reply “no marketing”.`,
     }),
   }));
 }

@@ -169,3 +169,12 @@ export function outOfPhase(stages: Pick<StageProgress, "stage" | "label" | "stat
   });
   return out;
 }
+
+/**
+ * Payment reminders to the client: 3 days before, on the day, the day after it falls overdue, a week after, then
+ * once a week – not every morning (a daily email to a late payer only annoys them).
+ */
+export function remindPaymentToday(due: string, today: string) {
+  const d = Math.round((new Date(`${today}T12:00:00Z`).getTime() - new Date(`${due}T12:00:00Z`).getTime()) / 86_400_000);
+  return d === -3 || d === 0 || d === 1 || (d >= 7 && d % 7 === 0);
+}

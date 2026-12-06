@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Database, Download, Loader2 } from "lucide-react";
 import { rowsToCsv, zip } from "@/app/lib/backup/zip";
+import { BRAND } from "@/app/lib/brand";
 
 type Table = { name: string; rows: number };
 
@@ -28,7 +29,7 @@ export function BackupDownloader() {
         files.push({ name: `csv/${t.name}.csv`, data: enc.encode(rowsToCsv(rows)) });
       }
       const stamp = m.createdAt.slice(0, 16).replace(/[:T]/g, "-");
-      files.unshift({ name: "README.txt", data: enc.encode(`2A Construction – database backup\r\nMade ${new Date(m.createdAt).toLocaleString("en-GB")}\r\n\r\njson/ – every table, complete (best for restoring).\r\ncsv/ – the same tables to open in Excel.\r\nNot included (security tokens): ${m.excluded.join(", ")}.\r\n\r\nKeep this file somewhere safe – it contains client names, addresses and money.\r\n\r\n${m.tables.map(t => `${t.name}: ${t.rows} rows`).join("\r\n")}\r\n`) });
+      files.unshift({ name: "README.txt", data: enc.encode(`${BRAND} – database backup\r\nMade ${new Date(m.createdAt).toLocaleString("en-GB")}\r\n\r\njson/ – every table, complete (best for restoring).\r\ncsv/ – the same tables to open in Excel.\r\nNot included (security tokens): ${m.excluded.join(", ")}.\r\n\r\nKeep this file somewhere safe – it contains client names, addresses and money.\r\n\r\n${m.tables.map(t => `${t.name}: ${t.rows} rows`).join("\r\n")}\r\n`) });
       const blob = zip(files);
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `2A-backup-${stamp}.zip`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);

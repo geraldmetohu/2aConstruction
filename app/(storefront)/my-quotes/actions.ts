@@ -16,6 +16,7 @@ import { jobsReady } from "@/app/lib/takeoff/jobs-store";
 import { portalReady, setRequestedStart } from "@/app/lib/takeoff/portal-store";
 import type { PriceTable, RateBook } from "@/app/lib/takeoff/types";
 import { defaultRateBook } from "@/app/lib/takeoff/ratebook";
+import { BRAND } from "@/app/lib/brand";
 
 const choiceSchema = z.array(z.object({ scope: z.enum(["room", "package", "extra"]), id: z.string().max(40), key: z.string().max(40), value: z.string().max(60) })).max(200);
 const msg = (e: unknown) => e instanceof StoreError ? e.message : e instanceof z.ZodError ? "Please check your choices." : "Something went wrong. Please try again or contact us.";
@@ -116,7 +117,7 @@ export async function acceptClientQuote(quoteId: string, version: number, fullNa
     }
     // The start date they would like; we confirm the actual date. Skipped quietly if the portal tables aren't set up yet.
     if (start) await (async () => { if (await jobsReady(d) && await portalReady(d)) await setRequestedStart(d, id, start, email); })().catch(e => console.error("[accept] requested start", e));
-    if (newsOptIn === true) await recordConsent(d, { email, name, source: "QUOTE_ACCEPTED", wording: "Send me occasional news and offers from 2A Construction. I can unsubscribe at any time." }).catch(() => {});
+    if (newsOptIn === true) await recordConsent(d, { email, name, source: "QUOTE_ACCEPTED", wording: `Send me occasional news and offers from ${BRAND}. I can unsubscribe at any time.` }).catch(() => {});
     await emailQuoteAccepted({ quoteId: id, reference: r.reference, siteAddress: r.siteAddress, clientEmail: r.clientEmail, acceptedName: name, version, requestedStart: start || null });
     revalidatePath(`/my-quotes/${quoteId}`);
     return { ok: true as const };

@@ -3,6 +3,7 @@
 // Pure store functions (no "server-only") so tests can run them.
 import { randomUUID } from "node:crypto";
 import type { Sql } from "./store";
+import { BRAND_LEGAL } from "@/app/lib/brand";
 
 export interface Notice { id: string; quoteId: string; kind: string; heading: string; detail: string; link: string; replyTo: string; createdAt: Date; reference: string; clientName: string; clientEmail: string }
 
@@ -56,7 +57,7 @@ export function digestContent(notices: Notice[], base: string) {
     lines: list.map(n => ({ when: time(n.createdAt), heading: n.heading, detail: n.detail, link: n.link })),
   }));
   const text = [`${notices.length} change${notices.length === 1 ? "" : "s"} in the client portal since the last update:`, "",
-    ...blocks.flatMap(b => [b.title, ...b.lines.map(l => `  • ${l.when} – ${l.heading}${l.detail ? `: ${l.detail}` : ""}`), `  Open: ${b.link}`, ""]), "2A Construction Ltd"].join("\n");
+    ...blocks.flatMap(b => [b.title, ...b.lines.map(l => `  • ${l.when} – ${l.heading}${l.detail ? `: ${l.detail}` : ""}`), `  Open: ${b.link}`, ""]), `${BRAND_LEGAL}`].join("\n");
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const html = `<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#071a33">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;padding:24px 12px"><tr><td align="center">

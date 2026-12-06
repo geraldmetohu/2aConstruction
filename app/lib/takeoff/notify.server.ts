@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { queueNotice } from "./office-digest";
 import { getNotifications } from "../settings/app-settings";
 import { sendOfficeDigest } from "./office-digest.server";
+import { BRAND } from "@/app/lib/brand";
 
 /**
  * Automatic emails for everything that happens on a job after the quote is accepted – to the client when we do
@@ -58,7 +59,7 @@ export async function notifyClient(db: Sql, quoteId: string, e: ClientEvent) {
         case "ON_HOLD": return { subject: `Your project is on hold (${q.reference})`, heading: `${hi}, your project is on hold for now`,
           paragraphs: ["We've paused work on your project. We'll be in touch to explain and agree when we restart – any questions, just reply or call us."], button: { label: "Open my project", url: project } };
         case "COMPLETED": return { subject: `Your project is complete – thank you (${q.reference})`, heading: `${hi}, your project is complete`,
-          paragraphs: ["Thank you for choosing 2A Construction. Your certificates, guarantee and documents are in your project page.",
+          paragraphs: [`Thank you for choosing ${BRAND}. Your certificates, guarantee and documents are in your project page.`,
             `Spotted anything that isn't right? Add it to the snagging list in your project page and we'll put it right.${e.guaranteeYears ? ` Your ${e.guaranteeYears}-year workmanship guarantee starts today.` : ""}`,
             "If you're happy with the work, a short review would mean a lot to our small team."], button: { label: "Open my project", url: `${project}?tab=snags` } };
         case "STAGE_DONE": return { subject: `Stage complete: ${e.label} (${q.reference})`, heading: `${hi}, another stage is done`,

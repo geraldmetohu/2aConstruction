@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BRAND, BRAND_LEGAL, BRAND_LOGO, IS_2A } from "@/app/lib/brand";
 
 const t = (max: number) => z.string().trim().max(max).default("");
 
@@ -33,7 +34,8 @@ export const companySchema = z.object({
 export type CompanyProfile = z.output<typeof companySchema>;
 
 /** Known details from the website; the rest are filled in on the Company & documents page. */
-export const defaultCompany: CompanyProfile = companySchema.parse({
+/** Another firm's copy of the app starts with just its name – the rest is filled in on Company settings. */
+export const defaultCompany: CompanyProfile = !IS_2A ? companySchema.parse({ name: BRAND, registeredName: BRAND_LEGAL, logoUrl: BRAND_LOGO }) : companySchema.parse({
   name: "2A Construction", registeredName: "2A Construction Ltd", phone: "+44 7903 095967", email: "2a.construction.uk@gmail.com",
   companyNo: "15102296", logoUrl: "/2a_logo_dark.svg",
   memberships: "Federation of Master Builders (FMB) member · SafeContractor approved",

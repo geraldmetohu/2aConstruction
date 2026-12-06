@@ -166,6 +166,9 @@ export async function findProduct(db: Db, material: { key: string; name: string;
   return best;
 }
 
+/** Rate keys for structural steel sections and plates (bought from a steel stockholder). */
+export const isSteelKey = (k: string) => /^(ub_|uc_|pfc_|shs_|rhs_|chs_|angle_|flat_bar_|plate_\d|beam_|column_weld|holding_down|flitch_plate|steel_)/.test(k);
+
 /**
  * The weekly run (every Monday, and Tuesday to finish): re-check every linked product not checked in the last 6 days,
  * then look for unlinked materials on the merchants chosen, until the time budget runs out.
@@ -184,9 +187,12 @@ export async function monthlyPriceRun(db: Db, materials: { key: string; name: st
   }
   const found: string[] = [], notFound: string[] = [];
   if (await suggestionsReady(db)) {
-    for (const s of opts.suppliers ?? (["SELCO", "BUILDER_DEPOT", "JJ_ROOFING", "TOOLSTATION", "SCREWFIX", "WICKES", "TRAVIS_PERKINS", "TOPPS_TILES"] as SupplierId[])) {
+    for (const s of opts.suppliers ?? (["SELCO", "FH_BRUNDLE", "BUILDER_DEPOT", "JJ_ROOFING", "TOOLSTATION", "SCREWFIX", "WICKES", "TRAVIS_PERKINS", "TOPPS_TILES"] as SupplierId[])) {
       if (Date.now() - t0 > budget) break;
-      const keys = await materialsToSearch(db, s as SupplierCode, materials.map(m => m.key), 25, 6);
+      // Structural steel (beams, columns, channels, angles, plates) is looked for at the steel stockholder only;
+      // the builders' merchants get everything else.
+      const pool = materials.map(m => m.key).filter(k => (s === "FH_BRUNDLE") === isSteelKey(k));
+      const keys = await materialsToSearch(db, s as SupplierCode, pool, 25, 6);
       for (const key of keys) {
         if (Date.now() - t0 > budget) break;
         const m = materials.find(x => x.key === key)!;

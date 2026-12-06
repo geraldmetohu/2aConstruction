@@ -1493,3 +1493,48 @@ model TakeoffJobTask {
   doneAt  DateTime @default(now()) @db.Timestamptz(6)
   @@unique([quoteId, stage, task])
 }
+// Site app (migration 20261207120000_site_app). Queried with plain SQL in app/lib/takeoff/site-store.ts.
+model TakeoffSiteInduction {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quoteId    String   @db.Uuid
+  workerId   String   @db.Uuid
+  ramsHash   String
+  signedName String
+  signedAt   DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([quoteId, workerId, ramsHash])
+}
+model TakeoffMaterialRequest {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quoteId     String    @db.Uuid
+  workerId    String?   @db.Uuid
+  item        String
+  quantity    Decimal   @default(0) @db.Decimal(12, 2)
+  unit        String    @default("")
+  neededBy    DateTime? @db.Date
+  note        String    @default("")
+  status      String    @default("OPEN")
+  poId        String?   @db.Uuid
+  requestedBy String    @default("")
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @db.Timestamptz(6)
+  @@index([quoteId, status])
+}
+model TakeoffPurchaseOrder {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  number        String    @unique
+  quoteId       String    @db.Uuid
+  supplier      String
+  supplierEmail String    @default("")
+  deliverTo     String    @default("")
+  neededBy      DateTime? @db.Date
+  lines         Json      @default("[]")
+  note          String    @default("")
+  status        String    @default("DRAFT")
+  total         Decimal   @default(0) @db.Decimal(12, 2)
+  sentAt        DateTime? @db.Timestamptz(6)
+  deliveredAt   DateTime? @db.Timestamptz(6)
+  createdBy     String    @default("")
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @db.Timestamptz(6)
+  @@index([quoteId])
+}

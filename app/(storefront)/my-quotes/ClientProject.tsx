@@ -11,6 +11,7 @@ import type { ClientContact } from "@/app/lib/takeoff/jobs-store";
 import { clientAddSnag, clientAnswer, clientMessage, clientRemoveProfessional, clientReportPayment, clientSaveInfo, clientSaveProfessional, clientSaveReview, clientSetSnag, clientSupply } from "./project-actions";
 import { PRO_ROLES } from "@/app/lib/takeoff/professional-roles";
 import { ClientDocuments, type ClientDocumentView } from "@/app/componets/takeoff/ClientDocuments";
+import { BRAND } from "@/app/lib/brand";
 
 export interface ClientProjectView {
   quoteId: string; reference: string; title: string; siteAddress: string; status: string; startDate: string | null; finish: string | null;
@@ -304,7 +305,7 @@ function Messages({ v, busy, send }: { v: ClientProjectView; busy: boolean; send
         <button disabled={busy || !t.trim()} onClick={async () => (await send(t, note)) && setT("")} className={`${btn} bg-[#071a33] text-white`}><Send className="h-4 w-4" />Send</button></div>
       <ul className="mt-4 space-y-3">{thread.map(e => {
         const mine = e.actorKind === "CLIENT";
-        return <li key={e.id} className={`flex ${mine ? "justify-end" : ""}`}><div className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm ${mine ? "bg-amber-100" : "bg-neutral-100"}`}>{e.kind === "CLIENT_NOTE" && <span className="mr-1 text-[10px] font-bold uppercase text-[#8a6500]">Note</span>}{e.message}<span className="block text-[11px] text-neutral-500">{mine ? "You" : "2A Construction"} · {when(e.createdAt)}</span></div></li>;
+        return <li key={e.id} className={`flex ${mine ? "justify-end" : ""}`}><div className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm ${mine ? "bg-amber-100" : "bg-neutral-100"}`}>{e.kind === "CLIENT_NOTE" && <span className="mr-1 text-[10px] font-bold uppercase text-[#8a6500]">Note</span>}{e.message}<span className="block text-[11px] text-neutral-500">{mine ? "You" : BRAND} · {when(e.createdAt)}</span></div></li>;
       })}{!thread.length && <li className="text-sm text-neutral-500">No messages yet.</li>}</ul>
     </section>
   );
@@ -352,7 +353,7 @@ function Contacts({ v }: { v: ClientProjectView }) {
   const people = [
     v.manager.name && { role: "Your project manager", name: v.manager.name, phone: v.manager.phone, email: v.manager.email },
     v.office.siteManager && v.office.siteManager !== v.manager.name && { role: "Site manager", name: v.office.siteManager, phone: v.office.siteManagerPhone, email: "" },
-    { role: "Office", name: "2A Construction", phone: v.office.phone, email: v.office.email },
+    { role: "Office", name: BRAND, phone: v.office.phone, email: v.office.email },
   ].filter(Boolean) as { role: string; name: string; phone: string; email: string }[];
   return (
     <section className="rounded-3xl border border-[#071a33]/10 bg-white p-4 sm:p-6"><h2 className="text-lg font-semibold text-[#071a33]">Your team</h2>
@@ -503,7 +504,7 @@ function ReviewForm({ v, busy, save }: { v: ClientProjectView; busy: boolean; sa
         <label className="text-sm font-semibold">Show my name as<input className={`${input} mt-1`} maxLength={80} value={f.displayName} onChange={e => setF({ ...f, displayName: e.target.value })} placeholder="e.g. Sarah M." /></label>
         <label className="text-sm font-semibold">Area<input className={`${input} mt-1`} maxLength={60} value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder="e.g. Hornchurch or RM11" /></label>
       </div>
-      <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={f.allowPublish} onChange={e => setF({ ...f, allowPublish: e.target.checked })} />You may show this review (with the name and area above) on the 2A Construction website.</label>
+      <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4" checked={f.allowPublish} onChange={e => setF({ ...f, allowPublish: e.target.checked })} />You may show this review (with the name and area above) on the {BRAND} website.</label>
       <button disabled={busy || !f.rating || f.body.trim().length < 10 || f.displayName.trim().length < 2} onClick={() => save(f)} className={`${btn} mt-4 bg-[#071a33] text-white`}><Star className="h-4 w-4" />{r ? "Update my review" : "Send my review"}</button>
     </section>
   );

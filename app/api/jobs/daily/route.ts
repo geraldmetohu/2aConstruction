@@ -2,10 +2,12 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { companyOverview, db, jobsAvailable, loadJob } from "@/app/lib/takeoff/jobs.server";
 import { listJobs } from "@/app/lib/takeoff/jobs-store";
+import { remindPaymentToday } from "@/app/lib/takeoff/jobs";
 import { mailConfigured, sendMail, siteUrl } from "@/app/lib/takeoff/mail.server";
 import { sendOfficeDigest } from "@/app/lib/takeoff/office-digest.server";
 import { getNotifications } from "@/app/lib/settings/app-settings";
 import { sendReviewRequests } from "@/app/lib/reviews/reviews.server";
+import { BRAND } from "@/app/lib/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +36,7 @@ async function run(req: Request) {
   const digest = `Good morning,\n\n${lines.length ? `Today (${o.today}) these need you:\n\n${lines.join("\n")}` : "Nothing urgent today."}\n\nMoney: ${Math.round(o.finance.outstanding)} to collect, ${Math.round(o.finance.overdue)} overdue, team owed ${Math.round(o.finance.owedToTeam)}.\n`;
   const sent: string[] = [];
   const admins = (process.env.ADMIN_EMAILS ?? "").split(/[,;\s]+/).filter(Boolean);
-  if (notify.morningList && mailConfigured() && admins.length) { const r = await sendMail({ from: "office", to: admins, subject: `2A Construction – today's list (${o.todos.length})`, text: digest }); if (r.sent) sent.push("office digest"); }
+  if (notify.morningList && mailConfigured() && admins.length) { const r = await sendMail({ from: "office", to: admins, subject: `${BRAND} – today's list (${o.todos.length})`, text: digest }); if (r.sent) sent.push("office digest"); }
 
   // Client reminders: items to order within 5 days, payments due within 3 days (off until switched on).
   if (notify.clientReminders && mailConfigured()) {
@@ -42,9 +44,10 @@ async function run(req: Request) {
       const job = await loadJob(j.quoteId, { forClient: true });
       if (!job) continue;
       const items = job.supplies.filter(s => s.status === "TO_ORDER" && s.daysLeft !== undefined && s.daysLeft <= 5 && s.daysLeft >= -2);
-      const pays = job.money.rows.filter(r => r.balance > 0 && r.date && (r.state === "DUE" || r.state === "OVERDUE"));
+      // Payments: 3 days before, on the day, then the day after, a week after and weekly while unpaid.
+      const pays = job.money.rows.filter(r => r.balance > 0 && r.date && (r.state === "DUE" || r.state === "OVERDUE" || r.state === "PART_PAID") && remindPaymentToday(r.date, o.today));
       if (!items.length && !pays.length) continue;
-      const text = `Hello ${j.clientName.split(" ")[0]},\n\nA quick reminder about your project at ${j.siteAddress}:\n\n${items.map(s => `• Please order: ${s.item} – ${s.quantity} ${s.unit}${s.spec ? ` (${s.spec})` : ""}, needed by ${s.neededBy}`).join("\n")}${items.length && pays.length ? "\n" : ""}${pays.map(r => `• ${r.label}: £${r.balance.toFixed(2)} ${r.state === "OVERDUE" ? "was due" : "is due"} on ${r.date}`).join("\n")}\n\nYou can see everything and let us know in your project panel${base ? `: ${base}/my-quotes/${j.quoteId}` : "."}\n\nThank you,\n2A Construction`;
+      const text = `Hello ${j.clientName.split(" ")[0]},\n\nA quick reminder about your project at ${j.siteAddress}:\n\n${items.map(s => `• Please order: ${s.item} – ${s.quantity} ${s.unit}${s.spec ? ` (${s.spec})` : ""}, needed by ${s.neededBy}`).join("\n")}${items.length && pays.length ? "\n" : ""}${pays.map(r => `• ${r.label}: £${r.balance.toFixed(2)} ${r.state === "OVERDUE" ? "was due" : "is due"} on ${r.date}`).join("\n")}\n\nYou can see everything and let us know in your project panel${base ? `: ${base}/my-quotes/${j.quoteId}` : "."}\n\nThank you,\n${BRAND}`;
       const r = await sendMail({ from: "projects", to: j.clientEmail, subject: `Your project ${j.reference} – reminder`, text });
       if (r.sent) sent.push(`client ${j.reference}`);
     }

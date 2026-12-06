@@ -7,6 +7,7 @@ import { CalendarClock, CheckCircle2, Clock3, FileText, FolderOpen, Hammer, Mail
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { BRAND } from "@/app/lib/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,7 @@ export default async function ClientDashboardPage() {
           <p className="text-sm font-black uppercase tracking-[0.22em] text-amber-300">Client dashboard</p>
           <h1 className="mt-3 text-3xl font-black tracking-tight md:text-5xl">Your project space</h1>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-white/75 md:text-base">
-            Follow your project stages, see phase-by-phase photo updates, and review notes from the 2A Construction team without leaving the main website.
+            Follow your project stages, see phase-by-phase photo updates, and review notes from the {BRAND} team without leaving the main website.
           </p>
           <div className="mt-6 flex flex-wrap gap-3 text-sm">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2"><Mail className="h-4 w-4 text-amber-300" /> {dbUser.email}</span>

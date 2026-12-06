@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CalendarCheck, FileSignature, ShieldCheck, Wallet } from "lucide-react";
+import { BRAND, BRAND_LOGO } from "@/app/lib/brand";
 
 const PERKS = [
   { icon: FileSignature, t: "See and sign your quote", d: "Every item, every stage – accept online in a minute." },
@@ -36,7 +37,7 @@ export function AuthShell({ title, lead, children, footer }: { title: string; le
       </aside>
       <main className="flex min-h-[100svh] flex-col px-5 py-8 sm:px-10">
         <div className="flex items-center justify-between">
-          <Link href="/" aria-label="2A Construction home"><Image src="/2a_logo_dark.svg" alt="2A Construction" width={130} height={60} className="h-12 w-auto" priority /></Link>
+          <Link href="/" aria-label={`${BRAND} home`}><Image src={BRAND_LOGO} alt={BRAND} width={130} height={60} className="h-12 w-auto" priority /></Link>
           <Link href="/" className="text-sm font-semibold text-neutral-600 hover:text-[#071a33]">← Back to site</Link>
         </div>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">

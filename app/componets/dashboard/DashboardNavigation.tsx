@@ -6,6 +6,7 @@ import { Building2, ExternalLink, Menu } from "lucide-react";
 import { navSections } from "./nav-config";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { BRAND } from "@/app/lib/brand";
 
 const isActive = (pathname: string, href: string) => href === "/dashboard" ? pathname === href : pathname === href || pathname.startsWith(href + "/");
 
@@ -48,7 +49,7 @@ function Brand() {
   return (
     <Link href="/dashboard" className="flex items-center gap-2.5 px-3">
       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500 text-neutral-950"><Building2 className="h-5 w-5" /></span>
-      <span className="leading-tight"><span className="block text-sm font-black text-white">2A Construction</span><span className="block text-xs text-neutral-400">Admin</span></span>
+      <span className="leading-tight"><span className="block text-sm font-black text-white">{BRAND}</span><span className="block text-xs text-neutral-400">Admin</span></span>
     </Link>
   );
 }

@@ -76,26 +76,26 @@ export async function listSnags(db: Sql, quoteId: string) {
   return db.query<SnagRow>(`SELECT ${SNAG_COLS} FROM "TakeoffJobSnag" WHERE "quoteId" = $1::uuid ORDER BY ("status" = 'DONE'), "createdAt"`, [quoteId]);
 }
 
-export async function addSnag(db: Db, quoteId: string, s: { title: string; detail: string; location: string; photoUrl: string }, actor: string, actorKind: "ADMIN" | "CLIENT") {
+export async function addSnag(db: Db, quoteId: string, s: { title: string; detail: string; location: string; photoUrl: string }, actor: string, actorKind: "ADMIN" | "CLIENT" | "WORKER") {
   if (!s.title.trim()) throw new StoreError("Describe the snag.");
   if (s.photoUrl && !/^https:\/\/[^\s]+$/.test(s.photoUrl)) throw new StoreError("Photos must be uploaded files.");
   return db.transaction(async tx => {
     const [row] = await tx.query<SnagRow>(`INSERT INTO "TakeoffJobSnag" ("quoteId", "title", "detail", "location", "photoUrl", "raisedByKind", "raisedBy") VALUES ($1::uuid, $2, $3, $4, $5, $6, $7) RETURNING ${SNAG_COLS}`,
       [quoteId, s.title.trim().slice(0, 200), s.detail.slice(0, 2000), s.location.slice(0, 120), s.photoUrl, actorKind, actor]);
-    await addEvent(tx, quoteId, "SNAG", `${actorKind === "CLIENT" ? "Client added a snag" : "Snag added"}: ${row.title}${row.location ? ` (${row.location})` : ""}.`, actorKind, actor);
+    await addEvent(tx, quoteId, "SNAG", `${actorKind === "CLIENT" ? "Client added a snag" : actorKind === "WORKER" ? `${actor.replace(/^crew:/, "")} (site team) added a snag` : "Snag added"}: ${row.title}${row.location ? ` (${row.location})` : ""}.`, actorKind, actor);
     return row;
   });
 }
 
 /** Either side can mark a snag done or reopen it; the other side sees who did it and when. */
-export async function setSnagStatus(db: Db, quoteId: string, id: string, status: "OPEN" | "DONE", actor: string, actorKind: "ADMIN" | "CLIENT") {
+export async function setSnagStatus(db: Db, quoteId: string, id: string, status: "OPEN" | "DONE", actor: string, actorKind: "ADMIN" | "CLIENT" | "WORKER") {
   return db.transaction(async tx => {
     const [s] = await tx.query<SnagRow>(`SELECT ${SNAG_COLS} FROM "TakeoffJobSnag" WHERE "id" = $1::uuid AND "quoteId" = $2::uuid FOR UPDATE`, [id, quoteId]);
     if (!s) throw new StoreError("Snag not found.");
     if (s.status === status) return s;
     await tx.query(`UPDATE "TakeoffJobSnag" SET "status" = $2, "doneByKind" = $3, "doneBy" = $4, "doneAt" = $5::timestamptz, "updatedAt" = now() WHERE "id" = $1::uuid RETURNING "id"`,
       [id, status, status === "DONE" ? actorKind : null, status === "DONE" ? actor : null, status === "DONE" ? new Date().toISOString() : null]);
-    const who = actorKind === "CLIENT" ? "Client" : "We";
+    const who = actorKind === "CLIENT" ? "Client" : actorKind === "WORKER" ? `${actor.replace(/^crew:/, "")} (site team)` : "We";
     await addEvent(tx, quoteId, "SNAG", status === "DONE" ? `${who} marked “${s.title}” as done.` : `${who} reopened “${s.title}”.`, actorKind, actor);
     return { ...s, status };
   });

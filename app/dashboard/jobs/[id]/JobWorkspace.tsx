@@ -28,12 +28,15 @@ import { PackageFields } from "@/app/componets/takeoff/PackageFields";
 import { searchJobs, smallJobById } from "@/app/lib/takeoff/small-jobs";
 import { clientRate, type PriceListItem } from "@/app/lib/takeoff/price-list";
 import { PRO_ROLES, proRoleLabel } from "@/app/lib/takeoff/professional-roles";
+import { InductionsCard, PurchaseOrders, SiteRequests, type SiteView } from "./SitePanels";
 
 type Iso<T, K extends keyof T> = Omit<T, K> & { [P in K]: string };
 type WorkerLite = { id: string; name: string; trade: string; kind: string; payBasis: "DAY" | "JOB"; dayRate: number | null; phone: string; email: string; rating: number | null; active: boolean };
 export interface JobView {
   /** Internal step-by-step plan and the order-by list. */
   plan: WorkPlan;
+  /** Site app: inductions signed, material requests from site, purchase orders (migration 20261207120000_site_app). */
+  site: SiteView;
   quoteId: string; reference: string; status: string; clientName: string; clientEmail: string; siteAddress: string; jobStatus: JobStatus; startDate: string; contacts: ClientContact[]; accessNotes: string; phone: string;
   progress: { stages: StageProgress[]; percent: number; behind: number };
   events: Iso<JobEvent, "createdAt">[]; photos: { id: string; url: string; caption: string; stage: string; visibleToClient: boolean; favourite: boolean; createdAt: string }[];
@@ -121,6 +124,7 @@ export function JobWorkspace({ job: j, initialTab }: { job: JobView; initialTab?
         {TABS.map(([k, l, Icon]) => <button key={k} onClick={() => setTab(k)} className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 ${tab === k ? "bg-white shadow" : "text-neutral-600"}`}><Icon className="h-4 w-4" />{l}
           {k === "client" && openRequests > 0 && <span className="rounded-full bg-amber-500 px-1.5 text-[10px] text-white">{openRequests}</span>}
           {k === "money" && j.money.reported > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[10px] text-white">!</span>}
+          {k === "orders" && j.site.requests.filter(r => r.status === "OPEN").length > 0 && <span className="rounded-full bg-amber-500 px-1.5 text-[10px] text-white">{j.site.requests.filter(r => r.status === "OPEN").length}</span>}
           {k === "plan" && j.plan.orderNow > 0 && <span className={`rounded-full px-1.5 text-[10px] text-white ${j.plan.late ? "bg-red-500" : "bg-amber-500"}`}>{j.plan.orderNow}</span>}
           {k === "orders" && j.toOrder.some(o => !o.ordered) && <span className="rounded-full bg-red-500 px-1.5 text-[10px] text-white">{j.toOrder.filter(o => !o.ordered).length}</span>}</button>)}
       </nav>
@@ -309,7 +313,7 @@ function Feed({ events }: { events: JobView["events"] }) {
   const tone: Record<string, string> = { CLIENT: "bg-sky-100 text-sky-800", ADMIN: "bg-neutral-100 text-neutral-700", WORKER: "bg-amber-100 text-amber-800", SYSTEM: "bg-violet-100 text-violet-800" };
   return <ul className="max-h-[32rem] space-y-2 overflow-y-auto text-sm">{events.map(e => (
     <li key={e.id} className="border-b pb-2"><span className={`mr-2 rounded px-1.5 text-[10px] font-bold ${tone[e.actorKind]}`}>{e.actorKind === "ADMIN" ? "You" : e.actorKind === "CLIENT" ? "Client" : e.actorKind === "WORKER" ? "Team" : "Auto"}</span>
-      {!e.visibleToClient && <span className="mr-1 text-[10px] text-neutral-400">(internal)</span>}{e.message}<span className="block text-xs text-neutral-400">{when(e.createdAt)}</span></li>
+      {!e.visibleToClient && <span className="mr-1 text-[10px] text-neutral-400">(internal)</span>}{e.kind === "DIARY" && <b className="mr-1">Site diary – {e.actor.replace(/^crew:/, "")}:</b>}<span className="whitespace-pre-wrap">{e.message}</span><span className="block text-xs text-neutral-400">{when(e.createdAt)}</span></li>
   ))}{!events.length && <li className="text-neutral-500">Nothing yet.</li>}</ul>;
 }
 
@@ -743,6 +747,7 @@ function TeamTab({ j, act, busy }: P) {
           <button disabled={busy || !add.workerId || (add.payBasis === "JOB" && !(Number(add.agreedPrice) > 0))} onClick={async () => (await act(() => assignWorkerAction(j.quoteId, { workerId: add.workerId, trade: add.trade, payBasis: add.payBasis, dayRate: Number(add.dayRate) > 0 ? Number(add.dayRate) : null, agreedPrice: Number(add.agreedPrice) > 0 ? Number(add.agreedPrice) : null, active: true }), "Assigned.")) && setAdd({ workerId: "", trade: "", payBasis: "DAY", dayRate: "", agreedPrice: "" })} className={`${btn} justify-center bg-neutral-950 text-white`}>Assign</button>
         </div>
       </Card>
+      <InductionsCard site={j.site} team={j.team.map(t => ({ id: t.worker.id, name: t.worker.name }))} />
       <Card title="Check-ins">
         <div className="overflow-x-auto"><table className="w-full text-sm [&_td]:pr-3 [&_th]:pr-3"><thead className="text-left text-xs text-neutral-500"><tr><th>Date</th><th>Name</th><th>In</th><th>Out</th><th className="text-right">Hours</th><th className="text-right">Counts as</th></tr></thead>
           <tbody>{j.team.flatMap(t => daysWorked(j.checkIns.filter(c => c.workerId === t.worker.id).map(c => ({ ...c, at: new Date(c.at) }))).map(d => ({ d, name: t.worker.name, id: t.worker.id }))).sort((a, b) => b.d.date.localeCompare(a.d.date)).slice(0, 60).map(({ d, name, id }) => {
@@ -965,9 +970,12 @@ function MaterialRow({ i, j, act, busy, setItems }: { i: MaterialItem; j: JobVie
 
 function OrdersTab({ j, act, busy }: P) {
   const [supplier, setSupplier] = useState<Record<string, string>>({});
+  const [draftFrom, setDraftFrom] = useState<string[]>([]);
   const status = (stage: string) => j.orders.find(o => o.stage === stage);
   return (
     <div className="space-y-5">
+      <SiteRequests quoteId={j.quoteId} site={j.site} act={act} busy={busy} addToPo={setDraftFrom} />
+      <PurchaseOrders quoteId={j.quoteId} siteAddress={j.siteAddress} site={j.site} orderList={j.plan.orderList} act={act} busy={busy} draftFrom={draftFrom} />
       <Card title="Order next (stages starting in the next few days)" right={<button onClick={() => window.print()} className={`${btn} border print:hidden`}><Printer className="h-3.5 w-3.5" />Print list</button>}>
         {!j.toOrder.length && <p className="text-sm text-neutral-500">{j.startDate ? "Nothing starting in the next few days." : "Set the start date to get order reminders."}</p>}
         {j.toOrder.map(o => <OrderBlock key={o.stage} title={`${o.label} – starts ${o.start}${o.daysAway <= 1 ? " (order today!)" : ""}`} urgent={!o.ordered && o.daysAway <= 1} items={o.items} st={status(o.stage)} supplier={supplier[o.stage] ?? ""} setSupplier={v => setSupplier({ ...supplier, [o.stage]: v })}

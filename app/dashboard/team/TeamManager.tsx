@@ -39,8 +39,8 @@ export function TeamManager({ workers, email }: { workers: W[]; email: boolean }
       </div>
       {msg && <p className={`rounded-lg px-4 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800"}`}>{msg.text}</p>}
       {form && (
-        <section className="rounded-xl border-2 border-amber-400 bg-white p-4">
-          <div className="flex items-center justify-between"><h2 className="font-bold">{form.id ? "Edit" : "New person"}</h2><button onClick={() => setForm(null)}><X className="h-4 w-4" /></button></div>
+        <section id="worker-form" className="scroll-mt-20 rounded-xl border-2 border-amber-400 bg-white p-4">
+          <div className="flex items-center justify-between"><h2 className="font-bold">{form.id ? `Edit ${form.name}` : "New person"}</h2><button onClick={() => setForm(null)}><X className="h-4 w-4" /></button></div>
           <div className="mt-2 grid gap-3 sm:grid-cols-3">
             <label className="text-xs font-semibold">Name<input className={input} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
             <label className="text-xs font-semibold">Type<select className={input} value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value as W["kind"], payBasis: e.target.value === "SUBCONTRACTOR" ? "JOB" : "DAY" })}><option value="EMPLOYEE">Worker (our team)</option><option value="SUBCONTRACTOR">Subcontractor</option></select></label>
@@ -62,7 +62,7 @@ export function TeamManager({ workers, email }: { workers: W[]; email: boolean }
         <select className="rounded-full border px-3 py-1" value={trade} onChange={e => setTrade(e.target.value)}><option value="">All trades</option>{trades.map(t => <option key={t}>{t}</option>)}</select>
       </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map(w => <Card key={w.id} w={w} email={email} link={link?.id === w.id ? link.url : undefined} busy={busy}
-        edit={() => setForm({ id: w.id, name: w.name, kind: w.kind, trade: w.trade, phone: w.phone, email: w.email, payBasis: w.payBasis, dayRate: w.dayRate ? String(w.dayRate) : "", notes: w.notes, active: w.active })}
+        edit={() => { setTimeout(() => document.getElementById("worker-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); setForm({ id: w.id, name: w.name, kind: w.kind, trade: w.trade, phone: w.phone, email: w.email, payBasis: w.payBasis, dayRate: w.dayRate ? String(w.dayRate) : "", notes: w.notes, active: w.active }); }}
         makeLink={async (send) => { setBusy(true); const r = await checkInLinkAction(w.id, send); setBusy(false); if (r.ok) { setLink({ id: w.id, url: r.url }); setMsg({ ok: true, text: r.emailed ? `Link emailed to ${w.email}.` : r.emailNote ? `New link made. ${r.emailNote}` : "New link made – copy and send it (the old link no longer works)." }); router.refresh(); } else setMsg({ ok: false, text: r.message }); }}
         rate={async (score) => { const r = await rateWorkerAction(w.id, score, "", null); if (r.ok) router.refresh(); }} />)}</div>
       {!list.length && <p className="text-sm text-neutral-500">Nobody here yet.</p>}

@@ -1,10 +1,12 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/app/lib/db";
 import { companySettingsEnabled, requireSettingsAdmin } from "@/app/lib/company-settings/access";
 import { suggestedSettings } from "@/app/lib/company-settings/schema";
 import { SettingsEditor } from "./SettingsEditor";
 export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
-  if (!companySettingsEnabled()) return <div className="p-6"><h1 className="text-3xl font-black">Company settings</h1><p className="mt-4">The settings editor is not enabled yet.</p></div>;
+  // The company's details, bank account, signatures and documents are all on the Company settings page.
+  if (!companySettingsEnabled()) redirect("/dashboard/company");
   await requireSettingsAdmin();
   const [versions, taxes] = await Promise.all([prisma.companySettingsVersion.findMany({ where: { settingsId: "company" }, orderBy: { versionNumber: "desc" }, take: 20 }), prisma.taxCode.findMany({ where: { active: true, archivedAt: null }, include: { rates: { where: { effectiveFrom: { lte: new Date() } }, orderBy: { effectiveFrom: "desc" }, take: 1 } } })]);
   const latest = versions[0], calendar = latest?.workingCalendar as { workingDays?: number[] } | undefined;

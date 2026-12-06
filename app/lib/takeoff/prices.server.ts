@@ -5,6 +5,7 @@ import { cache } from "react";
 import { currentSupplierPrices, latestCompanySettings, latestRateSet, prismaDb, storageReady } from "./store";
 import type { PriceTable, RateBook, Trade } from "./types";
 import { companyFromOverrides, defaultCompany, type CompanyProfile } from "./company";
+import { openRawCompany } from "./company-crypto";
 import { supplierName } from "./supplier-parse";
 
 /** Prices are re-read every Monday; a price stays current for 21 days, so one missed week does not drop it. */
@@ -127,7 +128,8 @@ export const companyProfile = cache(async (): Promise<{ company: CompanyProfile;
     const db = prismaDb(prisma);
     if (await storageReady(db)) {
       const set = await latestCompanySettings(db);
-      if (set) return { company: companyFromOverrides(set.company), version: set.version };
+      // Bank details, company numbers and signatures are stored encrypted – decrypted here, on the server only.
+      if (set) return { company: companyFromOverrides(openRawCompany(set.company)), version: set.version };
     }
   } catch { /* storage not set up yet */ }
   return { company: defaultCompany, version: 0 };

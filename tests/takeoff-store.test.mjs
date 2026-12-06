@@ -34,10 +34,15 @@ let id;
 await test('create, save drafts, concurrency check', async () => {
   const q = await store.createQuote(db, client, payload(1000), 'admin-1');
   id = q.id;
-  assert.match(q.reference, /^Q-\d{6}-[0-9A-Z]{4}$/);
+  assert.equal(q.reference, 'Q000100', 'quote numbers start at Q000100');
   const s = await store.saveVersion(db, id, 1, client, payload(1100), 'Added hallway', 'admin-1');
   assert.deepEqual({ version: s.version, notified: s.notified }, { version: 2, notified: false });
-  assert.match(s.reference, /^Q-/);
+  assert.equal(s.reference, 'Q000100');
+  const second = await store.createQuote(db, { ...client, clientEmail: 'other@example.com' }, payload(500), 'admin-1');
+  assert.equal(second.reference, 'Q000101', 'the next one follows on');
+  await rejects(store.renameReference(db, second.id, 'q000100', 'admin-1'), /already used/);
+  assert.equal((await store.renameReference(db, second.id, ' q000105 ', 'admin-1')).reference, 'Q000105');
+  assert.equal((await store.createQuote(db, { ...client, clientEmail: 'third@example.com' }, payload(500), 'admin-1')).reference, 'Q000106', 'numbering continues after the highest');
   await rejects(store.saveVersion(db, id, 1, client, payload(1200), 'stale', 'admin-2'), /Reload before saving/);
   assert.equal((await store.listClientQuotes(db, 'jane@example.com')).length, 0, 'drafts are invisible to clients');
 });

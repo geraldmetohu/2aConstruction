@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/app/lib/db";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { defaultRateBook } from "@/app/lib/takeoff/ratebook";
-import { latestRateSet, prismaDb, saveRateSet, storageReady, StoreError } from "@/app/lib/takeoff/store";
+import { mergeRateSet, prismaDb, storageReady, StoreError } from "@/app/lib/takeoff/store";
 
 const price = z.number().finite().min(0).max(1_000_000);
 const schema = z.object({
@@ -26,9 +26,10 @@ export async function saveRates(expectedVersion: number, raw: unknown, reason = 
     for (const k of Object.keys(data.labour)) if (!defaultRateBook.labour[k]) delete data.labour[k];
     for (const v of Object.values(data.labour) as { gang?: { trade: string; n: number }[] }[]) if (v.gang) { v.gang = v.gang.filter(g => g.trade in defaultRateBook.trades); if (!v.gang.length) delete v.gang; }
     for (const k of Object.keys(data.trades)) if (!(k in defaultRateBook.trades)) delete data.trades[k];
-    // Keep everything else saved in the same versioned set (company details, saved jobs); only the prices are replaced.
-    const current = ((await latestRateSet(db))?.overrides ?? {}) as Record<string, unknown>;
-    const r = await saveRateSet(db, expectedVersion, { ...current, ...data }, reason.trim().slice(0, 500) || "Edited on the Rates page", actor);
+    // Keep everything else saved in the same versioned set (company details, saved jobs); only the prices are replaced –
+    // on top of the newest version, so the company page or another tab saving meanwhile is never lost or blocked.
+    void expectedVersion;
+    const r = await mergeRateSet(db, data, reason.trim().slice(0, 500) || "Edited on the Rates page", actor);
     revalidatePath("/dashboard/rates"); revalidatePath("/dashboard/calculator");
     return { ok: true as const, version: r.version };
   } catch (e) {

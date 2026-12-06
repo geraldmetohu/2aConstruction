@@ -209,7 +209,7 @@ export function ClaimForm() {
     <form action={action} className="space-y-3" noValidate>
       <Message state={state} />
       <div className="grid grid-cols-[1.4fr_1fr] gap-2">
-        <input name="reference" aria-label="Quote reference" placeholder="Reference, e.g. Q-261110-AB12" autoCapitalize="characters" autoComplete="off" className={input} />
+        <input name="reference" aria-label="Quote reference" placeholder="Reference, e.g. Q000101" autoCapitalize="characters" autoComplete="off" className={input} />
         <input name="postcode" aria-label="Site postcode" placeholder="Postcode" autoComplete="postal-code" autoCapitalize="characters" className={input} />
       </div>
       {state.errors?.reference && <p className="text-sm text-red-700">{state.errors.reference}</p>}

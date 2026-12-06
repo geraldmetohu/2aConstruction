@@ -1,5 +1,5 @@
 import {
-  ClipboardList, FileSignature, Hammer, Bell, Bug, Database, Download, Megaphone, Star,
+  ClipboardList, Hammer, Bell, Bug, Database, Download, Megaphone, Star,
   Activity, BookUser, Calculator, Columns2, FileText, Film, FolderKanban, HardHat,
   FolderOpen, Image as ImageIcon, Images, LayoutDashboard, Package, PoundSterling, Settings, ShieldCheck, SlidersHorizontal, Tag, Users, type LucideIcon,
 } from "lucide-react";
@@ -26,7 +26,6 @@ export const navSections: NavSection[] = [
       { name: "Saved quotes", href: "/dashboard/saved-quotes", icon: FolderOpen, hint: "Drafts, sent and accepted quotes, client choices" },
       { name: "Labour & material rates", href: "/dashboard/rates", icon: SlidersHorizontal, hint: "Your standard prices per job and material" },
       { name: "Supplier prices", href: "/dashboard/supplier-prices", icon: Tag, hint: "Live merchant prices – \"Update prices now\" runs in the background" },
-      { name: "Company & documents", href: "/dashboard/company", icon: FileSignature, hint: "Details on quotes, contracts & H&S documents" },
       { name: "ISO & tender documents", href: "/dashboard/compliance", icon: ShieldCheck, hint: "ISO 9001 / 14001 / 45001 system, policies, tender pack" },
       { name: "Client portal demo", href: "/dashboard/demo", icon: Film, hint: "Show a client their portal, step by step, then reset" },
       { name: "Catalogue quotes", href: "/dashboard/quotes", icon: FileText, hint: "Older catalogue-based quotes" },
@@ -67,7 +66,7 @@ export const navSections: NavSection[] = [
   {
     title: "Company",
     links: [
-      { name: "Company settings", href: "/dashboard/settings", icon: Settings, hint: "Markup, VAT, payment terms, working days" },
+      { name: "Company settings", href: "/dashboard/company", icon: Settings, hint: "Company name, bank details on invoices, signatures, insurance, documents" },
       { name: "Accounts & sign-in", href: "/dashboard/accounts", icon: Users, hint: "Clients, trades and staff who can sign in" },
     ],
   },

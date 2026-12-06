@@ -31,6 +31,7 @@
     "test:payment-stages": "node tests/payment-stages.test.mjs",
     "test:auto-contact": "node tests/auto-contact.test.mjs",
     "test:price-run": "node tests/price-run.test.mjs",
+    "test:company-crypto": "node tests/company-crypto.test.mjs",
     "test:takeoff-store": "node tests/takeoff-store.test.mjs",
     "test:takeoff-jobs": "node tests/takeoff-jobs.test.mjs",
     "test:portfolio": "node tests/portfolio-details.test.mjs",

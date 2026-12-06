@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileSignature, Plus, Save, Star, Trash2 } from "lucide-react";
+import { FileSignature, Lock, Plus, Save, Star, Trash2 } from "lucide-react";
 import { SIGNATORY_ROLES, type CompanyProfile, type Signatory } from "@/app/lib/takeoff/company";
 import { UploadButton } from "@/app/lib/uploadthing";
-import { saveCompany } from "./actions";
+import { saveCompany, sealOldCompanyVersions } from "./actions";
 
 type TextKey = { [K in keyof CompanyProfile]: CompanyProfile[K] extends string ? K : never }[keyof CompanyProfile];
 const groups: [string, [TextKey, string, string?][]][] = [
@@ -17,7 +17,7 @@ const groups: [string, [TextKey, string, string?][]][] = [
     ["imsScope", "Scope of the management system (what work, where)", "multi"]]],
 ];
 
-export function CompanyForm({ company, version, storage }: { company: CompanyProfile; version: number; storage: boolean }) {
+export function CompanyForm({ company, version, storage, security }: { company: CompanyProfile; version: number; storage: boolean; security: { ready: boolean; ownKey: boolean; plainVersions: number } }) {
   const router = useRouter();
   const [v, setV] = useState(company);
   const [busy, setBusy] = useState(false);
@@ -25,9 +25,20 @@ export function CompanyForm({ company, version, storage }: { company: CompanyPro
   const input = "mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm";
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-6">
-      <div><h1 className="text-2xl font-black">Company &amp; documents</h1>
+      <div><h1 className="text-2xl font-black">Company settings</h1>
         <p className="mt-1 text-sm text-neutral-600">These details appear on every quotation, contract, guarantee and health &amp; safety document. Each save is kept as a new version.</p></div>
       {!storage && <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">Saving needs the new database tables (migration 20261101120000_add_takeoff_quotes). Documents use the details below until then.</p>}
+      <section className={`flex flex-wrap items-start gap-3 rounded-xl border p-4 text-sm ${security.ready ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900"}`}>
+        <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="min-w-0 flex-1">
+          {security.ready ? <p><strong>Encrypted.</strong> Bank account, sort code, account name, bank, company &amp; VAT numbers, insurance policy number, waste carrier number and signature images are saved encrypted (AES-256) and only decrypted on the server for your documents and invoices.</p>
+            : <p><strong>Not saving yet:</strong> set <code>COMPANY_DATA_KEY</code> (any long random text, 32+ characters) in Vercel → Settings → Environment Variables and redeploy. Company details are only ever saved encrypted.</p>}
+          {security.ready && !security.ownKey && <p className="mt-1 text-xs">Using a key made from your cron / backup secret. For a key of its own, add <code>COMPANY_DATA_KEY</code> in Vercel – then open this page and press Save once.</p>}
+          {security.plainVersions > 0 && <p className="mt-2 text-xs">{security.plainVersions} older saved version{security.plainVersions === 1 ? "" : "s"} still hold{security.plainVersions === 1 ? "s" : ""} bank details in plain text.
+            <button disabled={busy || !security.ready} onClick={async () => { setBusy(true); const r = await sealOldCompanyVersions(); setBusy(false); setMsg(r.ok ? { ok: true, text: `Encrypted ${r.sealed} older version${r.sealed === 1 ? "" : "s"}.` } : { ok: false, text: r.message }); if (r.ok) router.refresh(); }}
+              className="ml-2 rounded-full bg-neutral-950 px-3 py-1 font-bold text-white disabled:opacity-40">Encrypt them now</button></p>}
+        </div>
+      </section>
       {msg && <p className={`rounded-lg px-4 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800"}`}>{msg.text}</p>}
       <section className="rounded-xl border bg-white p-5">
         <h2 className="font-bold">Quotes</h2>

@@ -52,10 +52,28 @@ export async function storageReady(db: Sql): Promise<boolean> {
   } catch { return false; }
 }
 
-function newReference(now = new Date()) {
-  const d = now.toISOString().slice(2, 10).replace(/-/g, "");
-  const r = Math.floor(Math.random() * 36 ** 4).toString(36).toUpperCase().padStart(4, "0");
-  return `Q-${d}-${r}`;
+/** Quote numbers run in order: Q000100, Q000101, Q000102 … (the next after the highest one in use, from 100). */
+export const formatReference = (n: number) => `Q${String(n).padStart(6, "0")}`;
+async function nextReference(tx: Sql) {
+  await tx.query(`SELECT pg_advisory_xact_lock(724002)`);
+  const [r] = await tx.query<{ n: number | null }>(`SELECT max(substring("reference" from 2)::int) AS "n" FROM "TakeoffQuote" WHERE "reference" ~ '^Q[0-9]{6,9}$'`);
+  return formatReference(Math.max(99, Number(r?.n ?? 0)) + 1);
+}
+
+/** Give a quote a different reference (e.g. Q000101). The old one stays in its history; invoices already issued keep theirs. */
+export async function renameReference(db: Db, quoteId: string, raw: string, actor: string) {
+  const ref = raw.trim().toUpperCase().replace(/\s+/g, "");
+  if (!/^[A-Z0-9][A-Z0-9-]{2,19}$/.test(ref)) throw new StoreError("Use letters, numbers and dashes – for example Q000101.");
+  return db.transaction(async tx => {
+    const [q] = await tx.query<{ reference: string; currentVersion: number }>(`SELECT "reference", "currentVersion" FROM "TakeoffQuote" WHERE "id" = $1::uuid FOR UPDATE`, [quoteId]);
+    if (!q) throw new StoreError("Quote not found.");
+    if (q.reference === ref) return { reference: ref };
+    const [taken] = await tx.query(`SELECT 1 FROM "TakeoffQuote" WHERE "reference" = $1 AND "id" <> $2::uuid`, [ref, quoteId]);
+    if (taken) throw new StoreError(`${ref} is already used by another quote.`);
+    await tx.query(`UPDATE "TakeoffQuote" SET "reference" = $2 WHERE "id" = $1::uuid RETURNING "id"`, [quoteId, ref]);
+    await event(tx, quoteId, q.currentVersion, "SAVED", `Reference changed from ${q.reference} to ${ref}`, actor, "ADMIN");
+    return { reference: ref };
+  });
 }
 
 async function event(tx: Sql, quoteId: string, version: number, kind: string, message: string, actor: string, actorKind: "ADMIN" | "CLIENT") {
@@ -73,11 +91,7 @@ async function insertVersion(tx: Sql, quoteId: string, version: number, p: Versi
 
 export async function createQuote(db: Db, client: { clientName: string; clientEmail: string; siteAddress: string }, payload: VersionPayload, actor: string) {
   return db.transaction(async tx => {
-    let ref = newReference();
-    for (let i = 0; i < 5; i++) {
-      const [taken] = await tx.query(`SELECT 1 FROM "TakeoffQuote" WHERE "reference" = $1`, [ref]);
-      if (!taken) break; ref = newReference();
-    }
+    const ref = await nextReference(tx);
     const [q] = await tx.query<{ id: string }>(`INSERT INTO "TakeoffQuote" ("reference", "clientName", "clientEmail", "siteAddress", "createdBy") VALUES ($1, $2, $3, $4, $5) RETURNING "id"::text AS "id"`,
       [ref, client.clientName, email(client.clientEmail), client.siteAddress, actor]);
     await insertVersion(tx, q.id, 1, payload, "First version", actor, false);
@@ -249,6 +263,22 @@ export async function saveRateSet(db: Db, expectedVersion: number, overrides: un
     if (row.v !== expectedVersion) throw new StoreError("The rates were changed by someone else. Reload before saving.");
     await tx.query(`INSERT INTO "TakeoffRateSet" ("version", "overrides", "reason", "createdBy") VALUES ($1::int, $2::jsonb, $3, $4) RETURNING "id"`, [row.v + 1, json(overrides), reason, actor]);
     return { version: row.v + 1 };
+  });
+}
+
+/**
+ * Save part of the company rate set (rates, company details, saved jobs…) on top of the latest version, whoever saved
+ * it: only the keys in `patch` are replaced, everything else is carried over. One save at a time (row lock on the
+ * newest version), so two pages saving at once never lose each other's changes or ask you to reload.
+ */
+export async function mergeRateSet(db: Db, patch: Record<string, unknown>, reason: string, actor: string) {
+  return db.transaction(async tx => {
+    await tx.query(`SELECT pg_advisory_xact_lock(724001)`);
+    const [row] = await tx.query<{ v: number; overrides: unknown }>(`SELECT "version" AS "v", "overrides" FROM "TakeoffRateSet" ORDER BY "version" DESC LIMIT 1`);
+    const current = (row?.overrides && typeof row.overrides === "object" ? row.overrides : {}) as Record<string, unknown>;
+    const v = row?.v ?? 0;
+    await tx.query(`INSERT INTO "TakeoffRateSet" ("version", "overrides", "reason", "createdBy") VALUES ($1::int, $2::jsonb, $3, $4) RETURNING "id"`, [v + 1, json({ ...current, ...patch }), reason, actor]);
+    return { version: v + 1 };
   });
 }
 

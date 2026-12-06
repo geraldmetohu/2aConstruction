@@ -4,7 +4,8 @@ import { z } from "zod";
 import { prisma } from "@/app/lib/db";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { companySchema } from "@/app/lib/takeoff/company";
-import { latestRateSet, prismaDb, saveRateSet, storageReady, StoreError } from "@/app/lib/takeoff/store";
+import { encryptionReady, sealCompany } from "@/app/lib/takeoff/company-crypto";
+import { mergeRateSet, prismaDb, storageReady, StoreError } from "@/app/lib/takeoff/store";
 
 /** Save company details as a new version of the company settings (rates are kept as they are). */
 export async function saveCompany(expectedVersion: number, raw: unknown) {
@@ -17,11 +18,51 @@ export async function saveCompany(expectedVersion: number, raw: unknown) {
     for (const x of company.signatories) if (x.signatureUrl && !/^(\/[\w./-]+|https:\/\/\S+)$/.test(x.signatureUrl)) throw new StoreError(`The signature for ${x.name} must be an uploaded image (https link).`);
     if (new Set(company.signatories.map(x => x.id)).size !== company.signatories.length) throw new StoreError("Two signatories have the same id.");
     if (company.defaultSignatory && !company.signatories.some(x => x.id === company.defaultSignatory)) company.defaultSignatory = "";
-    const current = ((await latestRateSet(db))?.overrides ?? {}) as Record<string, unknown>;
-    const r = await saveRateSet(db, expectedVersion, { ...current, company }, "Company details updated", actor);
+    // Saved on top of the newest settings (prices edited meanwhile on the Rates page are kept, no "reload" error).
+    void expectedVersion;
+    // Bank account, sort code, company / VAT / policy numbers and signature images are saved encrypted.
+    if (!encryptionReady()) throw new StoreError("Set COMPANY_DATA_KEY (any long random text) in Vercel → Settings → Environment Variables, redeploy, then save again – company details are only saved encrypted.");
+    const r = await mergeRateSet(db, { company: sealCompany(company) }, "Company details updated", actor);
     revalidatePath("/dashboard/company"); revalidatePath("/dashboard/calculator");
     return { ok: true as const, version: r.version };
   } catch (e) {
     return { ok: false as const, message: e instanceof StoreError ? e.message : e instanceof z.ZodError ? e.issues.map(i => i.message).join("; ") || "Check the fields: one is too long." : "Could not save the company details." };
   }
+}
+
+/**
+ * Older saved versions of the settings still hold the company details in plain text. This encrypts them in place
+ * (the same details, sealed) – nothing is removed. Shows how many versions it sealed.
+ */
+export async function sealOldCompanyVersions() {
+  try {
+    await requireCatalogueAdmin();
+    const db = prismaDb(prisma);
+    if (!(await storageReady(db))) throw new StoreError("Needs the takeoff tables.");
+    if (!encryptionReady()) throw new StoreError("Set COMPANY_DATA_KEY in Vercel first.");
+    const rows = await db.query<{ id: string; company: Record<string, unknown> }>(`SELECT "id"::text AS "id", "overrides" -> 'company' AS "company" FROM "TakeoffRateSet" WHERE "overrides" ? 'company'`);
+    let sealed = 0;
+    for (const r of rows) {
+      const next = sealCompany(r.company as Parameters<typeof sealCompany>[0]);
+      if (JSON.stringify(next) === JSON.stringify(r.company)) continue;
+      await db.query(`UPDATE "TakeoffRateSet" SET "overrides" = jsonb_set("overrides", '{company}', $2::jsonb) WHERE "id"::text = $1`, [r.id, JSON.stringify(next)]);
+      sealed++;
+    }
+    return { ok: true as const, sealed };
+  } catch (e) {
+    return { ok: false as const, message: e instanceof StoreError ? e.message : "Could not encrypt the older versions." };
+  }
+}
+
+/** How many saved versions still hold company details unencrypted. */
+export async function plainCompanyVersions(): Promise<number> {
+  try {
+    await requireCatalogueAdmin();
+    const db = prismaDb(prisma);
+    if (!(await storageReady(db))) return 0;
+    const [r] = await db.query<{ n: number }>(`SELECT count(*)::int AS "n" FROM "TakeoffRateSet" WHERE "overrides" ? 'company'
+      AND (coalesce("overrides" -> 'company' ->> 'accountNumber', '') NOT IN ('') AND coalesce("overrides" -> 'company' ->> 'accountNumber', '') NOT LIKE 'enc:v1:%'
+        OR coalesce("overrides" -> 'company' ->> 'sortCode', '') NOT IN ('') AND coalesce("overrides" -> 'company' ->> 'sortCode', '') NOT LIKE 'enc:v1:%')`);
+    return r?.n ?? 0;
+  } catch { return 0; }
 }

@@ -228,10 +228,11 @@ const MILESTONE: Record<WorkPhase, string> = {
  */
 export function workMilestones(c: CustomerTakeoff, work: ProgrammeRow[], netOf: (r: ProgrammeRow) => number): { label: string; rows: ProgrammeRow[]; net: number }[] {
   const items = (c.scopeItems ?? []) as ScopeItem[];
+  // The stage's place in the work: from its step name (the same table the quote's phases use), else from its scope.
   const placeOf = (r: ProgrammeRow): { phase?: WorkPhase; process?: string } => {
+    try { return placeLine({ stage: r.stage, rateKey: "", description: r.label } as TakeoffLine); } catch { /* fall back to the scope */ }
     const it = items.find(x => x.stage === r.stage && x.workPhase);
-    if (it) return { phase: it.workPhase, process: it.process };
-    try { return placeLine({ stage: r.stage, rateKey: "", description: r.label } as TakeoffLine); } catch { return {}; }
+    return it ? { phase: it.workPhase, process: it.process } : {};
   };
   const labelOf = (r: ProgrammeRow) => {
     const { phase, process = "" } = placeOf(r), text = `${process} ${r.label}`;
@@ -239,13 +240,18 @@ export function workMilestones(c: CustomerTakeoff, work: ProgrammeRow[], netOf: 
     if (phase === "STRUCTURE") return /beam|steel|opening|needle|column|padstone/i.test(text) ? "Beam preparation & installation" : /roof|dormer|rafter|mansard|gable/i.test(text) ? "Roof structure" : /floor|joist/i.test(text) ? "Floor structure" : "Structure & walls";
     return MILESTONE[phase] || "";
   };
+  // In programme order: the next payment starts when the work moves on to another stage. A stage that comes round
+  // again later (another project's strip-out, say) is its own payment, named after its project.
   const groups: { label: string; rows: ProgrammeRow[]; net: number }[] = [];
   for (const r of work) {
     if (/extra time/i.test(r.stage)) continue;
     const label = labelOf(r);
     if (!label) continue; // snagging & handover is the final payment
-    const g = groups.find(x => x.label === label);
-    if (g) { g.rows.push(r); g.net += netOf(r); } else groups.push({ label, rows: [r], net: netOf(r) });
+    const last = groups[groups.length - 1];
+    if (last && (last.label === label || last.label.startsWith(`${label} – `))) { last.rows.push(r); last.net += netOf(r); continue; }
+    const project = r.stage.includes(" · ") ? r.stage.split(" · ")[0] : "";
+    const name = groups.some(g => g.label === label) && project && project !== "Extra" ? `${label} – ${project}` : label;
+    groups.push({ label: name, rows: [r], net: netOf(r) });
   }
   const total = groups.reduce((s, g) => s + g.net, 0) || 1;
   for (let i = 0; i < groups.length; i++) {

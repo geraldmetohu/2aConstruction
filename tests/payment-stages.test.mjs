@@ -15,7 +15,7 @@ const steps = [
   ['Loft · Beam preparation', 'STRUCTURE', 'Beam preparation', 18000],
   ['Loft · Roof structure', 'STRUCTURE', 'Pitched roof structure', 22000],
   ['Loft · Roof covering', 'WEATHERPROOF', 'Roof tiling', 20000],
-  ['Loft · Windows', 'WEATHERPROOF', 'Windows', 9000],
+  ['Loft · Dormer & windows', 'WEATHERPROOF', 'Dormer cladding', 9000],
   ['Loft · Electrics first fix', 'FIRST_FIX', 'Electrical first fix', 8000],
   ['Loft · Plumbing first fix', 'FIRST_FIX', 'Plumbing first fix', 6000],
   ['Loft · Plastering', 'PLASTERING', 'Plastering', 12000],
@@ -23,6 +23,7 @@ const steps = [
   ['Loft · Second fix', 'SECOND_FIX', 'Second fix', 9000],
   ['Loft · Decoration', 'DECORATION', 'Painting & decorating', 5000],
   ['Loft · Snagging', 'SNAGGING', 'Snagging & handover', 500],
+  ['Chimney breast removal · Structural', 'STRUCTURE', 'Steel beam & temporary works', 1500],
 ];
 const customer = (scale) => ({
   gross: 0, sections: steps.map(([stage, , , net]) => ({ stage, package: 'Loft', days: 3, net: net * scale })),
@@ -61,4 +62,8 @@ test('over £120k: deposit, a payment per stage of the work, final payment on ha
   assert.equal(Math.round(s.reduce((a, p) => a + p.amount, 0) * 100) / 100, 180000);
   assert.ok(s.find(p => p.label.includes('Weatherproofing')).when.startsWith('On completion of weatherproofing'));
   assert.equal(s.find(p => p.label.includes('Weatherproofing')).date, '2027-03-07');
+  // Payments fall due in programme order; a small later stage of another project (the chimney) rides with the one before.
+  const stageDates = s.filter(p => p.kind === 'STAGE').map(p => p.date);
+  assert.deepEqual(stageDates, [...stageDates].sort());
+  assert.ok(s.find(p => p.label === 'Stage 8: Decoration').stages.includes('Chimney breast removal · Structural'));
 });

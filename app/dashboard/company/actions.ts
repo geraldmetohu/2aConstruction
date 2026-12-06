@@ -5,6 +5,7 @@ import { prisma } from "@/app/lib/db";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { companySchema } from "@/app/lib/takeoff/company";
 import { encryptionReady, sealCompany } from "@/app/lib/takeoff/company-crypto";
+import { reportError } from "@/app/lib/errors/report.server";
 import { mergeRateSet, prismaDb, storageReady, StoreError } from "@/app/lib/takeoff/store";
 
 /** Save company details as a new version of the company settings (rates are kept as they are). */
@@ -26,7 +27,8 @@ export async function saveCompany(expectedVersion: number, raw: unknown) {
     revalidatePath("/dashboard/company"); revalidatePath("/dashboard/calculator");
     return { ok: true as const, version: r.version };
   } catch (e) {
-    return { ok: false as const, message: e instanceof StoreError ? e.message : e instanceof z.ZodError ? e.issues.map(i => i.message).join("; ") || "Check the fields: one is too long." : "Could not save the company details." };
+    if (!(e instanceof StoreError) && !(e instanceof z.ZodError)) await reportError({ source: "server", message: `Company settings save: ${e instanceof Error ? e.message : String(e)}`, stack: e instanceof Error ? e.stack : undefined, path: "/dashboard/company" });
+    return { ok: false as const, message: e instanceof StoreError ? e.message : e instanceof z.ZodError ? e.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ") || "Check the fields: one is too long." : "Could not save the company details – please try again; if it keeps happening, the error is on the Website errors page." };
   }
 }
 

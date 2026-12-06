@@ -55,7 +55,7 @@ export async function storageReady(db: Sql): Promise<boolean> {
 /** Quote numbers run in order: Q000100, Q000101, Q000102 … (the next after the highest one in use, from 100). */
 export const formatReference = (n: number) => `Q${String(n).padStart(6, "0")}`;
 async function nextReference(tx: Sql) {
-  await tx.query(`SELECT pg_advisory_xact_lock(724002)`);
+  await tx.query(`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(724002)`); // "1": Prisma cannot read a void column
   const [r] = await tx.query<{ n: number | null }>(`SELECT max(substring("reference" from 2)::int) AS "n" FROM "TakeoffQuote" WHERE "reference" ~ '^Q[0-9]{6,9}$'`);
   return formatReference(Math.max(99, Number(r?.n ?? 0)) + 1);
 }
@@ -273,7 +273,7 @@ export async function saveRateSet(db: Db, expectedVersion: number, overrides: un
  */
 export async function mergeRateSet(db: Db, patch: Record<string, unknown>, reason: string, actor: string) {
   return db.transaction(async tx => {
-    await tx.query(`SELECT pg_advisory_xact_lock(724001)`);
+    await tx.query(`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(724001)`); // "1": Prisma cannot read a void column
     const [row] = await tx.query<{ v: number; overrides: unknown }>(`SELECT "version" AS "v", "overrides" FROM "TakeoffRateSet" ORDER BY "version" DESC LIMIT 1`);
     const current = (row?.overrides && typeof row.overrides === "object" ? row.overrides : {}) as Record<string, unknown>;
     const v = row?.v ?? 0;

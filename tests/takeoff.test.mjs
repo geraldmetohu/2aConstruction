@@ -376,12 +376,13 @@ test('electrics are itemised: spotlights, pendants, switches, double sockets, sp
   assert.ok(!key(rooms([room('BEDROOM', {})]), 'socket_double'), 'no electrics unless chosen');
 });
 
-test('electrical certificate once per job; consumer unit with RCBOs when chosen', () => {
+test('electrical certificate once per job; 16-way consumer unit with RCBOs when chosen', () => {
   const r = rooms([room('BEDROOM', { electrics: 'REWIRE' }), room('LIVING', { electrics: 'REWIRE' }), room('KITCHEN', { kitchenRefit: true })], { prelims: { consumerUnit: true } });
   assert.equal(lines(r, l => l.rateKey === 'labour:elec_certificate').length, 1);
   assert.equal(lines(r, l => l.rateKey === 'consumer_unit').length, 1);
   const sockets = sum(lines(r, l => l.rateKey === 'socket_double'), l => l.quantity);
-  assert.equal(key(r, 'rcbo', 'electrical testing').quantity, 6 + Math.ceil(sockets / 12) + 1);
+  // A 16-way board with an RCBO on every circuit: never fewer than 12.
+  assert.equal(key(r, 'rcbo', 'electrical testing').quantity, Math.max(12, 6 + Math.ceil(sockets / 12) + 1));
   assert.ok(key(r, 'labour:elec_strip_old') && key(r, 'labour:make_good_chases'), 'rewire strips old wiring and fills chases');
 });
 
@@ -487,9 +488,13 @@ test('documents: payment schedule adds up to the total, deposit and final as set
   near(d.payments.reduce((s, p) => s + p.amount, 0), c.gross, 'sum', 0.01);
   assert.equal(d.payments[0].label, 'Deposit'); near(d.payments[0].amount, c.gross * 0.15, 'deposit', 0.01);
   assert.equal(d.payments.at(-1).label, 'Final payment'); near(d.payments.at(-1).amount, c.gross * 0.05, 'final', 0.02);
-  assert.equal(d.payments.filter(p => /Stage payment/.test(p.label)).length, 4);
+  // A loft: 17 payments in all (deposit, 15 stages, final) whatever the fixed number says; extra time is not a stage.
+  assert.equal(d.payments.length, 17); assert.equal(d.payments.filter(p => p.kind === 'STAGE').length, 15);
+  assert.ok(!d.payments.some(p => /extra time/i.test(p.label)));
   for (const p of d.payments.slice(1)) { const day = new Date(p.date + 'T00:00:00Z').getUTCDay(); assert.ok(day !== 0, `${p.date} is not a Sunday`); }
-  const dates = d.payments.map(p => p.date); assert.deepEqual([...dates].sort(), dates, 'in date order');
+  // The deposit has no fixed date: it is due 7 days after the contract is signed.
+  assert.equal(d.payments[0].date, undefined); assert.match(d.payments[0].when, /7 days after you sign/);
+  const dates = d.payments.slice(1).map(p => p.date); assert.deepEqual([...dates].sort(), dates, 'in date order');
   assert.equal(workingDate('2026-12-24', 1), '2026-12-29', 'skips Christmas and Boxing Day substitute');
   assert.equal(workingDate('2027-01-08', 1, true), '2027-01-09', 'Saturday is a working day when chosen');
   assert.equal(workingDate('2027-01-09', 1, true), '2027-01-11', 'never Sunday');
@@ -893,7 +898,15 @@ test('quote formats: rows add up to the net; simple has no items, normal no pric
     if (f === 'ITEMISED') { assert.ok(rows.every(r => (r.items ?? []).every(i => i.byClient || typeof i.net === 'number'))); near(sum(rows.flatMap(r => r.items), i => i.net ?? 0), c.net, 'items'); }
   }
   const byTrade = mk('SIMPLE', { groupBy: 'TRADE' });
-  assert.ok(byTrade.layout.groups.some(g => g.title === 'Plasterer') && byTrade.layout.groups.some(g => /Landscaper/.test(g.title)));
+  // Trade prices are for the office only: the client's layout is always by project / room, even when set to trade.
+  assert.equal(byTrade.layout.groupBy, 'AREA');
+  assert.ok(!byTrade.layout.groups.some(g => g.title === 'Plasterer' || /Landscaper/.test(g.title)));
+  // Several projects: site set-up, H&S and the like once at the start; final clean and snagging once at the end.
+  const L = byTrade.layout;
+  assert.match(L.groups[0].title, /for the whole job/);
+  assert.match(L.groups.at(-1).title, /snagging & handover – for the whole job/i);
+  const titles = L.groups.flatMap(g => g.rows.map(r => r.title));
+  for (const t of ['Health & safety', 'Snagging & handover']) assert.ok(titles.filter(x => x === t).length <= 1, `${t} once`);
   near(sum(byTrade.layout.groups, g => g.net), byTrade.net, 'by trade');
 });
 
@@ -979,7 +992,11 @@ test('render on extensions and dormers uses the chosen render system', () => {
   const l = loft({ cladding: 'RENDER' });
   assert.ok(key(l, 'labour:render_thincoat') && !key(l, 'clad_render'));
   const newDoor = loft({});
-  assert.ok(key(newDoor, 'labour:paint_door_new') && !key(newDoor, 'labour:paint_door'), 'loft fire doors painted as new');
+  assert.ok(!key(newDoor, 'labour:paint_door_new') && !key(newDoor, 'labour:paint_door'), 'doors are never painted by us');
+  // Doors: one per loft bedroom (fire doors) and one for the en-suite, hung by us, supplied by the client.
+  const beds = num => lines(loft({ bedrooms: num, ensuite: true }), l => l.rateKey === 'labour:door_hang').reduce((a, l) => a + l.quantity, 0);
+  assert.equal(beds(2), 3);
+  assert.ok(lines(loft({ bedrooms: 2 }), l => /^door_(fire|standard)$/.test(l.rateKey)).every(l => l.clientSupplied), 'door leaves supplied by the client');
 });
 
 test('condition of the floor, old tiles, lath walls and refitted joinery are priced', () => {

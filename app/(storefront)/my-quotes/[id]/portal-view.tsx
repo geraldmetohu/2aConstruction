@@ -16,6 +16,8 @@ import { getReview, reviewsReady } from "@/app/lib/reviews/reviews";
 
 
 import { listProfessionals } from "@/app/lib/takeoff/professionals";
+import { buildDocuments, DEPOSIT_DUE_DAYS, INVOICE_DUE_DAYS } from "@/app/lib/takeoff/documents";
+import { companyProfile } from "@/app/lib/takeoff/prices.server";
 
 /**
  * The client's quote / project page, exactly as the client sees it. Used by the client's own page and by the office's
@@ -37,7 +39,18 @@ export async function clientPortalView({ id, email, tab, givenName, adminPreview
     return { scope: c.scope, id: c.id, area: c.area, key: c.key, label: c.label, value: c.value, type: f?.type === "text" ? "text" : "select", options: c.options };
   });
   const greetingName = firstName(givenName ?? undefined) || firstName(q.quote.clientName);
+  // The payment schedule exactly as in the PDF quotation (same documents builder, same version and issue date).
+  const payments = await (async () => {
+    try {
+      const { company } = await companyProfile();
+      const issued = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(q.version!.createdAt));
+      const d = buildDocuments({ customer, input, company, client: { name: q.quote.clientName, email: q.quote.clientEmail, siteAddress: q.quote.siteAddress },
+        reference: q.quote.reference, version: q.version!.version, issueDate: issued });
+      return { rows: d.payments.map(p => ({ n: p.n, label: p.label, when: p.when, percent: p.percent, amount: p.amount })), depositDays: DEPOSIT_DUE_DAYS, invoiceDays: INVOICE_DUE_DAYS };
+    } catch (e) { console.error("[portal] payment schedule", e); return undefined; }
+  })();
   const quoteProps = {
+    payments,
     id, reference: q.quote.reference, status: q.quote.status, version: q.version.version, customer,
     property: input.property, siteAddress: q.quote.siteAddress, clientName: q.quote.clientName,
     choiceFields, acceptedName: q.quote.acceptedName, acceptedAt: q.quote.acceptedAt ? new Date(q.quote.acceptedAt).toISOString() : null,

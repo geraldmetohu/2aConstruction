@@ -15,8 +15,10 @@ export type ChoiceField = { scope: "room" | "package"; id: string; area: string;
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export function ClientQuote({ id, reference, status, version, customer: c, property, siteAddress, clientName, choiceFields, acceptedName, acceptedAt, notices, history, greetingName = "", embedded = false, adminPreview = false, plans }: {
+export function ClientQuote({ id, reference, status, version, customer: c, property, siteAddress, clientName, choiceFields, acceptedName, acceptedAt, notices, history, greetingName = "", embedded = false, adminPreview = false, plans, payments }: {
   greetingName?: string; embedded?: boolean;
+  /** The payment schedule, the same as in the PDF quotation. */
+  payments?: { rows: { n: number; label: string; when: string; percent: number; amount: number }[]; depositDays: number; invoiceDays: number };
   /** Plans & documents (shared and uploaded), shown under the quote before it is accepted. */
   plans?: ReactNode;
   /** The office looking at the page as the client sees it: buttons do nothing. */
@@ -77,7 +79,7 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
         </div>
         <div className={card}><h2 className={h2}>Price by part of the job</h2>
           <table className="mt-3 w-full text-sm"><tbody>
-            {c.phases.map(p => <tr key={p.phase} className="border-b border-[#071a33]/10 last:border-0"><td className="py-2">{phaseLabels[p.phase]}<span className="block text-xs text-neutral-500">materials {gbp(p.materials)} · labour {gbp(p.labour)}{p.siteCosts ? ` · site ${gbp(p.siteCosts)}` : ""}</span></td><td className="text-right align-top font-semibold tabular-nums">{gbp(p.total)}</td></tr>)}
+            {c.phases.map(p => <tr key={p.phase} className="border-b border-[#071a33]/10 last:border-0"><td className="py-2">{phaseLabels[p.phase]}</td><td className="text-right align-top font-semibold tabular-nums">{gbp(p.total)}</td></tr>)}
           </tbody></table>
           <p className="mt-3 text-xs text-neutral-600">Scaffolding: <strong>{c.scaffolding.included ? "included" : "not included"}</strong>. Prices exclude VAT.</p>
         </div>
@@ -128,6 +130,20 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
         </section>
       )}
 
+      {payments && payments.rows.length > 0 && (
+        <section className={card}>
+          <h2 className={h2}>Payment schedule</h2>
+          <p className="mt-1 text-sm text-neutral-600">You pay as the work goes along, never ahead of it. The deposit is due {payments.depositDays} days after you sign the contract; we invoice each stage when it is finished, payable within {payments.invoiceDays} days by bank transfer.</p>
+          <ol className="mt-4 divide-y divide-[#071a33]/10 rounded-xl border border-[#071a33]/10">{payments.rows.map(p => (
+            <li key={p.n} className="flex items-start gap-3 p-3 text-sm">
+              <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#f5b400]/20 text-xs font-bold text-[#8a6500]">{p.n}</span>
+              <span className="min-w-0 flex-1"><span className="block font-medium text-[#071a33]">{p.label}</span><span className="text-xs text-neutral-500">{p.when}</span></span>
+              <span className="shrink-0 text-right"><span className="block font-semibold tabular-nums text-[#071a33]">{gbp(p.amount)}</span><span className="text-xs text-neutral-500">{p.percent.toFixed(1)}%</span></span>
+            </li>))}</ol>
+          <p className="mt-2 text-right text-xs text-neutral-500">Amounts include VAT · total {gbp(payments.rows.reduce((s, p) => s + p.amount, 0))}</p>
+        </section>
+      )}
+
       <section className="grid gap-6 md:grid-cols-2">
         <div className={card}><h2 className={h2}>The property</h2><p className="mt-2 text-sm text-neutral-700">{property.storeys} storeys · {property.bedrooms} bedrooms{property.notes ? ` · ${property.notes}` : ""}</p>
           {c.rooms.length > 0 && <table className="mt-3 w-full text-xs"><tbody>{c.rooms.map(r => <tr key={r.id} className="border-b border-[#071a33]/10"><td className="py-1.5">{r.name}</td><td className="text-right">{r.length} × {r.width} m</td></tr>)}</tbody></table>}</div>
@@ -139,7 +155,7 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
       <details className={`${card} group`} open={!embedded}>
         <summary className="flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden"><h2 className={h2}>{c.layout ? "Assumptions & terms" : "Scope of works & terms"}</h2><span className="text-sm text-neutral-500 group-open:hidden">Show</span><span className="hidden text-sm text-neutral-500 group-open:inline">Hide</span></summary>
         {!c.layout && <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm text-neutral-800">{c.scope.map(s => <li key={s}>{s}</li>)}</ol>}
-        {!c.layout && <h3 className="mt-5 font-semibold text-[#071a33]">Assumptions &amp; terms</h3>}<ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-neutral-700">{c.assumptions.map(s => <li key={s}>{s}</li>)}<li>Subject to site survey. Payment: deposit on acceptance, staged payments, balance on completion.</li></ul>
+        {!c.layout && <h3 className="mt-5 font-semibold text-[#071a33]">Assumptions &amp; terms</h3>}<ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-neutral-700">{c.assumptions.map(s => <li key={s}>{s}</li>)}<li>Subject to site survey. Payment: as in the payment schedule above.</li></ul>
       </details>
 
       {open && (

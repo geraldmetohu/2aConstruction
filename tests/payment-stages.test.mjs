@@ -33,7 +33,8 @@ const rows = steps.map(([stage, , process], i) => ({ stage, label: process, days
 const schedule = (gross, terms) => {
   const c = customer(gross / 1.2 / 129000); c.gross = gross;
   const base = defaultTakeoffInput(); const { paymentPlan, ...rest } = base.terms;
-  return paymentSchedule(c, { ...base, terms: { ...rest, ...terms } }, rows, '2027-01-10');
+  // Not a loft or extension: those have their own 17-payment plan (tested below).
+  return paymentSchedule(c, { ...base, packages: {}, terms: { ...rest, ...terms } }, rows, '2027-01-10');
 };
 
 test('new quotes use the by-size plan; saved ones keep the fixed number', () => {
@@ -66,4 +67,28 @@ test('over £120k: deposit, a payment per stage of the work, final payment on ha
   const stageDates = s.filter(p => p.kind === 'STAGE').map(p => p.date);
   assert.deepEqual(stageDates, [...stageDates].sort());
   assert.ok(s.find(p => p.label === 'Stage 8: Decoration').stages.includes('Chimney breast removal · Structural'));
+});
+
+test('lofts and extensions: 17 payments (deposit, 15 stages, final); deposit due 7 days after signing, others in 3', () => {
+  const { BIG_PROJECT_PAYMENTS, dueDaysFor, evenChunks } = load('app/lib/takeoff/documents.ts');
+  const many = Array.from({ length: 30 }, (_, i) => ({ stage: `Loft · Step ${i + 1}`, label: `Step ${i + 1}`, days: 2, startDay: i * 2, endDay: i * 2 + 1, start: `2027-04-${String(i + 1).padStart(2, '0')}`, end: `2027-04-${String(i + 1).padStart(2, '0')}` }));
+  const c = { gross: 240000, sections: many.map((r, i) => ({ stage: r.stage, package: 'Loft', days: 2, net: 4000 + (i % 5) * 1500 })), scopeItems: [], scope: [] };
+  for (const pkg of ['loft', 'extension']) {
+    const base = defaultTakeoffInput();
+    const s = paymentSchedule(c, { ...base, packages: { [pkg]: { enabled: true, values: {} } }, terms: { ...base.terms, depositPercent: 10, finalPercent: 5 } }, many, '2027-01-10');
+    assert.equal(s.length, BIG_PROJECT_PAYMENTS, pkg);
+    assert.equal(s.filter(p => p.kind === 'STAGE').length, 15);
+    assert.equal(Math.round(s.reduce((a, p) => a + p.amount, 0) * 100) / 100, 240000);
+    // No stage payment is much bigger than an even share.
+    assert.ok(Math.max(...s.filter(p => p.kind === 'STAGE').map(p => p.amount)) < 240000 * 0.85 / 15 * 2);
+    assert.match(s[0].when, /7 days after you sign/);
+  }
+  assert.equal(dueDaysFor('DEPOSIT'), 7);
+  assert.equal(dueDaysFor('STAGE'), 3);
+  assert.equal(dueDaysFor('FINAL'), 3);
+  // Fewer steps than payments: one payment per step; every step in exactly one payment, in order.
+  assert.equal(evenChunks(many.slice(0, 5), () => 1, 15).length, 5);
+  const ch = evenChunks(many, () => 1, 15);
+  assert.equal(ch.length, 15);
+  assert.deepEqual(ch.flat().map(r => r.stage), many.map(r => r.stage));
 });

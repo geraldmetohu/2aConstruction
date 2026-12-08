@@ -14,7 +14,7 @@ import { takeoffInputSchema } from "@/app/lib/takeoff/schema";
 import { getClientQuote, prismaDb, storageReady } from "@/app/lib/takeoff/store";
 import { viewerEmail } from "../../viewer.server";
 import { DocumentsViewer } from "@/app/componets/takeoff/DocumentsViewer";
-import { sharedKinds } from "@/app/lib/takeoff/doc-share";
+import { sharedKinds, BEFORE_SIGNING } from "@/app/lib/takeoff/doc-share";
 
 export const metadata: Metadata = { title: "Your quote documents", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ export default async function ClientDocumentsPage({ params }: { params: Promise<
   const q = await getClientQuote(db, id, (await viewerEmail(db, id, user)) ?? user.email);
   if (!q?.version) notFound();
   const { company } = await companyProfile();
-  const [signer, clientSigned, allowed] = await Promise.all([getSignerId(db, id).then(x => resolveSigner(company, x)), clientSignedFor(db, id), sharedKinds(db, id).catch(() => undefined)]);
+  const [signer, clientSigned, allowed] = await Promise.all([getSignerId(db, id).then(x => resolveSigner(company, x)), clientSignedFor(db, id), q.quote.status === "ACCEPTED" ? sharedKinds(db, id).catch(() => undefined) : Promise.resolve(BEFORE_SIGNING)]);
   const issued = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(q.version.createdAt));
   const docs = buildDocuments({
     customer: q.version.customer as CustomerTakeoff, input: takeoffInputSchema.parse(q.version.input), company,

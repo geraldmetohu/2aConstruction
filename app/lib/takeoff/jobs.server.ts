@@ -3,7 +3,7 @@ import { listProfessionals } from "./professionals";
 import { docShares } from "./doc-share";
 import { prisma } from "@/app/lib/db";
 import type { CustomerTakeoff } from "./engine";
-import { buildDocuments, type QuoteDocs } from "./documents";
+import { buildDocuments, dueDaysFor, type QuoteDocs } from "./documents";
 import { companyProfile } from "./prices.server";
 import { resolveSigner } from "./company";
 import { getSignerId } from "./signer-store";
@@ -104,7 +104,7 @@ async function syncInvoices(quoteId: string, q: QuoteRow, schedule: QuoteDocs["p
   const created: InvoiceRow[] = [];
   for (const r of due) {
     const a = invoiceAmounts(r, { net: docs.price.net, gross: docs.price.gross });
-    const inv = await issueInvoice(d, quoteId, { scheduleNo: r.n, number: invoiceNumber(q.reference, r.n), label: r.label, description: r.when, issuedOn: today, dueOn: addDaysIso(today, docs.paymentDays || 7), ...a }, "system").catch(e => { console.error("[invoices]", e); return null; });
+    const inv = await issueInvoice(d, quoteId, { scheduleNo: r.n, number: invoiceNumber(q.reference, r.n), label: r.label, description: r.when, issuedOn: today, dueOn: addDaysIso(today, dueDaysFor(r.kind)), ...a }, "system").catch(e => { console.error("[invoices]", e); return null; });
     if (!inv) continue;
     created.push(inv);
     await sendInvoice(quoteId, q, docs, schedule, [...existing, ...created], inv);

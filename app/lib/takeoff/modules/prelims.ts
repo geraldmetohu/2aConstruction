@@ -178,12 +178,13 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   const E = "Fuse board & electrical testing";
   const board = first ? newConsumerUnit(ctx.input) : null;
   if (board) {
-    const rcbos = 6 + Math.ceil(elec.sockets / 12) + elec.cookers;
+    // A 16-way board with an RCBO on every circuit: at least 12 RCBOs, more for a larger job.
+    const rcbos = Math.max(12, 6 + Math.ceil(elec.sockets / 12) + elec.cookers);
     ctx.material(E, "consumer_unit", 1, "1 board");
-    ctx.material(E, "rcbo", rcbos, `6 base circuits (lights × 2, sockets × 2, smoke alarms, immersion/boiler) + ⌈${elec.sockets} sockets ÷ 12⌉ + ${elec.cookers} cooker`);
+    ctx.material(E, "rcbo", rcbos, `at least 12; 6 base circuits (lights × 2, sockets × 2, smoke alarms, immersion/boiler) + ⌈${elec.sockets} sockets ÷ 12⌉ + ${elec.cookers} cooker`);
     ctx.material(E, "main_bonding", 1, "gas & water bonding");
     ctx.labour(E, "consumer_unit_fit", 1, "1 board");
-    ctx.scope(`Install a new 18th edition consumer unit (fuse board) with ${rcbos} RCBOs, spare ways for future circuits and main earth bonding; test and certify.`, E);
+    ctx.scope(`Fit a new 16-way fuse board (consumer unit) to the latest wiring regulations, with its own safety trip switch (RCBO) on every circuit so a fault only switches off that circuit, room for future circuits and main earth bonding; then test the whole installation and give you the electrical certificate.`, E);
   }
   // Water services
   const Wt = "Water services";

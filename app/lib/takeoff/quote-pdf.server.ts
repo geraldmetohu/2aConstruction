@@ -1,4 +1,5 @@
 import "server-only";
+import { drawPdfLogo } from "@/app/lib/quotes/pdf-logo.server";
 import PDFDocument from "pdfkit";
 import path from "node:path";
 import { longDate, type QuoteDocs } from "./documents";
@@ -37,7 +38,8 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
 
   // Header
   const c = d.company;
-  doc.font("Bold").fontSize(18).fillColor(ink).text(c.name, L, 50, { width: 260 });
+  // The logo (or the name in text when there is none) top left, company details top right.
+  if (!drawPdfLogo(doc, L, 44, 170)) doc.font("Bold").fontSize(18).fillColor(ink).text(c.name, L, 50, { width: 260 });
   doc.font("Body").fontSize(8.5).fillColor(grey).text([c.registeredName, c.address, [c.phone, c.email].filter(Boolean).join(" · "), c.website].filter(Boolean).join("\n"), L + 260, 50, { width: W - 260, align: "right" });
   doc.y = Math.max(doc.y, 95);
   doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(2).strokeColor("#f5b400").stroke(); doc.moveDown(0.8);
@@ -67,12 +69,13 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
         n++;
         const tags = [r.provisional && "provisional sum", r.vatPercent !== undefined && `${r.vatPercent}% VAT`].filter(Boolean).join(", ");
         line(`${n}. ${r.title}${tags ? ` (${tags})` : ""}`, gbp(r.net), { bold: true, size: 9.5 });
+        if (r.explain) text(r.explain, { size: 8.5, color: grey, x: L + 14, width: W - 134, gap: 0.1 });
         text(r.text, { size: 9, x: L + 14, width: W - 134, gap: 0.2 });
         if (r.items?.length) {
           for (const i of r.items) {
-            const q = `${Number(i.quantity.toFixed(2))} ${i.unit}`;
-            if (Lay.format === "ITEMISED") line(`${i.description} – ${q}${i.byClient ? " (supplied by you)" : ` @ ${gbp(i.rate ?? 0)}`}`, i.byClient ? "—" : gbp(i.net ?? 0), { size: 8, indent: 24 });
-            else line(`${i.description}${i.byClient ? " (supplied by you)" : ""}`, q, { size: 8, indent: 24 });
+            // No quantities or rates for the client: what is included, and the amount when itemised.
+            if (Lay.format === "ITEMISED") line(`${i.description}${i.byClient ? " (supplied by you)" : ""}`, i.byClient ? "—" : gbp(i.net ?? 0), { size: 8, indent: 24 });
+            else line(`${i.description}${i.byClient ? " (supplied by you)" : ""}`, "", { size: 8, indent: 24 });
           }
         }
         doc.moveDown(0.3);
@@ -81,12 +84,6 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
   } else {
     heading("Price");
     for (const a of d.price.areas) line(a.area, gbp(a.net));
-  }
-  // The same price by trade (already in the total).
-  if (Lay?.byTrade && Lay.byTrade.length > 1) {
-    room(40 + Lay.byTrade.length * 14); doc.moveDown(0.5);
-    text(Lay.groupBy === "TRADE" ? "Total for each trade" : "The same price by trade – already included in the total, not extra", { size: 9, color: grey, gap: 0.2 });
-    for (const t of Lay.byTrade) line(t.trade, gbp(t.net), { size: 9 });
   }
   // Totals
   room(90); doc.moveDown(0.3);
@@ -109,7 +106,13 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
   if (d.holdPoints?.length) { text("Ordering, inspections and sign-offs the programme waits on:", { size: 9 }); for (const h of d.holdPoints) text(`• ${h}`, { size: 8.5 }); }
   heading("Payment schedule");
   for (const p of d.payments) line(`${p.n}. ${p.label} – ${p.when}${p.date ? ` (due ${longDate(p.date)})` : ""}`, gbp(p.amount), { size: 9 });
-  text(`Invoices are payable within ${d.paymentDays} days by bank transfer${c.accountNumber ? ` to ${c.accountName || c.registeredName}, sort code ${c.sortCode}, account ${c.accountNumber}` : ""}.`, { size: 8.5, color: grey });
+  text(`The deposit is due 7 days after you sign the contract; every other invoice is payable within ${d.paymentDays} days, by bank transfer.`, { size: 8.5, color: grey });
+  if (c.accountNumber) {
+    room(70); doc.moveDown(0.3);
+    text("Payment details", { bold: true, size: 9.5, gap: 0.1 });
+    for (const [k, v] of [["Account name", c.accountName || c.registeredName || c.name], ...(c.bankName ? [["Bank", c.bankName]] : []), ["Sort code", c.sortCode], ["Account number", c.accountNumber], ["Payment reference", d.reference]] as [string, string][]) line(k, v, { size: 8.5 });
+    text("We will never change our bank details by email – if in doubt, phone us before paying.", { size: 8, color: grey });
+  }
   if (d.supplies.length) {
     heading("Items you supply");
     for (const s of d.supplies) line(`${s.area}: ${s.item}${s.spec ? ` – ${s.spec}` : ""} (needed ${s.neededBy})`, `${s.quantity} ${s.unit}`, { size: 8.5 });

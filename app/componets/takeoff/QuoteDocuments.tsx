@@ -163,7 +163,6 @@ const Tags = ({ r }: { r: { vatPercent?: number; provisional?: boolean } }) => <
   {r.provisional && <span className="ml-1.5 rounded bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800">Provisional sum</span>}
   {r.vatPercent !== undefined && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 text-[10px] font-semibold text-emerald-800">{r.vatPercent}% VAT</span>}
 </>;
-const qty = (q: number, unit: string) => `${Number(q.toFixed(2))}${unit ? ` ${unit}` : ""}`;
 
 /** Scope of works with prices, in the format chosen for this client. Trades are never shown to the client. */
 /** What each trade costs in total (electrics, plumbing, plastering …), already included in the price above. */
@@ -179,8 +178,7 @@ export function ByTrade({ rows, groupBy }: { rows: { trade: string; net: number 
 
 export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: QuoteLayout; price: QuoteDocs["price"]; n?: number }) {
   const vb = p.vatBreakdown && p.vatBreakdown.length > 1 ? p.vatBreakdown : null;
-  const trades = L.byTrade && L.byTrade.length > 1 && <ByTrade rows={L.byTrade} groupBy={L.groupBy} />;
-  const totals = (<>{trades}
+  const totals = (<>
     <table className="ml-auto mt-4 w-full max-w-sm break-inside-avoid text-sm"><tbody>
       {p.discount && <><tr><td className="py-0.5">Subtotal</td><td className="text-right tabular-nums">{gbp(p.discount.netBeforeDiscount)}</td></tr>
         <tr><td className="py-0.5">Less: {p.discount.label}</td><td className="text-right tabular-nums">−{gbp(p.discount.amount)}</td></tr></>}
@@ -210,6 +208,7 @@ export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: Quot
               {newPhase(g.rows, ri) && <li className="bg-neutral-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-[#8a6500]">{r.phase}</li>}
               <li className="px-3 py-2.5">
                 <div className="flex items-baseline justify-between gap-3"><p className="min-w-0 font-semibold text-[#071a33]"><span className="mr-1.5 text-neutral-400">{gi + 1}.{ri + 1}</span>{r.title}<Tags r={r} /></p><span className="shrink-0 font-semibold tabular-nums">{gbp(r.net)}</span></div>
+                {r.explain && <p className="mt-0.5 text-[12px] text-neutral-500">{r.explain}</p>}
                 <p className="mt-0.5 text-[12.5px] text-neutral-800">{r.text}</p>
               </li></Fragment>))}</ul>
           </section>
@@ -224,7 +223,7 @@ export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: Quot
             {g.text && <tr><td /><td colSpan={3} className="py-1.5 pr-2 text-xs italic text-neutral-600">{g.text}</td></tr>}
             {g.rows.map((r, ri) => (<Fragment key={r.key}>
               {newPhase(g.rows, ri) && <tr><td /><td colSpan={3} className="pt-2.5 text-[10px] font-bold uppercase tracking-wide text-[#8a6500]">{r.phase}</td></tr>}
-              <tr className="border-b border-neutral-100 align-top"><td className="px-1 py-2 text-neutral-500">{gi + 1}.{ri + 1}</td><td className="py-2 pr-3 font-semibold">{r.title}<Tags r={r} /></td><td className="py-2 pr-3 text-neutral-800">{r.text}</td><td className="px-1 py-2 text-right font-semibold tabular-nums">{gbp(r.net)}</td></tr>
+              <tr className="border-b border-neutral-100 align-top"><td className="px-1 py-2 text-neutral-500">{gi + 1}.{ri + 1}</td><td className="py-2 pr-3 font-semibold">{r.title}<Tags r={r} /></td><td className="py-2 pr-3 text-neutral-800">{r.explain && <span className="mb-1 block text-neutral-500">{r.explain}</span>}{r.text}</td><td className="px-1 py-2 text-right font-semibold tabular-nums">{gbp(r.net)}</td></tr>
             </Fragment>))}
           </tbody>
         ))}
@@ -245,19 +244,19 @@ export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: Quot
                 {newPhase(g.rows, ri) && <p className="pt-3 text-[10px] font-bold uppercase tracking-wide text-[#8a6500]">{r.phase}</p>}
                 <div className="break-inside-avoid py-3">
                   <div className="flex items-baseline justify-between gap-3"><p className="min-w-0 font-semibold text-[#071a33]"><span className="mr-2 text-neutral-400">{gi + 1}.{ri + 1}</span>{r.title}<Tags r={r} /></p><span className="shrink-0 font-semibold tabular-nums">{gbp(r.net)}</span></div>
+                  {r.explain && <p className="mt-0.5 text-neutral-500 sm:pl-8">{r.explain}</p>}
                   <p className="mt-0.5 text-neutral-800 sm:pl-8">{r.text}</p>
                   {L.format === "NORMAL" && r.items && r.items.length > 0 && (
                     <ul className="mt-1.5 grid gap-x-6 text-xs text-neutral-600 sm:grid-cols-2 sm:pl-8 print:grid-cols-2">
-                      {r.items.map(i => <li key={i.id} className="flex justify-between gap-2 border-b border-dotted border-neutral-300 py-0.5"><span>{i.description}{i.byClient ? " (supplied by you)" : ""}</span><span className="whitespace-nowrap">{qty(i.quantity, i.unit)}</span></li>)}
+                      {r.items.map(i => <li key={i.id} className="flex justify-between gap-2 border-b border-dotted border-neutral-300 py-0.5"><span>{i.description}{i.byClient ? " (supplied by you)" : ""}</span></li>)}
                     </ul>
                   )}
                   {L.format === "ITEMISED" && r.items && r.items.length > 0 && (
                     <div className="mt-1.5 sm:ml-8"><ScrollX min={420}><table className="w-full table-fixed text-xs">
-                      <colgroup><col className="w-[55%]" /><col className="w-[15%]" /><col className="w-[14%]" /><col className="w-[16%]" /></colgroup>
-                      <thead><tr className="border-b border-neutral-300 text-left text-[10px] uppercase tracking-wide text-neutral-500"><th className="py-1 font-semibold">Item</th><th className="text-right font-semibold">Quantity</th><th className="text-right font-semibold">Rate</th><th className="text-right font-semibold">Amount</th></tr></thead>
+                      <colgroup><col className="w-[80%]" /><col className="w-[20%]" /></colgroup>
+                      <thead><tr className="border-b border-neutral-300 text-left text-[10px] uppercase tracking-wide text-neutral-500"><th className="py-1 font-semibold">Item</th><th className="text-right font-semibold">Amount</th></tr></thead>
                       <tbody>{[...r.items].sort((a, b) => (a.kind === "LABOUR" ? 1 : 0) - (b.kind === "LABOUR" ? 1 : 0)).map(i => (
-                        <tr key={i.id} className="border-b border-neutral-100 align-top"><td className="py-1 pr-2">{i.description}{i.kind === "LABOUR" && <span className="ml-1.5 rounded bg-neutral-100 px-1 text-[9px] font-semibold uppercase tracking-wide text-neutral-500">Labour</span>}</td><td className="whitespace-nowrap text-right">{qty(i.quantity, i.unit)}</td>
-                          <td className="whitespace-nowrap text-right tabular-nums">{i.byClient ? "—" : gbp(i.rate ?? 0)}</td><td className="whitespace-nowrap text-right tabular-nums">{i.byClient ? <span className="text-neutral-500">By you</span> : gbp(i.net ?? 0)}</td></tr>
+                        <tr key={i.id} className="border-b border-neutral-100 align-top"><td className="py-1 pr-2">{i.description}{i.kind === "LABOUR" && <span className="ml-1.5 rounded bg-neutral-100 px-1 text-[9px] font-semibold uppercase tracking-wide text-neutral-500">Labour</span>}</td><td className="whitespace-nowrap text-right tabular-nums">{i.byClient ? <span className="text-neutral-500">By you</span> : gbp(i.net ?? 0)}</td></tr>
                       ))}</tbody>
                     </table></ScrollX></div>
                   )}

@@ -392,9 +392,9 @@ const J: SmallJob[] = [
       const chases = Object.values(spec).reduce((a, x) => a + x, 0); if (chases) { ctx.labour("Making good", "make_good_chases", chases, `${chases} points`); ctx.material("Making good", "bonding_plaster", Math.max(1, ceil(chases / 15)), "1 bag per 15 chases"); }
     } },
   { id: "consumer_unit", label: "Replace the fuse board (consumer unit)", group: "Electrics", keywords: "consumer unit fuse box fuse board rcbo upgrade",
-    description: "New 18th edition consumer unit, circuits changed over, tested and certified.",
+    description: "New 18th edition 16-way consumer unit with an RCBO on every circuit, circuits changed over, tested and certified.",
     fields: [],
-    build(ctx) { const S = "Fuse board & electrical testing"; ctx.material(S, "consumer_unit", 1, "1"); ctx.labour(S, "consumer_unit_fit", 1, "1"); ctx.labour(S, "elec_certificate", 1, "EIC"); } },
+    build(ctx) { const S = "Fuse board & electrical testing"; ctx.material(S, "consumer_unit", 1, "1"); ctx.material(S, "rcbo", 12, "an RCBO on every circuit (12)"); ctx.labour(S, "consumer_unit_fit", 1, "1"); ctx.labour(S, "elec_certificate", 1, "EIC"); } },
   { id: "extractor_fan", label: "Fit an extractor fan", group: "Electrics", keywords: "extractor fan bathroom fan kitchen extract ventilation",
     description: "Core drill, duct, isolator, wire and fit an extractor fan.",
     fields: [cnt("count", "Fans", 1, 10)],

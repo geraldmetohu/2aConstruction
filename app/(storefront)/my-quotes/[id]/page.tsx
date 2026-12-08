@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getAuthSession } from "@/app/lib/auth/session.server";
 import { z } from "zod";
 import { clientPortalView } from "./portal-view";
+import { HomeScreenHint } from "../HomeScreenHint";
 
 export const metadata: Metadata = { title: "Your quote", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -14,5 +15,5 @@ export default async function ClientQuotePage({ params, searchParams }: { params
   if (!z.string().uuid().safeParse(id).success) notFound();
   const view = await clientPortalView({ id, email: user.email, tab, givenName: user.given_name });
   if (!view) notFound();
-  return view;
+  return <><HomeScreenHint />{view}</>;
 }

@@ -25,7 +25,7 @@ export function emailQuoteSent(q: { quoteId: string; reference: string; clientNa
     ...brandEmail({
       heading: `Hi ${first(q.clientName)}, your quotation is ready`,
       paragraphs: [
-        "Thank you for inviting us to quote. Your quotation is attached as a PDF, and the full version – with your contract, guarantee and health & safety documents – is waiting in your private client area.",
+        "Thank you for inviting us to quote. Your quotation is attached as a PDF, and the full version – with the contract and the cancellation form – is waiting in your private client area. Once you sign, we share the rest of your project documents there.",
         "You can read the price breakdown and scope of works, choose your finishes and see the new price straight away, then accept online when you're happy.",
         q.invite ? `We've made your client account with this email address (${q.clientEmail}). Press the button, choose a password, and your quotation opens – from then on you just sign in with your email and password (your phone or browser can save it).`
           : `Sign in with this email address (${q.clientEmail}) to open it.`,

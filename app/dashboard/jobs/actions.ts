@@ -6,6 +6,7 @@ import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { db, jobsAvailable, loadJob, sendInvoice } from "@/app/lib/takeoff/jobs.server";
 import { addSnag, issueInvoice, listSnags, portalReady, setManager, setSnagStatus } from "@/app/lib/takeoff/portal-store";
 import { addDaysIso, invoiceAmounts, invoiceNumber, londonDay } from "@/app/lib/takeoff/jobs";
+import { dueDaysFor } from "@/app/lib/takeoff/documents";
 import {
   addAction, addEvent, addExpense, addPhotos, assignWorker, checkIn, rateWorker, recordPayment, reviewPayment, saveClientInfo, saveWorker,
   setActionStatus, setOrder, setStage, setSupply, setWorkerToken, updateJob, updatePhoto, voidExpense, getWorker, getJob, listStages, setTaskTick,
@@ -271,7 +272,7 @@ export async function issueInvoiceAction(quoteId: string, scheduleNo: number) {
     if (!row) throw new StoreError("Payment not found.");
     if (job.invoices.some(i => i.scheduleNo === scheduleNo)) throw new StoreError("That invoice has already been issued.");
     const today = londonDay(new Date());
-    const inv = await issueInvoice(db(), id, { scheduleNo, number: invoiceNumber(job.quote.reference, scheduleNo), label: row.label, description: row.when, issuedOn: today, dueOn: addDaysIso(today, job.docs.paymentDays || 7),
+    const inv = await issueInvoice(db(), id, { scheduleNo, number: invoiceNumber(job.quote.reference, scheduleNo), label: row.label, description: row.when, issuedOn: today, dueOn: addDaysIso(today, dueDaysFor(row.kind)),
       ...invoiceAmounts(row, { net: job.docs.price.net, gross: job.docs.price.gross }) }, actor, "ADMIN");
     if (inv) await sendInvoice(id, job.quote, job.docs, job.schedule, [...job.invoices, inv], inv, job.money.received);
   });

@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import type { QuoteLayout } from "@/app/lib/takeoff/quote-format";
 
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const qty = (q: number, unit: string) => `${Number(q.toFixed(2))} ${unit}`;
 
 /** The scope of works and price in the client portal, in the format chosen for this client. */
 export function PortalScope({ layout: L, net, vat, gross, discount, vatBreakdown, picked, onPick }: {
@@ -34,15 +33,15 @@ export function PortalScope({ layout: L, net, vat, gross, discount, vatBreakdown
                     <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#f5b400]/20 text-xs font-bold text-[#8a6500]">{++n}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-3"><p className="font-semibold text-[#071a33]">{r.title}{r.provisional && <span className="ml-2 rounded bg-[#f5b400]/20 px-1.5 text-[10px] font-semibold text-[#8a6500]">provisional sum</span>}{r.vatPercent !== undefined && <span className="ml-2 rounded bg-emerald-100 px-1.5 text-[10px] font-semibold text-emerald-800">{r.vatPercent}% VAT</span>}</p><p className="shrink-0 font-semibold tabular-nums text-[#071a33]">{gbp(r.net)}</p></div>
+                      {r.explain && <p className="mt-1 text-sm leading-relaxed text-neutral-500">{r.explain}</p>}
                       <p className="mt-1 text-sm leading-relaxed text-neutral-700">{r.text}</p>
                       {r.items && r.items.length > 0 && (
                         <details className="group mt-2">
-                          <summary className="cursor-pointer list-none text-xs font-semibold text-[#071a33]/70 hover:text-[#071a33] [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">Show the {r.items.length} item{r.items.length > 1 ? "s" : ""} included ▾</span><span className="hidden group-open:inline">Hide items ▴</span></summary>
+                          <summary className="cursor-pointer list-none text-xs font-semibold text-[#071a33]/70 hover:text-[#071a33] [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">Show what is included ▾</span><span className="hidden group-open:inline">Hide ▴</span></summary>
                           <table className="mt-2 w-full text-xs">
                             <tbody>{r.items.map(i => (
                               <tr key={i.id} className="border-b border-[#071a33]/5 align-top">
                                 <td className="py-1 pr-2 text-neutral-700">{i.description}{i.byClient && <span className="ml-1 rounded bg-[#f5b400]/15 px-1.5 text-[10px] font-semibold text-[#8a6500]">you supply</span>}</td>
-                                <td className="whitespace-nowrap py-1 text-right text-neutral-500">{qty(i.quantity, i.unit)}</td>
                                 {L.format === "ITEMISED" && <td className="whitespace-nowrap py-1 pl-3 text-right font-medium tabular-nums text-[#071a33]">{i.byClient ? "—" : gbp(i.net ?? 0)}</td>}
                               </tr>
                             ))}</tbody>
@@ -57,11 +56,6 @@ export function PortalScope({ layout: L, net, vat, gross, discount, vatBreakdown
           </div>
         ))}
       </div>
-      {L.byTrade && L.byTrade.length > 1 && <div className="mt-6 rounded-xl bg-[#f6f4ef] p-4">
-        <p className="font-semibold text-[#071a33]">{L.groupBy === "TRADE" ? "Total for each trade" : "The same price by trade"}</p>
-        <p className="text-xs text-neutral-500">{L.groupBy === "TRADE" ? "Every room added together for each trade." : "What each trade costs across all the rooms – already included in the total below, not extra."}</p>
-        <dl className="mt-2 space-y-1 text-sm">{L.byTrade.map(t => <div key={t.trade} className="flex justify-between gap-3"><dt>{t.trade}</dt><dd className="tabular-nums font-semibold">{gbp(t.net)}</dd></div>)}</dl>
-      </div>}
       <dl className="mt-6 space-y-1 border-t-2 border-[#071a33] pt-3 text-sm">
         {discount && <><div className="flex justify-between text-neutral-600"><dt>Subtotal</dt><dd className="tabular-nums">{gbp(discount.netBeforeDiscount)}</dd></div>
           <div className="flex justify-between text-emerald-700"><dt>{discount.label}</dt><dd className="tabular-nums">−{gbp(discount.amount)}</dd></div></>}

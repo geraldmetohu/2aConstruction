@@ -76,8 +76,8 @@ export const loftPackage: WorkPackage = {
     { key: "trimmerLength", label: "Average trimmer length", type: "number", unit: "m", default: 2.6, min: 0.5, max: 6, group: "Extra structure", when: [{ key: "trimmers", gt: 0 }] },
     { key: "flitchBeams", label: "…of which flitch beams (steel plate bolted between)", type: "int", default: 0, min: 0, max: 10, group: "Extra structure", when: [{ key: "trimmers", gt: 0 }] },
     { key: "crownRoof", label: "Rear roof turned into a flat crown roof", type: "number", unit: "m²", default: 0, min: 0, max: 60, group: "Roof alterations", hint: "e.g. the rear projection's hipped roof" },
-    { key: "frontRetile", label: "Strip & re-tile the front slope and hips where needed (re-use sound tiles)", type: "boolean", default: false, public: true, group: "Roof alterations", when: [{ key: "loftType", not: "VELUX" }] },
-    { key: "retileNewTiles", label: "…new tiles needed", type: "int", unit: "%", default: 30, min: 0, max: 100, group: "Roof alterations", when: [{ key: "frontRetile", is: true }], hint: "100% = all new tiles" },
+    { key: "frontRetile", label: "Strip & re-tile the front slope and hips", type: "boolean", default: false, public: true, group: "Roof alterations", when: [{ key: "loftType", not: "VELUX" }] },
+    { key: "retileNewTiles", label: "…new tiles needed", type: "int", unit: "%", default: 30, min: 0, max: 100, group: "Roof alterations", when: [{ key: "frontRetile", is: true }], hint: "100% = the whole slope re-tiled with all new tiles (none re-used)" },
     { key: "cutRetile", label: "Existing roof cut back, adjusted & re-tiled", type: "number", unit: "m²", default: 0, min: 0, max: 80, group: "Roof alterations" },
     { key: "leadValleys", label: "Code 5 lead valleys & flashings", type: "number", unit: "m", default: 0, min: 0, max: 60, group: "Roof alterations" },
     { key: "supalux", label: "Fire board to dormer cheek within 1 m of boundary (Supalux)", type: "number", unit: "m²", default: 0, min: 0, max: 40, group: "Roof alterations" },
@@ -121,7 +121,12 @@ export const loftPackage: WorkPackage = {
     { key: "consumerUnit", label: "New consumer unit (fuse board)", type: "boolean", default: false, group: "Fit-out", hint: "Priced once for the whole job, even with other projects", when: [{ key: "fitOut", is: true }] },
     { key: "ensuite", label: "En-suite shower room", type: "boolean", default: true, public: true, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
     { key: "ensuiteGrade", label: "En-suite grade", type: "select", default: "MID", clientChoice: true, options: [["STANDARD", "Standard"], ["MID", "Mid range"], ["PREMIUM", "Premium"]], group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }, { key: "ensuite", is: true }] },
-    { key: "fireDoors", label: "FD30 fire doors (protected stair)", type: "int", default: 3, min: 0, max: 10, group: "Fit-out", when: [{ key: "fitOut", is: true }] },
+    { key: "doorsAuto", label: "Doors: one for each loft room and bathroom", type: "boolean", default: true, group: "Fit-out", hint: "e.g. 2 bedrooms + an en-suite = 3 doors (fire doors onto the stairs). Untick to set the number yourself", when: [{ key: "fitOut", is: true }] },
+    { key: "fireDoors", label: "FD30 fire doors (protected stair)", type: "int", default: 3, min: 0, max: 10, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "doorsAuto", is: false }] },
+    { key: "doorSupply", label: "Who supplies the doors", type: "select", default: "CLIENT", group: "Fit-out", hint: "We always hang the doors and fit the linings, architraves and skirting; this is only who buys the door leaves", when: [{ key: "fitOut", is: true }],
+      options: [["CLIENT", "You supply the doors – we hang them"], ["US", "We supply and hang the doors"]] },
+    { key: "skirtingStyle", label: "Skirting & architrave profile", type: "select", default: "TORUS", clientChoice: true, public: true, group: "Fit-out", hint: "The three standard profiles cost the same; anything else is a variation", when: [{ key: "fitOut", is: true }],
+      options: [["PINE_OG", "Pine OG"], ["TORUS", "Torus"], ["OVOLO", "Ovolo"]] },
     { key: "smokeAlarms", label: "Mains interlinked smoke / heat alarms", type: "int", default: 3, min: 0, max: 10, group: "Fit-out", when: [{ key: "fitOut", is: true }] },
     { key: "kitchenOpen", label: "Kitchen opens onto the hall / stairs (no door between)", type: "boolean", default: false, group: "Fit-out", hint: "A new storey then needs a heat alarm in the kitchen and a fire-separated escape route (door, partition or sprinkler)", when: [{ key: "fitOut", is: true }] },
     { key: "internalWalls", label: "Internal stud walls (landing / en-suite)", type: "number", unit: "m", default: 5, min: 0, max: 30, group: "Fit-out", when: [{ key: "fitOut", is: true }] },
@@ -570,7 +575,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     ctx.material(S1, "heat_alarm", 1, "kitchen open to the hall: heat alarm interlinked with the smoke alarms");
     ctx.warn("The kitchen opens onto the hall: a loft conversion needs the escape route separated (a fire door or partition to the kitchen, or a sprinkler / fire engineered solution agreed with Building Control) – price it as an extra.");
   }
-  if (bool(v, "fitOut") && num(v, "fireDoors") === 0) ctx.warn("No fire doors: a new storey needs a protected stair – the doors to the rooms off the stairs on every floor should be fire doors (FD20 / FD30) or upgraded.");
+  if (bool(v, "fitOut") && loftDoors(v, str(v, "fitOutBy") === "ROOMS", ctx.input.rooms.filter(r => r.floor === "LOFT")).fireDoors === 0) ctx.warn("No fire doors: a new storey needs a protected stair – the doors to the rooms off the stairs on every floor should be fire doors (FD20 / FD30) or upgraded.");
   ctx.labour(S1, "heating_extend", 1, "Extend heating to loft");
   if (!byRooms) radiators(ctx, S1, num(v, "radiators"));
   if (beams > 0) ctx.material(S1, "intumescent", beamMetres, `${beams} beams, ${fmt(beamMetres)} m total`, "Fire protection to steel beams");
@@ -588,7 +593,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
   if (!byRooms && bool(v, "ensuite")) {
     buildBathroom(ctx, s => `En-suite ${s.toLowerCase()}`, {
       length: 2.0, width: 1.6, height: Math.min(H, 2.3), layout: "SHOWER", supplyRun: 6, wasteRun: 3, grade: str(v, "ensuiteGrade") as "STANDARD" | "MID" | "PREMIUM",
-      wallTiling: "FULL", floorTiling: true, ufh: false, towelRail: true, extractor: true, downlights: 2, strip: false, ceiling: false, decorate: true, newDoor: true,
+      wallTiling: "FULL", floorTiling: true, ufh: false, towelRail: true, extractor: true, downlights: 2, strip: false, ceiling: false, decorate: true, newDoor: false, noDoorPaint: true,
     }, "En-suite");
     ctx.material("En-suite first fix", "soil_110", 2, "2 × 3 m branch to the stack", "110 mm soil pipe – en-suite branch");
     ctx.material("En-suite first fix", "soil_coupler", 2, "boss & coupler");
@@ -596,12 +601,20 @@ export function buildLoft(ctx: Ctx, v: Values) {
   }
 
   const S3 = "Second fix";
-  const fireDoors = num(v, "fireDoors");
-  newDoors(ctx, S3, fireDoors, "door_fire", { paint: true, label: "protected stair" });
+  const doorsByClient = str(v, "doorSupply") !== "US";
+  const { fireDoors, bathDoors } = loftDoors(v, byRooms, loftRooms);
+  const profile = ({ PINE_OG: "Pine OG", TORUS: "Torus", OVOLO: "Ovolo" } as Record<string, string>)[str(v, "skirtingStyle")] ?? "Torus";
+  // Doors are never painted by us (they come finished, or decoration is by others).
+  newDoors(ctx, S3, fireDoors, "door_fire", { label: "protected stair", doorByClient: doorsByClient });
+  newDoors(ctx, S3, bathDoors, "door_standard", { label: "bathroom", doorByClient: doorsByClient });
+  ctx.assume(`Skirting and architraves: your choice of Pine OG, Torus or Ovolo profile (${profile} shown) at no extra cost; any other profile or material is a variation.`);
+  if (fireDoors + bathDoors > 0 && doorsByClient) ctx.assume("The doors are supplied by you (fire doors where they open onto the stairs); we fit the linings, hang the doors with closers where needed and fit the architraves.");
+  const allDoors = fireDoors + bathDoors;
+  const doorWords = allDoors > 0 ? `hang the ${allDoors === 1 ? "door" : `${allDoors} doors`}${fireDoors > 0 ? ` (fire doors with closers onto the stairs${bathDoors > 0 ? `, a standard door to the ${bathDoors === 1 ? "bathroom" : "bathrooms"}` : ""})` : ""}${doorsByClient ? ", supplied by you," : ""} with new linings and ${profile} architraves` : "";
   const floorArea = qty2(floorTotal * (velux ? 0.7 : 0.85) - (bool(v, "ensuite") ? 3.2 : 0));
   if (byRooms) {
     // The loft shell is boarded and skimmed here; each loft room adds its own flooring, skirting, electrics, heating and decoration.
-    ctx.scope(`Loft shell: stairs, insulation, plasterboard and skim, ${fireDoors} FD30 fire doors, ${alarms} interlinked alarms and the heating extended; ${loftRooms.length ? `fit-out of ${loftRooms.map(r => r.name).join(", ")} is set out room by room` : "the loft rooms are fitted out room by room"}.`);
+    ctx.scope(`Loft shell: the new staircase, insulation, plasterboard and plaster${fireDoors > 0 ? `, fire doors onto the stairs${doorsByClient ? " (supplied by you, hung by us)" : ""}` : ""}, linked smoke alarms and the heating extended; ${loftRooms.length ? `the fit-out of ${loftRooms.map(r => r.name).join(", ")} is set out room by room` : "the loft rooms are fitted out room by room"}.`);
     return;
   }
   skirting(ctx, S3, 2 * (W + L));
@@ -612,10 +625,10 @@ export function buildLoft(ctx: Ctx, v: Values) {
       windows: rearWindows + oWin + frontWindows + flatWindows + rearRoofWindows, radiators: num(v, "radiators"), system: str(v, "paintSystem"), newWood: true });
   }
 
-  ctx.scope("Insulate the front slope (100 + 50 mm PIR), dormer walls (100 mm PIR) and floor (acoustic wool), taped and sealed, with fire stopping around services.", S1);
-  ctx.scope(`First fix electrics for ${bedrooms} bedroom${bedrooms > 1 ? "s" : ""} and landing (${elecSummary(elec)}) and ${alarms} mains interlinked smoke / heat alarms; extend the heating with ${num(v, "radiators")} radiator${num(v, "radiators") === 1 ? "" : "s"}.`, S1);
-  ctx.scope(`Plasterboard and skim the ceilings, slopes, dormer and stud walls; dot & dab and skim the party walls (${fmt(ceiling + slope + dormerWalls + partyWalls)} m² in all).`, S2);
-  ctx.scope(`Hang ${fireDoors} FD30 fire door${fireDoors === 1 ? "" : "s"} with closers to the protected stair; fit skirting and ${flooringOptions.find(([k]) => k === str(v, "flooring"))?.[1].toLowerCase() ?? "flooring"} (${fmt(floorArea)} m²).`, S3);
+  ctx.scope("Insulate the roof slopes and dormer walls with rigid insulation boards to today's Building Regulations, and the floor with sound-deadening wool, all taped and sealed, with fire stopping around pipes and cables.", S1);
+  ctx.scope(`Electrics for ${bedrooms === 1 ? "the bedroom" : `the ${bedrooms} bedrooms`} and landing – ${elecSummary(elec)} – wired in, then fitted and tested, with standard white sockets and switches; ${alarms} mains smoke / heat alarm${alarms === 1 ? "" : "s"} linked together; the heating extended with ${num(v, "radiators") === 1 ? "a new radiator" : `${num(v, "radiators")} new radiators`}.`, S1);
+  ctx.scope("Line the ceilings, sloping ceilings, dormer and new walls with plasterboard and give them a smooth plaster finish; the party walls are boarded and plastered too, ready for decorating.", S2);
+  ctx.scope(`${doorWords ? `${doorWords[0].toUpperCase()}${doorWords.slice(1)}; fit` : "Fit"} ${profile} skirting boards and lay the ${flooringOptions.find(([k]) => k === str(v, "flooring"))?.[1].toLowerCase() ?? "flooring"}.`, S3);
   if (bool(v, "decorate")) ctx.scope("Mist coat and two coats to new plaster; prepare, prime and paint all new woodwork, windows and radiators.", "Decoration");
 }
 
@@ -661,6 +674,14 @@ function extraStructure(ctx: Ctx, v: Values) {
   ctx.scope(`Form ${n} doubled 47 × 170 C24 trimmer${n > 1 ? "s" : ""}${flitch ? `, ${flitch} of them flitch beams with a bolted 8 mm steel plate` : ""}, on hangers, to the engineer's design.`, S);
 }
 
+/** Loft doors: by default one for each loft room (fire doors onto the stairs) and one for each bathroom / en-suite. */
+function loftDoors(v: Values, byRooms: boolean, loftRooms: { type: string }[]) {
+  if (!bool(v, "doorsAuto")) return { fireDoors: num(v, "fireDoors"), bathDoors: 0 };
+  const bath = (t: string) => t === "BATHROOM" || t === "ENSUITE" || t === "WC";
+  if (byRooms) return { fireDoors: loftRooms.filter(r => !bath(r.type) && r.type !== "LANDING" && r.type !== "STAIRS" && r.type !== "HALL").length, bathDoors: loftRooms.filter(r => bath(r.type)).length };
+  return { fireDoors: num(v, "bedrooms"), bathDoors: bool(v, "ensuite") ? 1 : 0 };
+}
+
 /** Strip and re-tile the front slope (and any hips kept) where needed, re-using sound tiles – a watertight roof to match. */
 function frontRetile(ctx: Ctx, v: Values, o: { W: number; L: number; frontSlope: number; h2g: boolean; extended: number; hips: number; parts: boolean }) {
   const S = "Front roof re-tiling";
@@ -671,7 +692,8 @@ function frontRetile(ctx: Ctx, v: Values, o: { W: number; L: number; frontSlope:
   ctx.labour(S, "strip_roof_cover", area, `front slope ${fmt(o.W)} × ${fmt(o.frontSlope)} m${newFront ? ` − new slope at the gable ${fmt(newFront)} m² (priced with the roof structure)` : ""} – tiles set aside for re-use`);
   ctx.material(S, "breather_membrane", Math.ceil(area * 1.1), `${fmt(area)} m² + 10%`);
   ctx.material(S, "batten_25x50", Math.ceil(area * 3.3), `${fmt(area)} m² × 3.3 m`);
-  ctx.material(S, "tile_concrete", Math.ceil(area * 10 * Math.max(0.05, pct) * 1.05), `${fmt(area)} m² × 10 × ${Math.round(pct * 100)}% new + 5%`, "Roof tiles to match (sound tiles re-used)");
+  const allNew = pct >= 1;
+  ctx.material(S, "tile_concrete", Math.ceil(area * 10 * Math.max(0.05, pct) * 1.05), `${fmt(area)} m² × 10 × ${Math.round(pct * 100)}% new + 5%`, allNew ? "New roof tiles – the whole slope" : "Roof tiles to match (sound tiles re-used)");
   ctx.material(S, "slate_nails", area, `${fmt(area)} m² – nails & tile clips`);
   if (ridge > 0) ctx.material(S, "ridge_tile", Math.ceil(ridge / 0.45), `${fmt(ridge)} m existing ridge re-bedded / renewed${newRidge ? ` (ridge tiles for the ${fmt(newRidge)} m extension are with the roof structure)` : ""}`);
   ctx.material(S, "dry_ridge", qty2(o.W), `${fmt(o.W)} m dry ridge – the whole ridge`);
@@ -686,7 +708,9 @@ function frontRetile(ctx: Ctx, v: Values, o: { W: number; L: number; frontSlope:
   ctx.labour(S, "roof_tiling_concrete", area, `${fmt(area)} m² front slope re-tiled`);
   ctx.labour(S, "strip_eaves", qty2(o.W), `front eaves ${fmt(o.W)} m`);
   if (bool(v, "stripWeathering")) ctx.labour(S, "strip_temp_weathering", area, `${fmt(area)} m² open at a time`);
-  ctx.scope(`Front roof: strip the front slope${o.hips ? " and hips" : ""} (${fmt(area)} m²), set aside sound tiles, new breathable membrane and battens, re-tile to match with ${Math.round(pct * 100)}% new tiles, re-bed / renew the ridge${o.hips ? " and hips" : ""} with a dry fix system, new front fascia, eaves ventilation and gutter. ${o.h2g ? "Tied in with the new gable and extended slopes so the whole roof is watertight." : ""}`.trim(), S);
+  ctx.scope(allNew
+    ? `Front roof: strip the whole front slope${o.hips ? " and hips" : ""} back to the rafters and re-tile it all with new tiles – none of the old tiles are re-used – on a new breathable membrane and new battens; new ridge${o.hips ? " and hips" : ""} with a dry fix system, new front fascia, eaves ventilation and gutter. ${o.h2g ? "Tied in with the new gable so the whole roof is watertight and matches." : ""}`.trim()
+    : `Front roof: strip the front slope${o.hips ? " and hips" : ""}, set aside the sound tiles, lay a new breathable membrane and battens and re-tile to match, with about ${Math.round(pct * 100)}% new tiles; re-bed or renew the ridge${o.hips ? " and hips" : ""} with a dry fix system, new front fascia, eaves ventilation and gutter. ${o.h2g ? "Tied in with the new gable so the whole roof is watertight." : ""}`.trim(), S);
 }
 
 /** Changes to the existing roof: crown roof, cut back and re-tile, lead work, fire board near the boundary. */

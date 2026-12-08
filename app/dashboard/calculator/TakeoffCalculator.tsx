@@ -398,7 +398,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                   <span className="mt-0.5 block font-normal text-neutral-500">{(input.terms.paymentPlan ?? "FIXED") === "BY_SIZE" ? "Under £15k: 1 · £15–40k: 2 · £40–75k: 3 · £75–120k: 4 · over £120k: deposit, beams, roof structure, weatherproofing, first fix, plastering … handover" : "The number below, split by the value of the work"}</span></label>
                 {(input.terms.paymentPlan ?? "FIXED") === "FIXED" && <Num label="Number of stage payments" int value={input.terms.stagePayments} onChange={v => setTerms({ stagePayments: Math.min(8, Math.max(1, v)) })} />}
                 <Num label="Final payment %" value={input.terms.finalPercent} onChange={v => setTerms({ finalPercent: v })} />
-                <Num label="Pay invoices within (days)" int value={input.terms.paymentDays} onChange={v => setTerms({ paymentDays: v })} />
+                <p className="text-xs text-neutral-500">Invoices: deposit due 7 days after the contract is signed, every other invoice within 3 days. Lofts and extensions are paid in 17 payments.</p>
                 <Num label="Quote valid for (days)" hint="Price held – 30 days as standard" int value={input.terms.validityDays} onChange={v => setTerms({ validityDays: Math.min(365, Math.max(7, v)) })} />
                 <Num label="Workmanship guarantee (years)" int value={input.terms.guaranteeYears} onChange={v => setTerms({ guaranteeYears: v })} />
                 <label className="block text-xs font-semibold text-neutral-700">Signed by (all documents)

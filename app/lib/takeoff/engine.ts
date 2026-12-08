@@ -600,6 +600,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
       toFinish.push({ area, item: "Internal door leaves with hinges, handles and latches", quantity: Math.ceil(linings), unit: "door", note: "the openings are framed and lined; the doors are not in our price" });
       addOthers(area, "Hanging the doors");
     }
+    // Door leaves or windows the client buys: we fit them, the supply is theirs.
+    if (ls.some(l => l.clientSupplied && /^door_(standard|fire|premium|oak|glazed)/.test(l.rateKey))) addOthers(area, "Supplying the doors");
+    if (ls.some(l => l.clientSupplied && /(window|velux|roof_light|rooflight)/.test(l.rateKey))) addOthers(area, "Supplying the windows");
   }
 
   // The names on the quote (e.g. "Chimney breast removal" instead of "Demolition & strip-out").
@@ -851,7 +854,8 @@ export function customerTakeoff(result: TakeoffResult, input?: TakeoffInput) {
     scaffolding: { included: result.scaffolding.included },
     rooms: (input?.rooms ?? []).map((r: RoomInput) => ({ id: r.id, name: r.name, type: r.type, floor: r.floor, length: r.length, width: r.width, height: r.height })),
     /** Scope table in the chosen format (simple / normal / itemised). Missing on versions saved before formats existed. */
-    layout: buildQuoteLayout(result, input, defaultRateBook.trades) as ReturnType<typeof buildQuoteLayout> | undefined,
+    // The client's layout is always set out by project / room: prices per trade are for the office only.
+    layout: buildQuoteLayout(result, input ? { ...input, terms: { ...input.terms, groupBy: "AREA" } } : input, defaultRateBook.trades) as ReturnType<typeof buildQuoteLayout> | undefined,
   };
 }
 export type CustomerTakeoff = ReturnType<typeof customerTakeoff>;

@@ -210,6 +210,13 @@ function scopeByStage(c: CustomerTakeoff, rows: ProgrammeRow[]) {
   return out.map((s, i) => ({ ...s, heading: `${i + 1}. ${s.heading}` }));
 }
 
+/** The deposit is due 7 days after the contract is signed; every other invoice within 3 days. */
+export const DEPOSIT_DUE_DAYS = 7;
+export const INVOICE_DUE_DAYS = 3;
+export const dueDaysFor = (kind?: PaymentRow["kind"]) => (kind === "DEPOSIT" ? DEPOSIT_DUE_DAYS : INVOICE_DUE_DAYS);
+/** Loft conversions and extensions are paid in 17 smaller payments: deposit, 15 stage payments, final payment. */
+export const BIG_PROJECT_PAYMENTS = 17;
+const bigProject = (input: TakeoffInput) => Object.entries(input.packages ?? {}).some(([k, p]) => p?.enabled && /^(loft|extension)/.test(k));
 /** Jobs over this (inc VAT) are paid stage by stage of the work rather than in a few equal parts. */
 export const LARGE_JOB = 120000;
 /** Interim stage payments by job size (inc VAT), for quotes on the "by size" payment plan. */
@@ -264,7 +271,26 @@ export function workMilestones(c: CustomerTakeoff, work: ProgrammeRow[], netOf: 
   return groups.length ? groups : [{ label: "The works", rows: work, net: total }];
 }
 
-export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: ProgrammeRow[], issueDate: string): PaymentRow[] {
+/**
+ * Split the work, in programme order, into n payments of about the same value. Every payment gets at least one
+ * step of the work; a step is never split. With fewer steps than n, each step is its own payment.
+ */
+export function evenChunks(work: ProgrammeRow[], netOf: (r: ProgrammeRow) => number, n: number): ProgrammeRow[][] {
+  if (work.length <= n) return work.map(r => [r]);
+  const total = work.reduce((s, r) => s + Math.max(0, netOf(r)), 0) || 1;
+  const out: ProgrammeRow[][] = [];
+  let acc = 0;
+  work.forEach((r, i) => {
+    const left = work.length - i, slots = n - out.length;
+    // Start a new payment when this one has reached its share, or when every remaining step must have its own.
+    const cur = out[out.length - 1];
+    if (!cur || (slots > 0 && (acc >= (total * out.length) / n - 1e-9 || left <= slots))) out.push([r]); else cur.push(r);
+    acc += Math.max(0, netOf(r));
+  });
+  return out;
+}
+
+export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: ProgrammeRow[], _issueDate?: string): PaymentRow[] {
   const t = input.terms, gross = c.gross;
   const deposit = r2(gross * t.depositPercent / 100), final = r2(gross * t.finalPercent / 100);
   const middle = r2(gross - deposit - final);
@@ -274,15 +300,17 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
   // BY_SIZE: bigger jobs get more stage payments; over £120k one payment per stage of the work (beams, roof
   // structure, weatherproofing, first fix, plastering …). Quotes saved before this option keep their fixed count.
   const bySize = t.paymentPlan === "BY_SIZE";
-  const milestones = bySize && gross > LARGE_JOB ? workMilestones(c, work, netOf) : null;
-  const n = Math.max(1, Math.min(bySize ? stagesForSize(gross) : t.stagePayments, work.length || 1));
+  // Loft conversions and extensions: 17 payments in all, so each one is smaller and the money keeps coming in with the work.
+  const many = bigProject(input) ? BIG_PROJECT_PAYMENTS - (deposit > 0 ? 1 : 0) - (final > 0 ? 1 : 0) : 0;
+  const milestones = !many && bySize && gross > LARGE_JOB ? workMilestones(c, work, netOf) : null;
+  const n = Math.max(1, Math.min(many || (bySize ? stagesForSize(gross) : t.stagePayments), work.length || 1));
   const chunks: ProgrammeRow[][] = Array.from({ length: n }, () => []);
   let acc = 0;
-  if (!milestones) for (const r of work) { const k = Math.min(n - 1, Math.floor((acc / totalNet) * n + 1e-9)); chunks[k].push(r); acc += netOf(r); }
+  if (many) chunks.splice(0, n, ...evenChunks(work.filter(r => !/extra time|snagging/i.test(`${r.stage} ${r.label}`)), netOf, n));
+  else if (!milestones) for (const r of work) { const k = Math.min(n - 1, Math.floor((acc / totalNet) * n + 1e-9)); chunks[k].push(r); acc += netOf(r); }
   const filled = milestones ? milestones.map(m => m.rows) : chunks.filter(ch => ch.length);
   const out: PaymentRow[] = [];
-  const start = t.startDate;
-  if (deposit > 0) out.push({ n: 0, label: "Deposit", when: "On signing the contract, to book the start date and order long-lead materials", date: start ? (addDays(start, -7) > issueDate ? addDays(start, -7) : issueDate) : undefined, percent: t.depositPercent, amount: deposit, kind: "DEPOSIT" });
+  if (deposit > 0) out.push({ n: 0, label: "Deposit", when: `Due ${DEPOSIT_DUE_DAYS} days after you sign the contract – it books your start date and pays for the first materials`, percent: t.depositPercent, amount: deposit, kind: "DEPOSIT" });
   let paid = 0;
   filled.forEach((ch, i) => {
     const share = ch.reduce((s, r) => s + netOf(r), 0) / totalNet;
@@ -291,7 +319,7 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
     const lastRow = ch[ch.length - 1];
     const m = milestones?.[i];
     const end = ch.reduce((a, r) => (r.end && (!a || r.end > a) ? r.end : a), lastRow.end);
-    out.push({ n: 0, label: m ? `Stage ${i + 1}: ${m.label}` : `Stage payment ${i + 1}`, when: m ? `On completion of ${m.label.toLowerCase()} (${ch.map(r => r.label).join(", ")})` : `On completion of: ${ch.map(r => r.label).join(", ")}`,
+    out.push({ n: 0, label: m ? `Stage ${i + 1}: ${m.label}` : many ? `Stage ${i + 1}: ${ch[ch.length - 1].label}` : `Stage payment ${i + 1}`, when: m ? `On completion of ${m.label.toLowerCase()} (${ch.map(r => r.label).join(", ")})` : `On completion of: ${ch.map(r => r.label).join(", ")}`,
       date: m ? end : lastRow.end, percent: r2(amount / gross * 100), amount, kind: "STAGE", stages: ch.map(r => r.stage) });
   });
   if (final > 0) {
@@ -333,7 +361,7 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
     { title: "Price and payment", items: [
       `The contract price is ${pounds(d.price.gross)} including VAT at the current rate (${pounds(d.price.net)} plus VAT). The price is fixed for the Works as described, except for agreed variations, provisional sums and changes in the rate of VAT.`,
       `The prices in the quotation are held for ${t.validityDays} days. If the work starts more than 3 months after you accept, we may update the price of materials to the merchants' prices at the time (we will show you the evidence); labour prices stay as quoted.`,
-      `You will pay in line with the payment schedule in the quotation: a deposit of ${t.depositPercent}% on signing, stage payments on completion of each stage, and the final ${t.finalPercent}% on practical completion. We will send an invoice for each payment, payable within ${t.paymentDays} days by bank transfer${co.accountNumber ? ` to ${co.accountName || co.registeredName}, sort code ${co.sortCode}, account ${co.accountNumber}` : ""}.`,
+      `You will pay in line with the payment schedule in the quotation: a deposit of ${t.depositPercent}%, due ${DEPOSIT_DUE_DAYS} days after you sign this contract; stage payments on completion of each stage; and the final ${t.finalPercent}% on practical completion. We will send an invoice for each payment. The deposit invoice is payable within ${DEPOSIT_DUE_DAYS} days and every other invoice within ${INVOICE_DUE_DAYS} days, by bank transfer${co.accountNumber ? ` to ${co.accountName || co.registeredName}, sort code ${co.sortCode}, account ${co.accountNumber}` : ""}.`,
       "We will never ask you to change our bank details by email or text. If you receive such a request, do not pay – phone us on the number in this contract first.",
       "Payments are for work completed and materials delivered to the Site. We do not ask for payment in advance of the work beyond the deposit, which secures your start date and pays for materials and specialist items ordered for you.",
       "If a payment is late we may charge interest at 4% a year above the Bank of England base rate from the due date until it is paid.",
@@ -582,7 +610,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
     description: describe(input, c), programme: rows, workingDays: c.programme.workingDays, weeks: c.programme.weeks, daysPerWeek: sat ? 6 : 5, start, finish, startProvisional, signer: a.signer, clientSigned: a.clientSigned,
     scope: scopeByStage(c, rows),
     price: { areas: c.areas, phases: c.phases.map(p => ({ label: phaseLabels[p.phase], total: p.total })), net: c.net, vat: c.vat, gross: c.gross, scaffolding: c.scaffolding.included, discount: c.discount, vatBreakdown: c.vatBreakdown },
-    payments: paymentSchedule(c, input, rows, a.issueDate), paymentDays: t.paymentDays,
+    payments: paymentSchedule(c, input, rows, a.issueDate), paymentDays: INVOICE_DUE_DAYS,
     supplies: c.clientOrders.map(o => {
       const when = o.stage ? stageStart.get(o.stage) : undefined;
       return { area: o.area, item: o.description, quantity: o.quantity, unit: o.unit, spec: o.spec ?? "", neededBy: when ? (when.startsWith("Day") ? `before ${when.toLowerCase()}` : `by ${longDate(addDays(when, -3))}`) : "before the start" };

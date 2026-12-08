@@ -406,7 +406,7 @@ export const defaultRateBook: RateBook = {
     // Electrics, plumbing & heating
     electrics_points: lp("Electrics first & second fix (chase, cable, accessory)", "point", 75, 4, g(["ELECTRICIAN", 1]), "Electrics", 0.5),
     elec_certificate: lj("Test, inspect & certify (Part P / EIC)", "job", 180, 0.5, g(["ELECTRICIAN", 1]), "Electrics"),
-    consumer_unit_fit: lj("Install new consumer unit: change over all circuits, label, test", "job", 350, 1, g(["ELECTRICIAN", 1]), "Electrics"),
+    consumer_unit_fit: lj("Install new 16-way RCBO consumer unit: change over all circuits, label, test", "job", 550, 1, g(["ELECTRICIAN", 1]), "Electrics"),
     smoke_alarms_fit: lj("Mains interlinked smoke / heat alarms", "job", 150, 0.5, g(["ELECTRICIAN", 1]), "Electrics"),
     ufh_fit: lp("Underfloor heating", "m2", 15, 20, g(["ELECTRICIAN", 1]), "Electrics"),
     elec_ufh_connect: lj("UFH thermostat: wire, fit floor sensor, connect, test & commission", "each", 95, 0.25, g(["ELECTRICIAN", 1]), "Electrics"),
@@ -913,7 +913,7 @@ export const defaultRateBook: RateBook = {
     // Electrics & heating
     elec_point: m("Electrical point materials (cable, box, accessory)", "point", 22, "SUPPORTING"),
     downlight: m("Fire-rated LED downlight", "each", 11.49, "SUPPORTING", false, "Selco Robus fire rated LED downlight: £11.49 ex VAT / £13.79 inc VAT (Nov 2026)"),
-    consumer_unit: m("Consumer unit 18th edition, metal, with spare ways (board, main switch, surge protection)", "each", 220, "MATERIAL"),
+    consumer_unit: m("Consumer unit 18th edition, metal, 16-way (main switch, surge protection, spare ways; RCBOs priced separately)", "each", 290, "MATERIAL"),
     smoke_alarm: m("Mains interlinked smoke / heat alarm", "each", 15.75, "SUPPORTING", false, "Selco Firex mains optical smoke alarm: £15.75 ex VAT / £18.90 inc VAT (Nov 2026)"),
     extractor_fan: m("Extractor fan with timer / humidistat", "each", 41, "MATERIAL", false, "Selco Manrose 100 mm wall fan kit, timer: £41.00 ex VAT / £49.20 inc VAT (Nov 2026)"),
     radiator: m("Double panel radiator type 22, 600 × 1000 mm with brackets", "each", 137.45, "MATERIAL", false, "Victorian Plumbing (Nov 2026): £164.94 inc VAT (Selco trade £53 ex VAT for a basic one)"),

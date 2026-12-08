@@ -14,6 +14,8 @@ export const CLIENT_DOCS: [string, string][] = [
   ["snagging", "Snagging list"], ["handover", "Handover: certificates, H&S file, practical completion"], ["report", "Job completion report"],
 ];
 export const ALWAYS_SHARED = ["quote"];
+/** Before the contract is signed the client sees only these; the rest follow once they accept (the job's own choice or the default). */
+export const BEFORE_SIGNING = ["quote", "contract", "cancellation"];
 const KINDS = new Set(CLIENT_DOCS.map(([k]) => k));
 export const docLabel = (k: string) => CLIENT_DOCS.find(([x]) => x === k)?.[1] ?? k;
 

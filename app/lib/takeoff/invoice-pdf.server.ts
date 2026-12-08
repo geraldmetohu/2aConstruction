@@ -1,4 +1,5 @@
 import "server-only";
+import { drawPdfLogo } from "@/app/lib/quotes/pdf-logo.server";
 import PDFDocument from "pdfkit";
 import path from "node:path";
 import { longDate, type QuoteDocs } from "./documents";
@@ -39,7 +40,7 @@ export async function renderInvoicePdf(d: QuoteDocs, inv: InvoicePdfInput, accou
   };
 
   // Letterhead
-  doc.font("Bold").fontSize(18).fillColor(ink).text(c.name, L, 50, { width: 250 });
+  if (!drawPdfLogo(doc, L, 44, 170)) doc.font("Bold").fontSize(18).fillColor(ink).text(c.name, L, 50, { width: 250 });
   doc.font("Body").fontSize(8.5).fillColor(grey).text([c.registeredName, c.address, [c.phone, c.email].filter(Boolean).join(" · "), c.website].filter(Boolean).join("\n"), L + 250, 50, { width: W - 250, align: "right" });
   doc.y = Math.max(doc.y, 98);
   doc.rect(L, doc.y, W * 0.75, 3).fill(ink); doc.rect(L + W * 0.75, doc.y, W * 0.25, 3).fill("#f5b400");
@@ -110,7 +111,7 @@ export async function renderInvoicePdf(d: QuoteDocs, inv: InvoicePdfInput, accou
   doc.font("Bold").fontSize(10.5).fillColor(ink).text("How to pay", L + 14, py + 12);
   let ly = py + 30;
   for (const [k, v] of lines) { doc.font("Body").fontSize(9).fillColor(grey).text(k, L + 14, ly, { width: 120 }); doc.font("Bold").fontSize(9).fillColor(ink).text(v, L + 140, ly, { width: W - 160 }); ly += 14; }
-  doc.font("Body").fontSize(8).fillColor(grey).text(`Payable within ${d.paymentDays} days by bank transfer. We will never change our bank details by email – if in doubt, call us before paying. Tell us once you've paid in your client area.`, L + 14, ly + 4, { width: W - 28 });
+  doc.font("Body").fontSize(8).fillColor(grey).text(`Payable by ${longDate(inv.dueOn)} by bank transfer. We will never change our bank details by email – if in doubt, call us before paying. Tell us once you've paid in your client area.`, L + 14, ly + 4, { width: W - 28 });
   doc.y = py + payH + 10;
 
   // Footer

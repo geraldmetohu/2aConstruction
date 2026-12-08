@@ -8,7 +8,8 @@
 import type { TakeoffInput, Wording } from "./schema";
 import type { CostKind, TakeoffLine, TakeoffResult, Trade } from "./types";
 import { ROOMS_SITE_AREA, workPhaseLabels } from "./types";
-import { fmt, money } from "./util";
+import { money } from "./util";
+import { explainProcess } from "./process-explained";
 
 export type QuoteFormat = "SIMPLE" | "NORMAL" | "ITEMISED";
 export type QuoteGroupBy = "AREA" | "TRADE";
@@ -45,6 +46,8 @@ export interface QuoteRow {
   provisional?: boolean;
   /** The project phase the row belongs to (rows are set out project → phase → process). */
   phase?: string;
+  /** What this step is, in plain English for the client (from the step's name). */
+  explain?: string;
 }
 
 export interface QuoteGroup { key: string; title: string; text?: string; net: number; rows: QuoteRow[] }
@@ -72,7 +75,6 @@ export const unitText = (u: string, q = 2) => {
   if (/^(m|m²|m³|kg|t|l|m²·week)$/i.test(m) || q === 1 || /s$/.test(m) || m.includes(" ")) return m;
   return PLURAL[m] ?? `${m}s`;
 };
-const qtyText = (q: number, u: string) => `${fmt(q)}${unitText(u, q) ? ` ${unitText(u, q)}` : ""}`;
 const kindOf = (k: CostKind): QuoteItem["kind"] => k === "LABOUR" ? "LABOUR" : k === "MATERIAL" || k === "SUPPORTING" ? "MATERIAL" : "OTHER";
 
 /** Selling price of each line: cost × (1 + waste for materials) × (1 + contingency) × (1 + markup). */
@@ -90,7 +92,12 @@ export function sellingPrices(result: TakeoffResult, input?: Pick<TakeoffInput, 
   return sell;
 }
 
-/** Fallback description of a row: the jobs in it with quantities (or the items when it has no labour). */
+/** Client text without the measured quantities the office works from: "(21.22 m²)", "(12 m in all)", "(6 bags)". */
+export const clientText = (t: string) => t
+  .replace(/\s*\((?:about |approx\.? |≈ ?)?[\d.,]+(?: ?[×x] ?[\d.,]+)* ?(?:m²|m2|m³|m3|m|mm|lm|kg|t|no\.?|nr|bags?|sheets?|lengths?|litres?|boxes|box|rolls?|tubes?|packs?)(?: in all| total)?\)/gi, "")
+  .replace(/ {2,}/g, " ").replace(/ ([,.;])/g, "$1");
+
+/** Fallback description of a row: the jobs in it (or the items when it has no labour), without quantities. */
 function describeLines(ls: TakeoffLine[]) {
   const labour = ls.filter(l => l.kind === "LABOUR" && !l.excluded);
   const pick = labour.length ? labour : ls.filter(l => !l.excluded);
@@ -100,7 +107,8 @@ function describeLines(ls: TakeoffLine[]) {
     const cur = seen.get(d);
     seen.set(d, { q: (cur?.q ?? 0) + l.quantity, unit: l.unit });
   }
-  const bits = [...seen.entries()].map(([d, { q, unit }]) => ["item", "job"].includes(unit) && q === 1 ? d : `${d} (${qtyText(q, unit)})`);
+  // Clients never see quantities of materials or jobs, only what is done.
+  const bits = [...seen.keys()];
   return bits.length ? `${sentence(bits.join("; "))}.` : "";
 }
 
@@ -141,9 +149,20 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
   // (Quotes saved before phases existed keep their steps and a separate site set-up group.)
   const phased = live.some(l => l.process);
   const rowKeyOf = (l: TakeoffLine) => `${l.area}::${phased && l.process ? l.process : l.stage}`;
+  // Several projects on one quote: site set-up, health & safety, fees, waste and the like are shown once for the whole
+  // job at the start, and the final clean, snagging & handover once at the end – not repeated for every project.
+  // (Each project still prices its own share; only the way they are set out changes.)
+  const projects = new Set(live.filter(l => !l.customId).map(l => l.area));
+  const once = phased && groupBy === "AREA" && projects.size > 1;
+  const onceGroup = (l: TakeoffLine) => !once || !l.process ? null : l.workPhase === "SITE_PREP" || l.process === "Skips & waste removal" ? "site" : l.workPhase === "SNAGGING" ? "end" : null;
   for (const l of live) {
     const site = !phased && l.phase === "SITE";
-    if (groupBy === "TRADE" && l.phase !== "SITE") {
+    const og = onceGroup(l);
+    if (og) {
+      const key = `${og === "site" ? "whole-job" : "whole-job-end"}::${l.process}`;
+      add(key, og, og === "site" ? "Site set-up, health & safety – for the whole job" : "Final clean, snagging & handover – for the whole job", l.process!, l);
+      at.set(rowKeyOf(l), at.get(key)!); // the projects' scope sentences find the shared row
+    } else if (groupBy === "TRADE" && l.phase !== "SITE") {
       const t = l.trade ?? "GENERAL_BUILDER";
       add(`trade:${t}::${l.area}`, `trade:${t}`, trades[t]?.name ?? t, l.area, l, trades[t]?.name);
     } else if (groupBy === "TRADE") add(`${l.area}::${l.stage}`, "site", SITE_TITLE, stageTitle(l.stage), l);
@@ -166,7 +185,7 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
       // Each sentence belongs to the step priced just before it was written; summaries of several steps introduce the group.
       for (const s of rest) {
         const r = s.summary && !isSite ? undefined : at.get(`${s.area}::${phased && s.process ? s.process : s.stage}`) ?? at.get(`${s.area}::${s.stage}`) ?? (isSite ? rows[rows.length - 1] : undefined);
-        if (r) r.scope.push(s.text); else groupText.set(area, [...(groupText.get(area) ?? []), s.text]);
+        if (r) { if (!r.scope.includes(s.text)) r.scope.push(s.text); } else groupText.set(area, [...(groupText.get(area) ?? []), s.text]);
       }
     }
   }
@@ -187,7 +206,7 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
   // Groups in order: site first, then the order work appears.
   const order: string[] = [];
   for (const r of raws) if (!order.includes(r.group)) order.push(r.group);
-  order.sort((a, b) => (a === "site" ? -1 : b === "site" ? 1 : 0));
+  order.sort((a, b) => (a === "site" ? -1 : b === "site" ? 1 : 0) || (a === "end" ? 1 : b === "end" ? -1 : 0));
 
   const groups: QuoteGroup[] = order.map(g => {
     const rs = raws.filter(r => r.group === g);
@@ -198,9 +217,11 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
       const includes = siteRow && r.scope.length ? ` Includes: ${[...new Set(r.lines.map(l => l.description.replace(/\s+\(.*\)$/, "")))].join("; ")}.` : "";
       const custom = r.lines[0].customId ? input?.customItems.find(c => c.id === r.lines[0].customId) : undefined;
       const option = r.lines[0].customId?.startsWith("option:") ? "Optional extra you chose – added to the price." : "";
-      const text = w?.text || option || (custom ? custom.description || `${custom.title}.` : r.scope.length ? r.scope.join(" ") + includes : describeLines(r.lines));
+      const text = w?.text || option || (custom ? custom.description || `${custom.title}.` : r.scope.length ? clientText(r.scope.join(" ")) + includes : describeLines(r.lines));
       const wp = r.lines[0].workPhase;
-      const row: QuoteRow = { key: r.key, title: w?.title || r.title, text, net: money(items.reduce((s, i) => s + (i.net ?? 0), 0)), days: r.days, trade: r.trade, trades: r.trades, items, ...(phased && wp && groupBy === "AREA" ? { phase: workPhaseLabels[wp] } : {}) };
+      // A step with no written description (only a list of jobs or materials) shows the plain-English explanation instead.
+      const explain = explainProcess(r.title), listOnly = !w?.text && !option && !custom && !r.scope.length;
+      const row: QuoteRow = { key: r.key, title: w?.title || r.title, text: listOnly && explain ? explain : text, ...(explain && !listOnly ? { explain } : {}), net: money(items.reduce((s, i) => s + (i.net ?? 0), 0)), days: r.days, trade: r.trade, trades: r.trades, items, ...(phased && wp && groupBy === "AREA" ? { phase: workPhaseLabels[wp] } : {}) };
       const std = input?.commercial.vatPercent ?? 20, rates = new Set(r.lines.map(l => l.vatPercent ?? std));
       if (rates.size === 1 && !rates.has(std)) row.vatPercent = [...rates][0];
       if (r.lines.every(l => l.provisional)) row.provisional = true;
@@ -244,5 +265,7 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
     if (format === "SIMPLE") delete r.items;
     else if (format === "NORMAL") r.items = r.items?.map(({ net: _n, rate: _r, ...i }) => i);
   }
-  return { format, groupBy, intro: wording.intro, groups, options: wording.options, notes: wording.notes, byTrade };
+  // The price by trade is for the office only: clients never see it (byTrade stays off the client layout).
+  void byTrade;
+  return { format, groupBy, intro: wording.intro, groups, options: wording.options, notes: wording.notes };
 }

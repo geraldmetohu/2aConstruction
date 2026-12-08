@@ -10,7 +10,7 @@ import { resolveSigner } from "@/app/lib/takeoff/company";
 import { getSignerId, setSigner, signerReady } from "@/app/lib/takeoff/signer-store";
 import { renderQuotationPdf } from "@/app/lib/takeoff/quote-pdf.server";
 import { customItemSchema, takeoffInputSchema } from "@/app/lib/takeoff/schema";
-import { createQuote, getQuote, latestRateSet, prismaDb, saveRateSet, saveVersion, sendQuote, storageReady, StoreError } from "@/app/lib/takeoff/store";
+import { createQuote, getQuote, getQuoteRow, latestRateSet, prismaDb, saveRateSet, saveVersion, sendQuote, storageReady, StoreError } from "@/app/lib/takeoff/store";
 import { emailQuoteSent, emailQuoteUpdated } from "@/app/lib/takeoff/quote-mail.server";
 import { notifyOffice } from "@/app/lib/takeoff/notify.server";
 import { passwordInviteFor, rememberClient } from "@/app/lib/takeoff/client-record";
@@ -43,9 +43,14 @@ export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion
     const payload = { input, result, customer: customerTakeoff(result, input), rates, prices };
     if (args.quoteId) {
       z.string().uuid().parse(args.quoteId);
+      const before = await getQuoteRow(db, args.quoteId);
       const r = await saveVersion(db, args.quoteId, z.number().int().positive().parse(args.expectedVersion), client, payload, reason, actor);
       await upsertContact(db, { name: client.clientName, email: client.clientEmail, phone: input.terms.clientPhone, address: input.terms.clientAddress || client.siteAddress, role: "client", note: `Client – quote ${r.reference}` });
-      if (r.notified) await emailQuoteUpdated({ quoteId: args.quoteId, reference: r.reference, clientName: client.clientName, clientEmail: client.clientEmail, reason });
+      // A sent quote whose client email was corrected: the new address has never had the quote, so it gets the full
+      // quote email again (PDF and "set my password" link), not just a note that it changed.
+      const newEmail = before && r.notified && before.clientEmail.trim().toLowerCase() !== client.clientEmail.trim().toLowerCase();
+      if (newEmail) await sendFullQuoteEmail(db, args.quoteId, r.reference, client.clientName, client.clientEmail);
+      else if (r.notified) await emailQuoteUpdated({ quoteId: args.quoteId, reference: r.reference, clientName: client.clientName, clientEmail: client.clientEmail, reason });
       revalidatePath("/dashboard/saved-quotes");
       return { ok: true as const, id: args.quoteId, version: r.version, notified: r.notified };
     }
@@ -54,6 +59,16 @@ export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion
     revalidatePath("/dashboard/saved-quotes");
     return { ok: true as const, id: r.id, version: r.version, reference: r.reference, notified: false };
   } catch (e) { return { ok: false as const, message: message(e) }; }
+}
+
+/** The quote email with its PDF and a password invite (or sign-in link), plus the office copy. */
+async function sendFullQuoteEmail(db: Awaited<ReturnType<typeof ready>>, id: string, reference: string, clientName: string, clientEmail: string) {
+  try { await rememberClient(db, id); } catch { /* the login can be made later */ }
+  const pdf = await quotationPdf(db, id);
+  const invite = await passwordInviteFor(db, clientEmail).catch(() => null);
+  const mail = await emailQuoteSent({ quoteId: id, reference, clientName, clientEmail, pdf, invite });
+  await notifyOffice(db, id, { kind: "QUOTE_SENT", emailed: mail.sent, pdf });
+  return mail;
 }
 
 export async function sendTakeoffQuote(quoteId: string) {

@@ -75,17 +75,14 @@ await test('documents: default = everything for the client, the office shares an
   assert.equal(d.find(x => x.kind === 'guarantee').explicit, true);
 });
 
-await test('price by trade adds up to the total, even when the quote is set out by room', async () => {
+await test('the price by trade is never on the client layout', async () => {
   const i = schema.defaultTakeoffInput();
   i.mode = 'WHOLE_HOME'; i.terms.groupBy = 'AREA';
   const r = engine.calculateTakeoff(i, {});
   const L = fmt.buildQuoteLayout(r, i, defaultRateBook.trades);
-  assert.ok(L.byTrade.length > 3);
-  const sum = Math.round(L.byTrade.reduce((s, t) => s + t.net, 0) * 100) / 100;
-  const rows = Math.round(L.groups.reduce((s, g) => s + g.net, 0) * 100) / 100;
-  assert.equal(sum, rows);
-  assert.ok(L.byTrade.some(t => t.trade === 'Site set-up & preliminaries'));
-  assert.ok(L.byTrade.some(t => /Electrician/.test(t.trade)), 'electrics shown as one trade total');
+  assert.equal(L.byTrade, undefined);
+  // No quantities in the client text of any step.
+  for (const g of L.groups) for (const row of g.rows) assert.ok(!/\(\d+(\.\d+)? (m²|m|bags?|lengths?|sheets?)\)/.test(row.text), row.text);
 });
 
 await test('price list: every job (including the small alterations) can be found and priced with margins', async () => {

@@ -263,6 +263,7 @@ export const elecSummary = (e: ElecSpec) => elecItems.filter(i => (e[i.key] ?? 0
 export function electricsItems(ctx: Ctx, S: string, e: ElecSpec, opts: { label: string; rewire?: boolean; fittingsByClient?: boolean }) {
   const total = elecTotal(e);
   if (total <= 0) return 0;
+  ctx.assume("Electrics: sockets and switches are standard white, included in the price; a different style or finish (chrome, black, screwless, USB) is a variation.");
   const cables: Partial<Record<Cable, number>> = {};
   let boxes = 0;
   for (const it of elecItems) {
@@ -341,21 +342,23 @@ export function stripOut(ctx: Ctx, S: string, area: number, label: string) {
 }
 
 /** New door with supporting materials and the company labour rate. Painting is added via paint(). */
-export function newDoors(ctx: Ctx, S: string, n: number, doorType: string, o: { lining?: boolean; architrave?: boolean; hinges?: boolean; handle?: boolean; stop?: boolean; paint?: boolean; label?: string } = {}) {
+export function newDoors(ctx: Ctx, S: string, n: number, doorType: string, o: { lining?: boolean; architrave?: boolean; hinges?: boolean; handle?: boolean; stop?: boolean; paint?: boolean; label?: string; doorByClient?: boolean } = {}) {
   if (n <= 0) return;
   const per = (q: number, what: string) => `${n} door${n > 1 ? "s" : ""} × ${q} ${what}`;
   const name = ctx.rates.materials[doorType]?.name ?? "Door";
-  ctx.material(S, doorType, n, per(1, "door"), o.label ? `${name} – ${o.label}` : name);
+  // The client may buy the door leaves (and handles); we still fit linings, architraves and hang them.
+  const byClient = o.doorByClient ? { byClient: true } : undefined;
+  ctx.material(S, doorType, n, per(1, "door"), o.label ? `${name} – ${o.label}` : name, byClient);
   if (o.lining !== false) ctx.material(S, "door_lining", n, per(1, "lining set"));
   if (o.architrave !== false) ctx.material(S, "architrave_set", n * 2, per(2, "sides"));
   if (o.hinges !== false) ctx.material(S, "hinges_pair", Math.ceil(n * 1.5), `${n} × 3 hinges = ${Math.ceil(n * 1.5)} pairs`);
-  if (o.handle !== false) ctx.material(S, "handle_set", n, per(1, "set"));
+  if (o.handle !== false) ctx.material(S, "handle_set", n, per(1, "set"), undefined, byClient);
   if (o.stop !== false) ctx.material(S, "door_stop", n, per(1, "set"));
   ctx.material(S, "door_fixings", n, per(1, "set"));
   if (doorType === "door_fire") { ctx.material(S, "fire_door_kit", n, per(1, "set")); ctx.material(S, "door_closer", n, per(1, "closer")); }
   ctx.labour(S, "door_hang", n, `${n} × £200, 1 day each`);
-  if (o.paint) paint(ctx, S, { label: o.label ?? "new doors", rooms: 0,
-    doorParts: { leavesNew: n, leavesOld: 0, framesNew: o.lining !== false ? n : 0, framesOld: o.lining !== false ? 0 : n, architravesNew: o.architrave !== false ? n : 0, architravesOld: o.architrave !== false ? 0 : n } });
+  // New doors are never painted by us: they come pre-finished, or decorating is by others (o.paint is ignored).
+  void o.paint;
 }
 
 // ---------------------------------------------------------------- Tiles
@@ -389,6 +392,7 @@ const tileSpec: Record<string, { key: string; w: number; h: number; box: number;
  */
 export function tiles(ctx: Ctx, S: string, o: { area: number; size: string; surface: "wall" | "floor"; label: string; trims?: number }) {
   if (o.area <= 0) return;
+  ctx.assume("Tiling is priced for the tile size and layout shown; a change of tile size (larger, smaller, mosaic or patterned) can change the price, as can any other variation.");
   const t = tileSpec[o.size] ?? tileSpec.PORCELAIN_300x600;
   const a = qty2(o.area), buy = a * 1.1;
   const count = ceil(buy / (t.w * t.h)), boxes = ceil(buy / t.box);

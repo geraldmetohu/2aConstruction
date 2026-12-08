@@ -535,7 +535,7 @@ function guarantee(d: Pick<QuoteDocs, "company" | "client" | "reference">, years
 
 // ---------------------------------------------------------------- Health & safety
 
-function cpp(d: Pick<QuoteDocs, "company" | "client" | "reference" | "start" | "finish" | "workingDays" | "title">, input: TakeoffInput, acts: ActivityId[]): DocSection[] {
+function cpp(d: Pick<QuoteDocs, "company" | "client" | "reference" | "start" | "finish" | "workingDays" | "title" | "startProvisional">, input: TakeoffInput, acts: ActivityId[]): DocSection[] {
   const co = d.company, p = input.property;
   const old = p.age !== "POST_2000";
   return [

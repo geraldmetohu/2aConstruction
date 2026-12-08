@@ -44,7 +44,7 @@ export async function loadJob(quoteId: string, opts: { forClient?: boolean } = {
   const [signer, clientSigned] = await Promise.all([getSignerId(d, quoteId).then(x => resolveSigner(company, x)), clientSignedFor(d, quoteId)]);
   const today = londonDay(new Date());
   const docs: QuoteDocs = buildDocuments({ customer, input, company, client: { name: q.quote.clientName, email: q.quote.clientEmail, siteAddress: q.quote.siteAddress },
-    reference: q.quote.reference, version: versionNo, issueDate: londonDay(version.createdAt), autoStart: false, signer, clientSigned });
+    reference: q.quote.reference, version: versionNo, issueDate: londonDay(version.createdAt), autoStart: false, startConfirmed: !!job.startDate, signer, clientSigned });
   const [stagesSaved, events, photos, actions, supplies, payments, documents, ticks, materialRows] = await Promise.all([
     listStages(d, quoteId), listEvents(d, quoteId, opts.forClient), listPhotos(d, quoteId, opts.forClient), listActions(d, quoteId), listSupplies(d, quoteId), listPayments(d, quoteId),
     listDocuments(d, quoteId, opts.forClient).catch(() => []), listTaskTicks(d, quoteId).catch(() => []), listMaterials(d, quoteId).catch(() => []),

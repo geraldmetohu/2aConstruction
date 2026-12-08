@@ -384,8 +384,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
             <Card title="Quotation & contract terms">
               <Text label="Quote title (blank = automatic)" value={input.terms.title} onChange={v => setTerms({ title: v })} />
               <div className="grid gap-3 sm:grid-cols-3">
-                <label className="block text-xs font-semibold text-neutral-700">Planned start date
-                  <input type="date" className={field} value={input.terms.startDate} onChange={e => setTerms({ startDate: e.target.value })} /></label>
+                <label className="block text-xs font-semibold text-neutral-700">Provisional start date
+                  <input type="date" className={field} value={input.terms.startDate} onChange={e => setTerms({ startDate: e.target.value })} />
+                  <span className="mt-0.5 block font-normal text-neutral-500">Shown to the client as provisional (blank = two weeks after the quote). The real date is set on the job once accepted and can be changed any time.</span></label>
                 <Num label="Extra time at the end %" hint="Weather, inspections, deliveries – 10% as standard" value={input.terms.programmeBufferPercent} onChange={v => setTerms({ programmeBufferPercent: Math.min(100, Math.max(0, v)) })} />
                 <Num label="Or fix the job length (weeks)" hint="0 = worked out from the work + extra time" int value={input.terms.programmeWeeks} onChange={v => setTerms({ programmeWeeks: Math.min(260, Math.max(0, v)) })} />
                 <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-neutral-700"><input type="checkbox" checked={input.terms.workSaturdays} onChange={e => setTerms({ workSaturdays: e.target.checked })} />Work Saturdays (never Sundays)</label>

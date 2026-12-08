@@ -103,7 +103,7 @@ function Quotation({ d }: { d: QuoteDocs }) {
         </div>}
 
         <div className="break-inside-avoid"><SectionTitle n={no("Programme")}>Programme</SectionTitle>
-          <p className="mt-2">{d.start ? <>{d.startProvisional ? "Provisional start" : "Start"} <strong>{longDate(d.start)}</strong>, practical completion around <strong>{longDate(d.finish!)}</strong> – </> : null}about {d.workingDays} working days (≈ {d.weeks} weeks), Monday to Friday excluding bank holidays.</p>
+          <p className="mt-2">{d.start ? <>{d.startProvisional ? "Provisional start" : "Start"} <strong>{longDate(d.start)}</strong>, practical completion around <strong>{longDate(d.finish!)}</strong>{d.startProvisional ? " (provisional – we agree the final dates with you, and they can be changed)" : ""} – </> : null}about {d.workingDays} working days (≈ {d.weeks} weeks), Monday to Friday excluding bank holidays.</p>
           <p className="mt-1 text-[11px] text-neutral-500">The work is done in the order set out in the scope above. Once you accept, your client portal shows the live programme stage by stage, kept up to date as the job goes; dates can move with weather, inspections and any changes you ask for.</p>
           {!!d.holdPoints?.length && <div className="mt-3"><p className="text-xs font-semibold">Ordering, inspections and sign-offs the programme waits on</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[11px] text-neutral-700">{d.holdPoints.map(h => <li key={h}>{h}</li>)}</ul></div>}
@@ -279,7 +279,7 @@ function Contract({ d }: { d: QuoteDocs }) {
     ["Contractor", `${co}${d.company.companyNo ? ` (company no. ${d.company.companyNo})` : ""}`], ["Client", d.client.name || "—"], ["Site", d.client.siteAddress || "—"],
     ["The works", `${d.title} – quotation ${d.reference}${d.version > 1 ? ` v${d.version}` : ""} dated ${longDate(d.issueDate)}`],
     ["Contract sum", `${gbp(d.price.net)} + VAT = ${gbp(d.price.gross)}`], ["Deposit", deposit ? `${gbp(deposit.amount)} (${deposit.percent.toFixed(0)}%) on signing` : "—"],
-    ["Start", d.start ? longDate(d.start) : "To be confirmed in writing"], ["Completion", d.finish ? `On or around ${longDate(d.finish)} (${d.workingDays} working days)` : `About ${d.workingDays} working days after starting`],
+    ["Start", d.start ? (d.startProvisional ? `Provisionally ${longDate(d.start)} – the final date is agreed with you in writing and can be changed` : longDate(d.start)) : "To be confirmed in writing"], ["Completion", d.finish ? `On or around ${longDate(d.finish)} (${d.workingDays} working days)` : `About ${d.workingDays} working days after starting`],
     ["Payment terms", `${d.paymentDays} days from invoice`], ["Working hours", d.company.workingHours || "08:00–17:30 Monday to Friday"],
     ["Site manager", d.company.siteManager ? `${d.company.siteManager}${d.company.siteManagerPhone ? ` · ${d.company.siteManagerPhone}` : ""}` : "Named at the pre-start meeting"],
     ["Workmanship guarantee", `${d.guarantee.years} years from practical completion`], ["Disputes", d.company.disputeScheme || "Independent mediation"],

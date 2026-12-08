@@ -84,6 +84,9 @@ export interface DocArgs {
   reference: string; version: number; issueDate: string;
   /** Quotes get a provisional start date when none is agreed; live jobs pass false so nothing shows as late against a guess. */
   autoStart?: boolean;
+  /** The start date is confirmed (a live job with its start date set). Otherwise every start date on a quote is
+   *  provisional: we agree the final date with the client, and it can be changed. */
+  startConfirmed?: boolean;
   /** Who signs for the company (name, role and uploaded signature); blank signature lines when missing. */
   signer?: Signatory;
   /** The client's signature from accepting online (name, drawn image, date). */
@@ -375,7 +378,8 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "Variations are paid with the next stage payment unless agreed otherwise.",
     ] },
     { title: "Start, programme and completion", items: [
-      d.start ? `We plan to start on ${longDate(d.start)} and expect to reach practical completion on or around ${longDate(d.finish!)} (${d.workingDays} working days).` : `The Works take about ${d.workingDays} working days. We will confirm the start date in writing, giving you at least 7 days' notice.`,
+      d.start && d.startProvisional ? `The start date of ${longDate(d.start)} is provisional, with practical completion on or around ${longDate(d.finish!)} (${d.workingDays} working days). We will agree the final start date with you in writing, giving you at least 7 days' notice, and either of us can ask to move it; the completion date moves with it.`
+        : d.start ? `We plan to start on ${longDate(d.start)} and expect to reach practical completion on or around ${longDate(d.finish!)} (${d.workingDays} working days).` : `The Works take about ${d.workingDays} working days. We will confirm the start date in writing, giving you at least 7 days' notice.`,
       "The programme in the quotation shows our planned sequence. Stages may overlap or change order where that is sensible; we will keep you informed of the week ahead.",
       "We will work regularly and diligently. Days lost to bad weather, waiting for inspections or waiting for your decisions are not counted against us.",
     ] },
@@ -514,7 +518,7 @@ function cpp(d: Pick<QuoteDocs, "company" | "client" | "reference" | "start" | "
     { heading: "1. Project information", items: [
       `Project: ${d.title} (${d.reference})`, `Site: ${d.client.siteAddress || "as quotation"}`, `Client: ${d.client.name}`,
       `Principal contractor (and principal designer for a single-contractor domestic project, taking on the client's CDM duties): ${co.registeredName || co.name}`,
-      `Programme: ${d.start ? `${longDate(d.start)} to ${longDate(d.finish!)}` : `${d.workingDays} working days, start date to be confirmed`}`,
+      `Programme: ${d.start ? `${longDate(d.start)} to ${longDate(d.finish!)}${d.startProvisional ? " (provisional – the final dates are agreed with you)" : ""}` : `${d.workingDays} working days, start date to be confirmed`}`,
       `Property: ${label(houseTypeOptions, p.houseType)}, ${label(ageOptions, p.age).toLowerCase()}, ${label(constructionOptions, p.construction).toLowerCase()}; ${p.occupancy === "OCCUPIED" ? "occupied during works" : "empty during works"}; access: ${p.access === "EASY" ? "easy" : "restricted"}.`,
     ] },
     { heading: "2. Management and contacts", items: [
@@ -576,8 +580,10 @@ export function provisionalStart(issueDate: string) {
 
 export function buildDocuments(a: DocArgs): QuoteDocs {
   const { customer: c, company } = a;
-  const startProvisional = !a.input.terms.startDate && a.autoStart !== false;
-  const input = startProvisional ? { ...a.input, terms: { ...a.input.terms, startDate: provisionalStart(a.issueDate) } } : a.input;
+  // Every quote's start date is provisional (presumed) until the job's start date is confirmed; with none entered we
+  // presume one two weeks on.
+  const startProvisional = !a.startConfirmed && (!!a.input.terms.startDate || a.autoStart !== false);
+  const input = !a.input.terms.startDate && a.autoStart !== false ? { ...a.input, terms: { ...a.input.terms, startDate: provisionalStart(a.issueDate) } } : a.input;
   const t = input.terms;
   const sat = t.workSaturdays !== false;
   const rows = programme(c, t.startDate, sat);
@@ -601,7 +607,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
     greeting: `Dear ${first || "Sir / Madam"},`,
     paragraphs: custom.length ? custom : [
       `Thank you for asking us to quote for the ${title.toLowerCase()}${a.client.siteAddress ? ` at ${a.client.siteAddress.split("\n")[0]}` : ""}. Following our visit we have set out below exactly what is included, with ${how}.`,
-      `Our price for the works is ${gbpText(c.net)} plus VAT (${gbpText(c.gross)} including VAT). The work takes about ${c.programme.workingDays} working days (≈ ${c.programme.weeks} week${c.programme.weeks > 1 ? "s" : ""})${t.startDate ? `, starting ${startProvisional ? "provisionally " : ""}${longDate(start ?? t.startDate)}${startProvisional ? " (we confirm the exact date when you accept)" : ""}` : ""}.`,
+      `Our price for the works is ${gbpText(c.net)} plus VAT (${gbpText(c.gross)} including VAT). The work takes about ${c.programme.workingDays} working days (≈ ${c.programme.weeks} week${c.programme.weeks > 1 ? "s" : ""})${t.startDate ? `, starting ${startProvisional ? "provisionally " : ""}${longDate(start ?? t.startDate)}${startProvisional ? " – this date is provisional: we agree the final start date with you and it can be changed" : ""}` : ""}.`,
       "Everything listed in the scope below is included. Anything not listed, or listed under \"Not included\", is not part of this price – if you would like something added, just ask and we will price it before any work is done.",
     ],
   };

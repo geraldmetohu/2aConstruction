@@ -628,7 +628,8 @@ export function buildLoft(ctx: Ctx, v: Values) {
   ctx.scope("Insulate the roof slopes and dormer walls with rigid insulation boards to today's Building Regulations, and the floor with sound-deadening wool, all taped and sealed, with fire stopping around pipes and cables.", S1);
   ctx.scope(`Electrics for ${bedrooms === 1 ? "the bedroom" : `the ${bedrooms} bedrooms`} and landing – ${elecSummary(elec)} – wired in, then fitted and tested, with standard white sockets and switches; ${alarms} mains smoke / heat alarm${alarms === 1 ? "" : "s"} linked together; the heating extended with ${num(v, "radiators") === 1 ? "a new radiator" : `${num(v, "radiators")} new radiators`}.`, S1);
   ctx.scope("Line the ceilings, sloping ceilings, dormer and new walls with plasterboard and give them a smooth plaster finish; the party walls are boarded and plastered too, ready for decorating.", S2);
-  ctx.scope(`${doorWords ? `${doorWords[0].toUpperCase()}${doorWords.slice(1)}; fit` : "Fit"} ${profile} skirting boards and lay the ${flooringOptions.find(([k]) => k === str(v, "flooring"))?.[1].toLowerCase() ?? "flooring"}.`, S3);
+  const floorFinish = str(v, "flooring") === "NONE" ? "" : ` and lay the ${flooringOptions.find(([k]) => k === str(v, "flooring"))?.[1].toLowerCase() ?? "flooring"}`;
+  ctx.scope(`${doorWords ? `${doorWords[0].toUpperCase()}${doorWords.slice(1)}; fit` : "Fit"} ${profile} skirting boards${floorFinish}.`, S3);
   if (bool(v, "decorate")) ctx.scope("Mist coat and two coats to new plaster; prepare, prime and paint all new woodwork, windows and radiators.", "Decoration");
 }
 

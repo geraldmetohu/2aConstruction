@@ -101,7 +101,7 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
 
   // Programme & payments
   heading("Programme");
-  text(`${d.start ? `${d.startProvisional ? "Provisional start" : "Start"} ${longDate(d.start)}, completion around ${longDate(d.finish!)} – ` : ""}about ${d.workingDays} working days (≈ ${d.weeks} weeks), Monday to Friday excluding bank holidays.`, { size: 9.5 });
+  text(`${d.start ? `${d.startProvisional ? "Provisional start" : "Start"} ${longDate(d.start)}, completion around ${longDate(d.finish!)}${d.startProvisional ? " (provisional – we agree the final dates with you, and they can be changed)" : ""} – ` : ""}about ${d.workingDays} working days (≈ ${d.weeks} weeks), Monday to Friday excluding bank holidays.`, { size: 9.5 });
   text("The work is done in the order set out in the scope. Once you accept, your client portal shows the live programme stage by stage.", { size: 9, color: grey });
   if (d.holdPoints?.length) { text("Ordering, inspections and sign-offs the programme waits on:", { size: 9 }); for (const h of d.holdPoints) text(`• ${h}`, { size: 8.5 }); }
   heading("Payment schedule");

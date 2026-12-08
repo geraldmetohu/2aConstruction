@@ -184,7 +184,7 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
       if (!isSite && own.length === 1 && work.length > 1) { groupText.set(area, [own[0].text]); rest = items.filter(s => s !== own[0]); }
       // Each sentence belongs to the step priced just before it was written; summaries of several steps introduce the group.
       for (const s of rest) {
-        const r = s.summary && !isSite ? undefined : at.get(`${s.area}::${phased && s.process ? s.process : s.stage}`) ?? at.get(`${s.area}::${s.stage}`) ?? (isSite ? rows[rows.length - 1] : undefined);
+        const r = s.summary && !isSite ? undefined : at.get(`${s.area}::${phased && s.process ? s.process : s.stage}`) ?? at.get(`${s.area}::${s.stage}`) ?? (isSite ? rows.filter(x => x.group === "site").at(-1) ?? raws.filter(x => x.group === "site").at(-1) ?? rows.filter(x => x.group !== "end").at(-1) : undefined);
         if (r) { if (!r.scope.includes(s.text)) r.scope.push(s.text); } else groupText.set(area, [...(groupText.get(area) ?? []), s.text]);
       }
     }

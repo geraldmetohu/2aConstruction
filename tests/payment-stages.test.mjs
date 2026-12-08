@@ -92,3 +92,20 @@ test('lofts and extensions: 17 payments (deposit, 15 stages, final); deposit due
   assert.equal(ch.length, 15);
   assert.deepEqual(ch.flat().map(r => r.stage), many.map(r => r.stage));
 });
+
+test('split the biggest stage payment in two when asked: paid half-way and on completion, still 17 payments', () => {
+  const steps = Array.from({ length: 18 }, (_, i) => ({ stage: `Loft · Step ${i + 1}`, label: i === 5 ? 'Roof structure' : `Step ${i + 1}`, days: 4, startDay: i * 4, endDay: i * 4 + 3, start: `2027-05-${String(i + 1).padStart(2, '0')}`, end: `2027-05-${String(i + 4).padStart(2, '0')}` }));
+  const c = { gross: 132000, sections: steps.map((r, i) => ({ stage: r.stage, package: 'Loft', days: 4, net: i === 5 ? 16000 : 5000 })), scopeItems: [], scope: [] };
+  const base = defaultTakeoffInput();
+  const plan = split => paymentSchedule(c, { ...base, packages: { loft: { enabled: true, values: {} } }, terms: { ...base.terms, depositPercent: 10, finalPercent: 5, splitBigStages: split } }, steps, '2027-01-10');
+  const off = plan(undefined), on = plan(true);
+  assert.equal(off.length, 17); assert.equal(on.length, 17);
+  assert.ok(off.some(p => p.label.endsWith('Roof structure')));
+  const h1 = on.find(p => /Roof structure – half-way/.test(p.label)), h2 = on.find(p => /Roof structure – completed/.test(p.label));
+  assert.ok(h1 && h2, 'two roof structure payments');
+  assert.ok(Math.abs(h1.amount - h2.amount) < 1, 'equal halves');
+  assert.ok(!h1.stages && h1.date, 'half-way is invoiced on its date');
+  assert.deepEqual(h2.stages, ['Loft · Step 6']);
+  assert.equal(Math.round(on.reduce((a, p) => a + p.amount, 0) * 100) / 100, 132000);
+  assert.ok(Math.max(...on.filter(p => p.kind === 'STAGE').map(p => p.amount)) < Math.max(...off.filter(p => p.kind === 'STAGE').map(p => p.amount)));
+});

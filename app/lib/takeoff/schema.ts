@@ -143,6 +143,8 @@ export const termsSchema = z.object({
   /** BY_SIZE: the number of stage payments follows the job size, and jobs over £120k are paid stage by stage of the
    *  work. Not set (quotes saved before this option) = the fixed number above. */
   paymentPlan: z.enum(["BY_SIZE", "FIXED"]).optional(),
+  /** Lofts & extensions: pay the largest stage (e.g. a big roof structure) in two halves – set per quote. */
+  splitBigStages: z.boolean().optional(),
   finalPercent: z.number().finite().min(0).max(30).default(5),
   paymentDays: z.number().int().min(0).max(60).default(7),
   /** Days the price is held (30 by default). */

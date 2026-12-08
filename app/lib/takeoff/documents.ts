@@ -312,17 +312,41 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
   if (many) chunks.splice(0, n, ...evenChunks(work.filter(r => !/extra time|snagging/i.test(`${r.stage} ${r.label}`)), netOf, n));
   else if (!milestones) for (const r of work) { const k = Math.min(n - 1, Math.floor((acc / totalNet) * n + 1e-9)); chunks[k].push(r); acc += netOf(r); }
   const filled = milestones ? milestones.map(m => m.rows) : chunks.filter(ch => ch.length);
+  // Split a very large stage in two (set per quote): the biggest single step worth over 1.4× an even share is paid
+  // half-way through and on completion; two small neighbouring payments are joined so the count stays the same.
+  const halves: (1 | 2 | undefined)[] = filled.map(() => undefined);
+  if (many && t.splitBigStages && filled.length > 3) {
+    const sum = (ch: ProgrammeRow[]) => ch.reduce((a, r) => a + netOf(r), 0);
+    const avg = filled.reduce((a, ch) => a + sum(ch), 0) / filled.length;
+    const big = filled.map((ch, i) => ({ i, v: sum(ch) })).filter(x => filled[x.i].length === 1 && x.v > avg * 1.4).sort((a, b) => b.v - a.v)[0];
+    if (big) {
+      let pair = -1, least = Infinity;
+      for (let i = 0; i + 1 < filled.length; i++) if (i !== big.i && i + 1 !== big.i && sum(filled[i]) + sum(filled[i + 1]) < least) { least = sum(filled[i]) + sum(filled[i + 1]); pair = i; }
+      if (pair >= 0) {
+        filled.splice(pair, 2, [...filled[pair], ...filled[pair + 1]]); halves.splice(pair, 2, undefined);
+        const at = big.i > pair ? big.i - 1 : big.i;
+        filled.splice(at, 1, filled[at], filled[at]); halves.splice(at, 1, 1, 2);
+      }
+    }
+  }
   const out: PaymentRow[] = [];
   if (deposit > 0) out.push({ n: 0, label: "Deposit", when: `Due ${DEPOSIT_DUE_DAYS} days after you sign the contract – it books your start date and pays for the first materials`, percent: t.depositPercent, amount: deposit, kind: "DEPOSIT" });
   let paid = 0;
   filled.forEach((ch, i) => {
-    const share = ch.reduce((s, r) => s + netOf(r), 0) / totalNet;
+    const half = halves[i];
+    const share = ch.reduce((s, r) => s + netOf(r), 0) / totalNet * (half ? 0.5 : 1);
     const amount = i === filled.length - 1 ? r2(middle - paid) : r2(middle * share);
     paid = r2(paid + amount);
     const lastRow = ch[ch.length - 1];
     const m = milestones?.[i];
     const end = ch.reduce((a, r) => (r.end && (!a || r.end > a) ? r.end : a), lastRow.end);
-    out.push({ n: 0, label: m ? `Stage ${i + 1}: ${m.label}` : many ? `Stage ${i + 1}: ${ch[ch.length - 1].label}` : `Stage payment ${i + 1}`, when: m ? `On completion of ${m.label.toLowerCase()} (${ch.map(r => r.label).join(", ")})` : `On completion of: ${ch.map(r => r.label).join(", ")}`,
+    if (half === 1) {
+      // Half-way: invoiced on its planned date (half-way through the step), not when the step is ticked off.
+      const mid = lastRow.start && lastRow.end ? addDays(lastRow.start, Math.floor((Date.parse(lastRow.end) - Date.parse(lastRow.start)) / 864e5 / 2)) : lastRow.end;
+      out.push({ n: 0, label: `Stage ${i + 1}: ${lastRow.label} – half-way`, when: `Half-way through ${lastRow.label.toLowerCase()} (about half of this stage's work done)`, date: mid, percent: r2(amount / gross * 100), amount, kind: "STAGE" });
+      return;
+    }
+    out.push({ n: 0, label: m ? `Stage ${i + 1}: ${m.label}` : half === 2 ? `Stage ${i + 1}: ${lastRow.label} – completed` : many ? `Stage ${i + 1}: ${ch[ch.length - 1].label}` : `Stage payment ${i + 1}`, when: m ? `On completion of ${m.label.toLowerCase()} (${ch.map(r => r.label).join(", ")})` : `On completion of: ${ch.map(r => r.label).join(", ")}`,
       date: m ? end : lastRow.end, percent: r2(amount / gross * 100), amount, kind: "STAGE", stages: ch.map(r => r.stage) });
   });
   if (final > 0) {

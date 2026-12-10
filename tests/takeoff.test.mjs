@@ -493,7 +493,7 @@ test('documents: payment schedule adds up to the total, deposit and final as set
   assert.ok(!d.payments.some(p => /extra time/i.test(p.label)));
   for (const p of d.payments.slice(1)) { const day = new Date(p.date + 'T00:00:00Z').getUTCDay(); assert.ok(day !== 0, `${p.date} is not a Sunday`); }
   // The deposit has no fixed date: it is due 7 days after the contract is signed.
-  assert.equal(d.payments[0].date, undefined); assert.match(d.payments[0].when, /7 days after you sign/);
+  assert.equal(d.payments[0].date, undefined); assert.match(d.payments[0].when, /when we confirm your start date, payable within 7 days/);
   const dates = d.payments.slice(1).map(p => p.date); assert.deepEqual([...dates].sort(), dates, 'in date order');
   assert.equal(workingDate('2026-12-24', 1), '2026-12-29', 'skips Christmas and Boxing Day substitute');
   assert.equal(workingDate('2027-01-08', 1, true), '2027-01-09', 'Saturday is a working day when chosen');
@@ -520,8 +520,20 @@ test('documents: scope in programme order, client supplies specified, H&S pack f
   assert.ok(tile && /Warm grey/.test(tile.spec) && /^by /.test(tile.neededBy));
   for (const id of ['DEMOLITION', 'STRUCTURAL_STEEL', 'ROOFING', 'ELECTRICAL', 'PLUMBING', 'TILING']) assert.ok(d.methods.some(m => m.id === id), `method ${id}`);
   assert.ok(d.risks.some(r => r.id === 'HEIGHT') && d.risks.some(r => r.id === 'ASBESTOS'));
-  assert.ok(d.contract.some(s => /cancel/i.test(s.heading)) && d.contract.some(s => s.items?.some(x => /5 years/.test(x))));
-  assert.equal(d.guarantee.years, 5);
+  assert.ok(d.contract.some(s => /cancel/i.test(s.heading)));
+  // The 10-year warranty on every contract: tiers, issued after Building Control sign-off once paid in full.
+  assert.equal(d.guarantee.years, 10);
+  const w = d.contract.find(s => /10-year warranty/i.test(s.heading));
+  assert.ok(w && w.items.some(x => /structural work.*10 years/.test(x) && /roof coverings.*5 years/.test(x) && /electrical and plumbing.*2 years/.test(x) && /carpentry.*1 year/.test(x)));
+  assert.ok(w.items.some(x => /within 14 days after we receive the Building Control sign-off/.test(x) && /paid in full/.test(x)));
+  // Late completion: £250 off for each full week of our delay, capped; the website is binding; we are the contractor.
+  const all = d.contract.flatMap(s => [...(s.items ?? []), ...(s.paragraphs ?? [])]).join(' ');
+  assert.match(all, /£250\.00 for each full week of delay/);
+  assert.match(all, /write, confirm, accept or sign through the Website/);
+  assert.match(all, /signed through your client area on our website \(2aconstruction\.co\.uk\)/);
+  assert.match(all, /We are the contractor you appoint, not an agent/);
+  assert.match(all, /preferred start date/);
+  assert.ok(d.guarantee.sections.some(s => /Materials and items supplied by you/.test(s.heading)));
   assert.ok(d.cpp.length >= 6);
 });
 

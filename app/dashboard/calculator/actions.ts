@@ -15,6 +15,7 @@ import { emailQuoteSent, emailQuoteUpdated } from "@/app/lib/takeoff/quote-mail.
 import { notifyOffice } from "@/app/lib/takeoff/notify.server";
 import { passwordInviteFor, rememberClient } from "@/app/lib/takeoff/client-record";
 import { upsertContact } from "@/app/lib/contacts/auto-contact";
+import { CLIENT_DOCS, docLabel, docShareReady, setDocsShared } from "@/app/lib/takeoff/doc-share";
 
 const clientSchema = z.object({
   clientName: z.string().trim().min(1, "Enter the client's name").max(200),
@@ -71,17 +72,24 @@ async function sendFullQuoteEmail(db: Awaited<ReturnType<typeof ready>>, id: str
   return mail;
 }
 
-export async function sendTakeoffQuote(quoteId: string) {
+export async function sendTakeoffQuote(quoteId: string, docKinds?: string[]) {
   try {
     const actor = await requireCatalogueAdmin();
     const db = await ready();
     const id = z.string().uuid().parse(quoteId);
+    // The documents picked in the send box: shared (and marked as sent) now; every other one held back until the
+    // office shares it – after signing the client sees only what the office lets them see.
+    const picked = docKinds ? [...new Set(["quote", ...z.array(z.string()).parse(docKinds)])].filter(k => CLIENT_DOCS.some(([x]) => x === k)) : null;
     const r = await sendQuote(db, id, actor);
+    if (picked && !r.already && await docShareReady(db)) {
+      await setDocsShared(db, id, picked, true, actor, true);
+      await setDocsShared(db, id, CLIENT_DOCS.map(([k]) => k).filter(k => !picked.includes(k)), false, actor);
+    }
     try { await rememberClient(db, id); } catch { /* the quote is sent either way; the login can be made later */ }
     const pdf = r.already ? null : await quotationPdf(db, id);
     // A client without a password gets a "choose your password" link that opens the quote – easy sign-in from then on.
     const invite = r.already ? null : await passwordInviteFor(db, r.clientEmail).catch(() => null);
-    const mail = r.already ? { sent: false } : await emailQuoteSent({ quoteId: id, reference: r.reference, clientName: r.clientName, clientEmail: r.clientEmail, pdf, invite });
+    const mail = r.already ? { sent: false } : await emailQuoteSent({ quoteId: id, reference: r.reference, clientName: r.clientName, clientEmail: r.clientEmail, pdf, invite, docs: picked ? picked.filter(k => k !== "quote").map(docLabel) : undefined });
     if (!r.already) await notifyOffice(db, id, { kind: "QUOTE_SENT", emailed: mail.sent, pdf }); // office copy with the PDF
     revalidatePath("/dashboard/saved-quotes");
     return { ok: true as const, version: r.version, emailed: mail.sent };

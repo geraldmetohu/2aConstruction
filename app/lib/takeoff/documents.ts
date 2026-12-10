@@ -18,6 +18,21 @@ import type { QuoteLayout } from "./quote-format";
 import { buildSitePack, type SitePack } from "./site-pack";
 import { placeLine } from "./phases";
 import type { TakeoffLine } from "./types";
+import { BRAND_SITE } from "../brand";
+
+/** The 10-year warranty: years of cover for each kind of work, from the completion certificate or Building Control
+ *  sign-off, whichever is earlier. The same on every contract. */
+export const WARRANTY: { years: number; what: string }[] = [
+  { years: 10, what: "structural work and general building workmanship (foundations, walls, steel and timber structure, floors and roof structure), including the materials and labour to put defects right" },
+  { years: 5, what: "roof coverings, flat roofs, flashings and other roofing work" },
+  { years: 2, what: "electrical and plumbing work (including heating pipework and drainage connections)" },
+  { years: 2, what: "the installation of windows, doors, roof windows and glazing" },
+  { years: 1, what: "carpentry, joinery, tiling, flooring and decorating" },
+];
+export const WARRANTY_YEARS = 10;
+/** Our reduction of the price for each full week the Works finish late through our fault, and its cap. */
+export const DELAY_CREDIT_PER_WEEK = 250;
+export const DELAY_CREDIT_CAP_PERCENT = 10;
 
 const label = (opts: readonly (readonly [string, string])[], k: unknown) => opts.find(([v]) => v === k)?.[1] ?? String(k ?? "");
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -213,7 +228,7 @@ function scopeByStage(c: CustomerTakeoff, rows: ProgrammeRow[]) {
   return out.map((s, i) => ({ ...s, heading: `${i + 1}. ${s.heading}` }));
 }
 
-/** The deposit is due 7 days after the contract is signed; every other invoice within 3 days. */
+/** The deposit is invoiced once the start date is confirmed and is payable within 7 days; every other invoice within 3 days. */
 export const DEPOSIT_DUE_DAYS = 7;
 export const INVOICE_DUE_DAYS = 3;
 export const dueDaysFor = (kind?: PaymentRow["kind"]) => (kind === "DEPOSIT" ? DEPOSIT_DUE_DAYS : INVOICE_DUE_DAYS);
@@ -330,7 +345,7 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
     }
   }
   const out: PaymentRow[] = [];
-  if (deposit > 0) out.push({ n: 0, label: "Deposit", when: `Due ${DEPOSIT_DUE_DAYS} days after you sign the contract – it books your start date and pays for the first materials`, percent: t.depositPercent, amount: deposit, kind: "DEPOSIT" });
+  if (deposit > 0) out.push({ n: 0, label: "Deposit", when: `Invoiced when we confirm your start date, payable within ${DEPOSIT_DUE_DAYS} days – it secures your start date and pays for the first materials`, percent: t.depositPercent, amount: deposit, kind: "DEPOSIT" });
   let paid = 0;
   filled.forEach((ch, i) => {
     const half = halves[i];
@@ -369,14 +384,17 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
   const manager = co.siteManager ? `${co.siteManager}${co.siteManagerPhone ? ` (${co.siteManagerPhone})` : ""}` : "your site manager";
   const occupied = input.property.occupancy === "OCCUPIED";
   const sections: (Omit<DocSection, "heading"> & { title: string })[] = [
-    { title: "The parties", paragraphs: [`This contract is between ${contractor} ("we", "us", "the Contractor") and ${cl.name || "the client named on the quotation"}${cl.address ? ` of ${cl.address}` : ""} ("you", "the Client"), for works at ${cl.siteAddress || "the site address on the quotation"} ("the Site").`, "You are entering into this contract as a consumer, for work to your own home, unless the quotation says otherwise."] },
+    { title: "The parties", paragraphs: [`This contract is between ${contractor} ("we", "us", "the Contractor") and ${cl.name || "the client named on the quotation"}${cl.address ? ` of ${cl.address}` : ""} ("you", "the Client"), for works at ${cl.siteAddress || "the site address on the quotation"} ("the Site").`, "You are entering into this contract as a consumer, for work to your own home, unless the quotation says otherwise.",
+      `We are the contractor you appoint, not an agent or introducer: we carry out and manage the Works ourselves, with our own team and with specialist sub-contractors that we choose, supervise and remain fully responsible for. You pay us, and only us, for the Works.`] },
     { title: "Definitions", items: [
       '"Works" means the work described in the quotation and any agreed variations. "Quotation" means the quotation referred to in the contract particulars, including its scope of works, programme, payment schedule, client supplies, exclusions and assumptions.',
       '"Working day" means Monday to Friday, excluding bank holidays in England and the period between Christmas Eve and New Year\'s Day inclusive.',
       '"Practical completion" means the Works are finished apart from minor items (snags) that do not stop you using the area for its intended purpose.',
       '"Variation" means any change to the Works, their specification, sequence or timing that is agreed in writing after this contract is made.',
       '"Provisional sum" means an allowance in the price for work or fees whose exact cost cannot be known in advance; it is adjusted to the actual cost.',
-      '"In writing" includes email and messages through your client portal.',
+      `"In writing" includes email and anything written, confirmed, accepted or signed through your client area on our website${BRAND_SITE ? ` (${BRAND_SITE})` : ""} ("the Website").`,
+      '"Building Control sign-off" means the completion certificate (or final certificate) issued by Building Control or an approved inspector for the Works, where the Works need one.',
+      '"Contract price" means the price in the "Price and payment" clause as adjusted by agreed variations, provisional sums and changes in VAT.',
     ] },
     { title: "The works and the contract documents", items: [
       `We will carry out the Works described in quotation ${d.reference} version ${d.version} dated ${longDate(d.issueDate)} in a good and workmanlike manner, with reasonable care and skill, using materials of satisfactory quality and fit for purpose, in accordance with the Building Regulations 2010 and current British Standards and manufacturers' instructions.`,
@@ -385,13 +403,23 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "All project documents – this contract, the health & safety documents, guarantees, certificates we issue and the handover pack – are included in the price at no extra charge. Council permits for skips, scaffolds on the road and parking suspensions are included where the quotation lists them; any others are your responsibility.",
       "Where the quotation offers a choice of finish or grade, the one you confirm in writing or in your portal forms part of the Works.",
     ] },
+    { title: "Agreeing things through the Website", items: [
+      `Everything that you and we write, confirm, accept or sign through the Website${BRAND_SITE ? ` (${BRAND_SITE})` : ""} – including accepting the quotation, signing this contract, choices of finishes, start dates, variations and their prices, snagging items, completion and messages – is valid and binding on both of us, in the same way as a document signed on paper. Both of us agree to deal with each other electronically in this way.`,
+      "When you accept or sign through the Website we record your typed name, your drawn signature (where asked for), the date and time, and the device and internet address used. That record is evidence of what was agreed. Either of us can download a copy of the signed documents at any time.",
+      "Anything done while signed in to your client account is treated as done by you. Please keep your password private and tell us straight away if you think someone else has used your account.",
+      "Instructions given verbally on site – to our site manager, our team or our sub-contractors – are not variations and do not change the price or the programme until they are confirmed in writing, preferably through the Website.",
+      "If the Website is unavailable, email to the addresses in the contract particulars has the same effect; we will add it to the Website record.",
+    ] },
     { title: "Price and payment", items: [
       `The contract price is ${pounds(d.price.gross)} including VAT at the current rate (${pounds(d.price.net)} plus VAT). The price is fixed for the Works as described, except for agreed variations, provisional sums and changes in the rate of VAT.`,
       `The prices in the quotation are held for ${t.validityDays} days. If the work starts more than 3 months after you accept, we may update the price of materials to the merchants' prices at the time (we will show you the evidence); labour prices stay as quoted.`,
-      `You will pay in line with the payment schedule in the quotation: a deposit of ${t.depositPercent}%, due ${DEPOSIT_DUE_DAYS} days after you sign this contract; stage payments on completion of each stage; and the final ${t.finalPercent}% on practical completion. We will send an invoice for each payment. The deposit invoice is payable within ${DEPOSIT_DUE_DAYS} days and every other invoice within ${INVOICE_DUE_DAYS} days, by bank transfer${co.accountNumber ? ` to ${co.accountName || co.registeredName}, sort code ${co.sortCode}, account ${co.accountNumber}` : ""}.`,
+      `You will pay in line with the payment schedule in the quotation: a deposit of ${t.depositPercent}%, stage payments as each stage is completed, and the final ${t.finalPercent}% on practical completion. We will send an invoice for each payment by email and through the Website.`,
+      `The deposit: when you accept the quotation you tell us your preferred start date. We then confirm the start date in writing (or offer the nearest date we can do), and send you the deposit invoice, payable within ${DEPOSIT_DUE_DAYS} days. Your start date is secured once the deposit has been received; if it is not paid on time we may offer you a later start date.`,
+      `Every other invoice is payable within ${INVOICE_DUE_DAYS} days by bank transfer${co.accountNumber ? ` to ${co.accountName || co.registeredName}, sort code ${co.sortCode}, account ${co.accountNumber}` : ""}, quoting the invoice number. A stage is invoiced when it is complete; it does not need to be inspected by you first, but you are welcome to look at it.`,
       "We will never ask you to change our bank details by email or text. If you receive such a request, do not pay – phone us on the number in this contract first.",
       "Payments are for work completed and materials delivered to the Site. We do not ask for payment in advance of the work beyond the deposit, which secures your start date and pays for materials and specialist items ordered for you.",
-      "If a payment is late we may charge interest at 4% a year above the Bank of England base rate from the due date until it is paid.",
+      "If a payment is late we may charge interest at 4% a year above the Bank of England base rate from the due date until it is paid, and our reasonable costs of recovering it.",
+      "We do not start the next stage until the invoice for the previous stage has been paid. Time lost waiting for payment is added to the programme.",
       "If you disagree with part of an invoice, tell us in writing within 7 days saying why; you must still pay the part that is not disputed by the due date.",
     ] },
     { title: "Variations and unforeseen work", items: [
@@ -399,18 +427,23 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "If we find something that could not reasonably have been seen at survey (for example rotten timbers, defective drains, poor ground, asbestos, hidden services, structural defects or previous non-compliant work), we will stop that part of the work, show you with photographs, and agree the remedy and cost with you before continuing.",
       "We will only carry out unagreed work if it is urgently needed to keep the property safe, secure or weathertight; we will tell you the same day and charge it at the rates in the quotation.",
       d.dayworks?.length ? `Where a variation is charged by time rather than a fixed price, our day-work rates are: ${d.dayworks.map(x => `${x.name.toLowerCase()} ${pounds(x.rate)}`).join(", ")} a day plus VAT; materials at cost plus ${input.commercial.markupPercent}%.` : "Where a variation is charged by time, it is at our standard day rates; materials at cost plus our usual margin.",
-      "Variations are paid with the next stage payment unless agreed otherwise.",
+      "Variations are paid with the next stage payment unless agreed otherwise. Where a variation needs materials to be ordered specially, we may ask for their cost in advance.",
+      "Prices in the quotation are for the specification shown. A change of specification – for example a different tile size, format or layout, a different floor finish, sockets and switches other than standard white, or skirting and architraves other than the standard profiles – is a variation and can change the price and the programme.",
     ] },
     { title: "Start, programme and completion", items: [
+      "When you accept the quotation you choose your preferred start date. We will confirm the start date in writing within 5 working days, or offer you the nearest date we can do. The date is fixed once we have confirmed it and the deposit has been paid.",
       d.start && d.startProvisional ? `The start date of ${longDate(d.start)} is provisional, with practical completion on or around ${longDate(d.finish!)} (${d.workingDays} working days). We will agree the final start date with you in writing, giving you at least 7 days' notice, and either of us can ask to move it; the completion date moves with it.`
         : d.start ? `We plan to start on ${longDate(d.start)} and expect to reach practical completion on or around ${longDate(d.finish!)} (${d.workingDays} working days).` : `The Works take about ${d.workingDays} working days. We will confirm the start date in writing, giving you at least 7 days' notice.`,
       "The programme in the quotation shows our planned sequence. Stages may overlap or change order where that is sensible; we will keep you informed of the week ahead.",
       "We will work regularly and diligently. Days lost to bad weather, waiting for inspections or waiting for your decisions are not counted against us.",
+      "If you ask us to postpone the confirmed start date by more than 4 weeks, or to pause the Works once started, we may re-price materials to current prices and charge our reasonable costs of the delay (for example scaffold hire, welfare and skip hire), and the programme will be re-arranged around our other commitments.",
     ] },
     { title: "Delays and extensions of time", items: [
       "The completion date will be extended by a fair period for delay caused by: variations; bad weather that stops safe work; late or wrong client-supplied items or decisions; delays by Building Control, the local authority, utility companies, the network operator or the structural engineer; unforeseen conditions; lack of access; your other contractors; or any other event outside our reasonable control.",
       "We will tell you in writing as soon as we know of a delay, its cause and the new expected completion date.",
       "If we are late for a reason that is our fault, you may ask us in writing to put more resources on site; we will respond within 3 working days with a plan to recover the programme.",
+      `If the Works are not practically complete by the completion date (as extended under this clause) because of our fault, we will reduce the contract price by ${pounds(DELAY_CREDIT_PER_WEEK)} for each full week of delay, up to a maximum of ${DELAY_CREDIT_CAP_PERCENT}% of the contract price. The reduction is taken off the final payment. Both of us agree it is a fair estimate of your loss from the delay, and it is in place of any other claim for losses caused by the delay itself, except where the law does not allow this.`,
+      "No reduction applies to delay caused by any of the events above, by you, by people working for you, or by a suspension for late payment.",
     ] },
     { title: "Access, working hours and site rules", items: [
       `Our normal working hours are ${hours}. Noisy work (breaking, cutting, drilling) is kept to the hours allowed by the local authority. Work outside these hours is only by agreement.`,
@@ -434,13 +467,19 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "Where drawings or a structural design are provided by you or your designer, you are responsible for their accuracy; we will build to them and tell you of any error we notice.",
       "Where we design part of the Works, we will use reasonable skill and care and design to the Building Regulations.",
       "We may use an equivalent product of the same or better quality where a specified item is unavailable, after telling you and with your agreement.",
+      "Building work is finished to the tolerances accepted in the industry (we use the NHBC Standards as the guide). Natural materials vary in colour, shade and grain, and new work may not exactly match existing work; this is not a defect. Minor shrinkage cracks in new plaster and timber are normal as a building dries out.",
     ] },
     { title: "Your responsibilities", items: [
       "Supply the items listed as client supplies, of the right specification and quantity, by the dates in the quotation. Delays caused by late or wrong items may cost extra and extend the programme. We are responsible for fitting them properly, but not for faults in the items themselves.",
       "Remove or protect valuables, furniture, fragile items and anything of sentimental value from the work areas before we start.",
       "Keep children and pets away from work areas and do not enter red or amber zones unless accompanied by our site manager.",
       "Tell your home insurer about the Works before we start.",
-      "Make decisions and approvals in good time when we ask for them.",
+      "Make decisions and approvals in good time when we ask for them – through the Website where you can.",
+      "Do not give instructions directly to our team or sub-contractors; please speak to the site manager or use the Website, so that everything is recorded.",
+      "Do not bring in other contractors to work in our work areas during the Works without agreeing it with us first. We are not responsible for their work, or for damage or delay they cause.",
+      "Do not offer work directly to our employees or sub-contractors on this or any other job during the Works and for 6 months after completion, without our written agreement.",
+      "Treat our team with respect. We may withdraw our team from site if they are threatened or abused, and the programme will be extended.",
+      "Items you supply are your responsibility: their quality, specification, delivery and any manufacturer's warranty. If they arrive late, damaged or wrong, any extra work, waiting time or return visits are a variation.",
     ] },
     { title: "Our responsibilities", items: [
       "Use competent, insured trades: registered electricians (Part P), Gas Safe engineers, FENSA / MCS installers and other registered specialists where required.",
@@ -467,10 +506,15 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "At handover we give you the certificates, guarantees, manuals and the health & safety file relevant to the Works, and show you how to use new systems.",
       "Any retention or final payment is due on practical completion; a sum for snags may be held back only in proportion to the value of the outstanding items.",
     ] },
-    { title: "Guarantee and defects", items: [
-      `We guarantee our workmanship for ${t.guaranteeYears} years from practical completion, on the terms of the workmanship guarantee attached. Manufacturers' guarantees for products we supply are passed on to you.`,
-      "Please tell us in writing as soon as you notice a defect. We will inspect within 7 days and put right defects caused by our workmanship or materials at our cost. In an emergency (for example a leak) we will attend as soon as possible.",
-      "Nothing in this contract affects your statutory rights under the Consumer Rights Act 2015.",
+    { title: "The 10-year warranty", items: [
+      "Promptly, and within 14 days after we receive the Building Control sign-off (or, where none is needed, after practical completion), we will give you our written 10-year warranty for the Works, provided the contract price has been paid in full – including agreed variations and any interest due under this contract. No warranty is issued while any sum properly due to us under this contract is unpaid.",
+      `The warranty period starts on the date of the certificate of practical completion or the Building Control sign-off, whichever is earlier. It covers defects that arise because of our default, poor workmanship or materials of unsatisfactory quality that we supplied, for: ${WARRANTY.map(w => `${w.what} – ${w.years} year${w.years === 1 ? "" : "s"}`).join("; ")}. No claim under the warranty may be brought more than 10 years after the start of the warranty period.`,
+      "Please tell us in writing (through the Website or by email) as soon as you notice a defect. We will inspect within 7 days and put right, at our cost, any defect covered by the warranty. In an emergency (for example a leak) we will attend as soon as possible.",
+      "For products we supply, we pass on the manufacturers' guarantees to you, and we may pass a claim about the quality of a product to its manufacturer, supplier or their agent; we will help you make it.",
+      "Materials and items supplied by you are not covered by the warranty. You are responsible for the cost of materials and labour to repair or replace them if they fail; our fitting of them is covered for 1 year.",
+      "Work changed in a variation that was not agreed in writing through the Website or by email, and work altered or repaired by anyone other than us, are not covered.",
+      "The warranty does not cover fair wear and tear, misuse, neglect, lack of normal maintenance, accidental damage, condensation, or damage from causes outside the Works. The full terms are in the warranty document.",
+      "Nothing in this contract or the warranty affects your statutory rights under the Consumer Rights Act 2015.",
     ] },
     { title: "Your right to cancel", items: [
       "If this contract is made at your home or online (away from our premises), you have the right to cancel within 14 days of the day the contract is made without giving a reason, under the Consumer Contracts (Information, Cancellation and Additional Charges) Regulations 2013. Use the cancellation form attached or tell us clearly in writing.",
@@ -489,7 +533,9 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
     ] },
     { title: "Liability", items: [
       "We are responsible for loss or damage that is a foreseeable result of our breach of this contract or our negligence. We are not responsible for loss that was not foreseeable, or for business losses.",
+      "Apart from the cases in the next point, our total liability to you under or in connection with this contract is limited to the contract price.",
       "We do not exclude or limit liability for death or personal injury caused by negligence, for fraud, or for anything that cannot be excluded by law, including your rights as a consumer.",
+      "Equally, you are responsible to us for loss we suffer because of your breach of this contract, for example late payment, lack of access or the late supply of items you agreed to provide.",
     ] },
     { title: "Personal data and photographs", items: [
       "We use your personal data only to carry out this contract, for accounting and as required by law, under the UK GDPR and the Data Protection Act 2018. We share it only with our trades, suppliers, Building Control and certification bodies as needed for the Works.",
@@ -504,31 +550,45 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "We may use specialist sub-contractors (for example scaffolding, steel fabrication, plastering, specialist installers) but remain responsible for their work. Neither of us may transfer this contract to anyone else without the other's written agreement.",
       `Notices under this contract must be in writing and sent to the addresses or email addresses in the contract particulars${co.email ? ` (ours: ${co.email})` : ""}.`,
       "This contract (with the documents in clause 3) is the whole agreement between us. Changes must be agreed in writing. If any part is found unenforceable, the rest remains in force.",
-      "Accepting the quote in your online portal by typing your full name and ticking the acceptance box has the same effect as signing this contract.",
+      "Accepting the quote on the Website by typing your full name, signing and ticking the acceptance box has the same effect as signing this contract on paper.",
+      "If either of us does not enforce a right straight away, that does not mean we have given it up. Clauses that by their nature should last after the Works are finished (payment, the warranty, liability, data and disputes) continue to apply.",
+      "Only you and we have rights under this contract; nobody else can enforce it under the Contracts (Rights of Third Parties) Act 1999, except a later owner of the property for the warranty as the warranty document says.",
     ] },
   ];
   return sections.map(({ title, ...rest }, i) => ({ heading: `${i + 1}. ${title}`, ...rest }));
 }
 
-function guarantee(d: Pick<QuoteDocs, "company" | "client" | "reference">, years: number): DocSection[] {
+function guarantee(d: Pick<QuoteDocs, "company" | "client" | "reference">): DocSection[] {
   const co = d.company.registeredName || d.company.name;
   return [
-    { heading: "What is covered", paragraphs: [`${co} guarantees the workmanship of the works carried out under contract ${d.reference} at ${d.client.siteAddress || "the property"} for ${years} years from the date of practical completion. If a defect appears that is caused by faulty workmanship, we will put it right free of charge, including making good and redecorating the affected area.`] },
-    { heading: "Materials", items: ["Products and materials we supply carry their manufacturers' guarantees, which we pass on to you (for example windows, roof systems, boilers, appliances).", "Items supplied by you are covered by their own manufacturer or retailer; our guarantee covers our fitting of them."] },
-    { heading: "What is not covered", items: [
-      "Fair wear and tear, misuse, neglect, accidental damage, or lack of normal maintenance (for example clearing gutters, re-sealing silicone, servicing).",
+    { heading: "1. The warranty", paragraphs: [
+      `${co} ("the Contractor") gives this 10-year warranty for the works carried out under contract ${d.reference} at ${d.client.siteAddress || "the property"} ("the Works") to ${d.client.name || "the client"} ("the Client").`,
+      "We issue it promptly, and within 14 days after we receive the Building Control sign-off for the Works (or, where none is needed, after practical completion), provided the contract price has been paid in full – including agreed variations, and any loss and expense, damages and interest due under the contract. No warranty is issued while any sum properly due to us under the contract is unpaid.",
+      "The warranty period starts on the date of the certificate of practical completion or the Building Control sign-off, whichever is earlier. No proceedings may be brought against us under this warranty more than 10 years after that date.",
+    ] },
+    { heading: "2. What is covered, and for how long", items: [
+      ...WARRANTY.map(w => `${w.years} year${w.years === 1 ? "" : "s"}: ${w.what}.`),
+      "Cover is for defects that arise because of our default, poor workmanship, or materials of unsatisfactory quality that we supplied. We will put such a defect right free of charge, including making good the affected area.",
+    ] },
+    { heading: "3. Materials and items supplied by you", items: [
+      "Products and materials we supply carry their manufacturers' guarantees, which we pass on to you. In respect of the quality of materials, we may pass any claim, complaint or fault on to the manufacturer, its agent or representative, and we will help you with it.",
+      "Materials and items supplied directly by you are not covered by this warranty. You are responsible for all costs – materials and labour – of repairing or replacing them. Our fitting of them is covered for 1 year.",
+    ] },
+    { heading: "4. What is not covered", items: [
+      "Any variation that was not agreed in writing through our website or by email.",
+      "Fair wear and tear, misuse, neglect, accidental damage, or lack of normal maintenance (for example clearing gutters, re-sealing silicone, bleeding radiators, servicing).",
       "Work altered or repaired by anyone other than us.",
       "Hairline cracks from normal drying shrinkage and settlement of new plaster and timber (we will fill and touch up once, between 6 and 12 months after completion, on request).",
-      "Condensation, or damage from causes outside the works (for example existing structure, ground movement beyond our foundations' design, storm, flood, fire).",
-      "Defects in items supplied by the client, or in existing parts of the building we did not work on.",
+      "Condensation, or damage from causes outside the Works (for example the existing structure, ground movement beyond our foundations' design, storm, flood or fire).",
+      "Existing parts of the building we did not work on.",
       "Consequential losses beyond the cost of the remedial work.",
     ] },
-    { heading: "Conditions", items: [
-      "The contract price has been paid in full.",
-      "You tell us in writing within 14 days of noticing a defect and give us reasonable access to inspect and repair it.",
-      "The guarantee transfers to a new owner of the property if you sell within the guarantee period; please give them this certificate.",
+    { heading: "5. Making a claim", items: [
+      "Tell us in writing – through your client area on our website or by email – within 14 days of noticing a defect, with photographs if you can.",
+      "Give us reasonable access to inspect within 7 days and to carry out the repair. In an emergency (for example a leak) we will attend as soon as possible.",
+      "The warranty transfers to a new owner of the property if you sell within the warranty period; please give them this document.",
       "An insurance-backed guarantee (which protects you if we cease trading) is available on request at extra cost.",
-      "This guarantee is in addition to your statutory rights.",
+      "This warranty is in addition to your statutory rights under the Consumer Rights Act 2015.",
     ] },
   ];
 }
@@ -673,7 +733,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
       "Address of consumer(s): ______________________________________________",
       "Signature of consumer(s) (only if this form is notified on paper): ______________________    Date: ____________",
     ],
-    guarantee: { years: t.guaranteeYears, sections: guarantee(base, t.guaranteeYears) },
+    guarantee: { years: WARRANTY_YEARS, sections: guarantee(base) },
     cpp: cpp(base, input, acts),
     risks: [...hazardActs.entries()].map(([id, activities]) => {
       const h = HAZARDS[id], b = riskScore(h.before), f = riskScore(h.after);

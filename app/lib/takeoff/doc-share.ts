@@ -5,19 +5,9 @@
 import type { Sql } from "./store";
 import { getSetting, setSetting } from "../settings/app-settings";
 
-/** Every document a client may see: [kind, name]. Same kinds as the document viewer. */
-export const CLIENT_DOCS: [string, string][] = [
-  ["quote", "Quotation"], ["contract", "Contract"], ["cancellation", "Cancellation form"], ["guarantee", "Workmanship guarantee"],
-  ["welcome", "Welcome letter – what to expect"], ["variation", "Variation order form"], ["privacy", "Privacy notice & complaints procedure"],
-  ["cpp", "Construction phase plan"], ["rams", "Risk assessment summary, method statements & COSHH"], ["activityRams", "RAMS for each activity"],
-  ["fire", "Fire & emergency plan"], ["buildingRegs", "Building Regulations checklist & inspection plan"],
-  ["snagging", "Snagging list"], ["handover", "Handover: certificates, H&S file, practical completion"], ["report", "Job completion report"],
-];
-export const ALWAYS_SHARED = ["quote"];
-/** Before the contract is signed the client sees only these; the rest follow once they accept (the job's own choice or the default). */
-export const BEFORE_SIGNING = ["quote", "contract", "cancellation"];
+import { ALWAYS_SHARED, BEFORE_SIGNING, CLIENT_DOCS } from "./doc-kinds";
+export { ALWAYS_SHARED, BEFORE_SIGNING, CLIENT_DOCS, docLabel } from "./doc-kinds";
 const KINDS = new Set(CLIENT_DOCS.map(([k]) => k));
-export const docLabel = (k: string) => CLIENT_DOCS.find(([x]) => x === k)?.[1] ?? k;
 
 export interface DocShare { kind: string; label: string; shared: boolean; explicit: boolean; sharedAt: Date | null; sentAt: Date | null }
 
@@ -48,6 +38,11 @@ export async function docShares(db: Sql, quoteId: string): Promise<DocShare[]> {
   });
 }
 export const sharedKinds = async (db: Sql, quoteId: string) => (await docShares(db, quoteId)).filter(d => d.shared).map(d => d.kind);
+/** Before the client signs: the documents picked when the quote was sent, or the quotation, contract and cancellation form. */
+export async function beforeSigningKinds(db: Sql, quoteId: string): Promise<string[]> {
+  const all = await docShares(db, quoteId);
+  return all.some(d => d.explicit) ? all.filter(d => d.shared).map(d => d.kind) : BEFORE_SIGNING;
+}
 
 /** Share or hold back documents on one quote. `sent` = the client was emailed about them now. */
 export async function setDocsShared(db: Sql, quoteId: string, kinds: string[], shared: boolean, actor: string, sent = false) {

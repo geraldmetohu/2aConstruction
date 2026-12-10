@@ -53,14 +53,14 @@ export async function notifyClient(db: Sql, quoteId: string, e: ClientEvent) {
     const m = ((): { subject: string; heading: string; paragraphs: string[]; button: { label: string; url: string } } => {
       switch (e.kind) {
         case "START_DATE": return { subject: `Your start date: ${ukDate(e.date)} (${q.reference})`, heading: `${hi}, your start date is ${e.changed ? "changed" : "confirmed"}`,
-          paragraphs: [`We'll start on ${ukDate(e.date)}.`, "Your programme and payment dates have been updated to match. If anything about access, parking or keys has changed, please update “Your details” in your project page."], button: { label: "See my programme", url: project } };
+          paragraphs: [`We'll start on ${ukDate(e.date)}.`, e.changed ? "" : "Your deposit invoice follows in a separate email – please pay it within 7 days to secure this date.", "Your programme and payment dates have been updated to match. If anything about access, parking or keys has changed, please update “Your details” in your project page."], button: { label: "See my programme", url: project } };
         case "STARTED": return { subject: `Work has started (${q.reference})`, heading: `${hi}, work has started`,
           paragraphs: ["The team is on site. You'll see progress by stage, photos and any questions for you in your project page as we go."], button: { label: "Follow my project", url: project } };
         case "ON_HOLD": return { subject: `Your project is on hold (${q.reference})`, heading: `${hi}, your project is on hold for now`,
           paragraphs: ["We've paused work on your project. We'll be in touch to explain and agree when we restart – any questions, just reply or call us."], button: { label: "Open my project", url: project } };
         case "COMPLETED": return { subject: `Your project is complete – thank you (${q.reference})`, heading: `${hi}, your project is complete`,
           paragraphs: [`Thank you for choosing ${BRAND}. Your certificates, guarantee and documents are in your project page.`,
-            `Spotted anything that isn't right? Add it to the snagging list in your project page and we'll put it right.${e.guaranteeYears ? ` Your ${e.guaranteeYears}-year workmanship guarantee starts today.` : ""}`,
+            `Spotted anything that isn't right? Add it to the snagging list in your project page and we'll put it right.${e.guaranteeYears ? ` Your ${e.guaranteeYears}-year warranty is issued once Building Control has signed the work off and the final invoice is paid.` : ""}`,
             "If you're happy with the work, a short review would mean a lot to our small team."], button: { label: "Open my project", url: `${project}?tab=snags` } };
         case "STAGE_DONE": return { subject: `Stage complete: ${e.label} (${q.reference})`, heading: `${hi}, another stage is done`,
           paragraphs: [`${e.label} is complete.${e.note ? ` ${clip(e.note, 300)}` : ""}`, "See the progress, photos and what's next in your project page."], button: { label: "See progress", url: project } };
@@ -85,7 +85,7 @@ export async function notifyClient(db: Sql, quoteId: string, e: ClientEvent) {
           paragraphs: [`${e.name} is your project manager and your main contact while we work${e.phone ? ` – ${e.phone}` : ""}${e.email ? `, ${e.email}` : ""}.`], button: { label: "Open my project", url: project } };
       }
     })();
-    await sendMail({ from: "projects", to: q.clientEmail, subject: m.subject, ...brandEmail({ heading: m.heading, paragraphs: m.paragraphs, button: m.button, footnote: `Reference ${q.reference}${q.siteAddress ? ` · ${q.siteAddress.replace(/\n/g, ", ")}` : ""}.` }) });
+    await sendMail({ from: "projects", to: q.clientEmail, subject: m.subject, ...brandEmail({ heading: m.heading, paragraphs: m.paragraphs.filter(Boolean), button: m.button, footnote: `Reference ${q.reference}${q.siteAddress ? ` · ${q.siteAddress.replace(/\n/g, ", ")}` : ""}.` }) });
   });
 }
 

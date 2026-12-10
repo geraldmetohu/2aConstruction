@@ -130,15 +130,17 @@ export const todoOrder = (a: Todo, b: Todo) => ["urgent", "soon", "info"].indexO
 
 /**
  * Which payment-schedule rows should have an invoice by now. An invoice is raised once and never changes:
- * deposit and approved variations straight away; a stage payment when all of its stages are marked done
+ * the deposit once the start date is confirmed; approved variations straight away; a stage payment when all of its stages are marked done
  * (or, for schedules without stage links, on its planned date); the final payment when the job is completed.
  */
-export function invoicesDue(schedule: ScheduleRow[], stages: StageProgress[], jobStatus: string, today: string, already: Set<number>): ScheduleRow[] {
+export function invoicesDue(schedule: ScheduleRow[], stages: StageProgress[], jobStatus: string, today: string, already: Set<number>, startConfirmed = true): ScheduleRow[] {
   const done = new Set(stages.filter(s => s.status === "DONE").map(s => s.stage)), known = new Set(stages.map(s => s.stage));
   return schedule.filter(r => {
     if (already.has(r.n) || !(r.amount > 0)) return false;
     const kind = r.kind ?? (/^Deposit/.test(r.label) ? "DEPOSIT" : /^Final/.test(r.label) ? "FINAL" : /^Variation/.test(r.label) ? "VARIATION" : "STAGE");
-    if (kind === "DEPOSIT" || kind === "VARIATION") return true;
+    // The deposit is invoiced once we have confirmed the start date with the client (after they accept).
+    if (kind === "DEPOSIT") return startConfirmed;
+    if (kind === "VARIATION") return true;
     if (kind === "FINAL") return jobStatus === "COMPLETED";
     const mine = (r.stages ?? []).filter(s => known.has(s));
     if (mine.length) return mine.every(s => done.has(s));

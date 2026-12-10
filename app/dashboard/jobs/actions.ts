@@ -50,6 +50,8 @@ export async function updateJobAction(quoteId: string, raw: unknown) {
     const id = uuid.parse(quoteId), before = await getJob(db(), id);
     await updateJob(db(), id, p, actor);
     if (p.startDate && p.startDate !== before.startDate) await notifyClient(db(), id, { kind: "START_DATE", date: p.startDate, changed: !!before.startDate });
+    // The first confirmed start date raises (and emails) the deposit invoice straight away.
+    if (p.startDate && !before.startDate) await loadJob(id).catch(e => console.error("[jobs] deposit invoice", e));
     if (p.status && p.status !== before.status) {
       if (p.status === "IN_PROGRESS" && before.status === "PLANNED") await notifyClient(db(), id, { kind: "STARTED" });
       if (p.status === "ON_HOLD") await notifyClient(db(), id, { kind: "ON_HOLD" });

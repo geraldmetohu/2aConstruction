@@ -24,6 +24,7 @@ import { defaultCompany, missingCompanyFields, resolveSigner, type CompanyProfil
 
 const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 import { saveTakeoffQuote, sendTakeoffQuote, setQuoteSignerAction } from "./actions";
+import { BEFORE_SIGNING, CLIENT_DOCS } from "@/app/lib/takeoff/doc-kinds";
 import { linkVisitQuoteAction } from "../site-visits/actions";
 import { JobLibrary } from "./JobLibrary";
 import { CustomWork, fieldsForTrades, LoftRooms, TradeFilter, WordingEditor } from "./QuoteExtras";
@@ -79,6 +80,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   const [last, setLast] = useState<TakeoffResult | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState<"" | "save" | "send">("");
+  // The send box: which documents go to the client with the quote (quotation, contract and cancellation form ticked).
+  const [sendBox, setSendBox] = useState(false);
+  const [sendDocs, setSendDocs] = useState<string[]>(BEFORE_SIGNING);
   const [reason, setReason] = useState("");
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
   const [signerId, setSignerId] = useState(saved?.signerId ?? "");
@@ -162,9 +166,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   }
   async function send() {
     if (!saved) return;
-    if (!confirm(`Send version ${saved.version} to ${saved.client.email}? They get an email with a link and see it when they log in with that email.`)) return;
+    setSendBox(false);
     setSaving("send");
-    const r = await sendTakeoffQuote(saved.id);
+    const r = await sendTakeoffQuote(saved.id, sendDocs);
     setSaving("");
     setFlash(r.ok ? { ok: true, text: `Version ${r.version} is now visible to the client in their portal.${r.emailed ? " We've emailed them a link." : " (No email was sent – check the email settings, or send them the link yourself.)"}` } : { ok: false, text: r.message });
     router.refresh();
@@ -216,7 +220,22 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
           {(saved || dirty) && !accepted && <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (required)" : "Note (optional)"} className="w-full rounded-full border px-4 py-2 text-sm sm:w-56" />}
           {!accepted && <button disabled={!storage || !!saving || (saved ? !dirty || reason.trim().length < 3 : false)} onClick={save} className={`${btn} ${sent ? "bg-amber-500 text-neutral-950" : "bg-neutral-950 text-white"}`} title={storage ? "" : "Needs the new database tables"}>
             <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? "Save & notify client" : "Save draft"}</button>}
-          {saved && saved.status === "DRAFT" && <button disabled={dirty || !!saving} onClick={send} className={`${btn} border border-amber-500 text-amber-700`} title={dirty ? "Save first" : ""}><Send className="h-4 w-4" />{saving === "send" ? "Sending…" : "Send to client"}</button>}
+          {saved && saved.status === "DRAFT" && <button disabled={dirty || !!saving} onClick={() => setSendBox(true)} className={`${btn} border border-amber-500 text-amber-700`} title={dirty ? "Save first" : ""}><Send className="h-4 w-4" />{saving === "send" ? "Sending…" : "Send to client"}</button>}
+          {sendBox && saved && (
+            <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setSendBox(false)}>
+              <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl" onClick={e => e.stopPropagation()}>
+                <h3 className="text-base font-semibold">Send version {saved.version} to {saved.client.email}</h3>
+                <p className="mt-1 text-xs text-neutral-500">They get an email with the quotation PDF and a link to their client area. Tick the documents they can see there now; you can share the others from the job once they sign.</p>
+                <ul className="mt-3 max-h-72 space-y-1 overflow-y-auto">{CLIENT_DOCS.map(([k, label]) => (
+                  <li key={k}><label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={k === "quote"} checked={k === "quote" || sendDocs.includes(k)}
+                    onChange={e => setSendDocs(d => e.target.checked ? [...d, k] : d.filter(x => x !== k))} />{label}{k === "quote" ? <span className="text-xs text-neutral-400"> – always</span> : null}</label></li>))}</ul>
+                <div className="mt-4 flex justify-end gap-2">
+                  <button onClick={() => setSendBox(false)} className={`${btn} border`}>Cancel</button>
+                  <button onClick={send} className={`${btn} bg-amber-500 text-white`}><Send className="h-4 w-4" />Send to client</button>
+                </div>
+              </div>
+            </div>
+          )}
           {saved && <a href={`/dashboard/jobs/${saved.id}?tab=documents`} className={`${btn} border`} title="Plans, drawings and files – yours and the client's"><FolderOpen className="h-4 w-4" />Plans &amp; files</a>}
           {saved && <a href={`/dashboard/calculator/pdf?quote=${saved.id}`} target="_blank" rel="noopener noreferrer" className={`${btn} border`} title={dirty ? "PDF of the last saved version" : ""}><FileText className="h-4 w-4" />PDF</a>}
           <button onClick={() => { if (!dirty || confirm("Start a new quote? Unsaved changes will be lost.")) { try { localStorage.removeItem(STORAGE); } catch { /* */ } router.push("/dashboard/calculator"); if (!saved) { setInput(fresh()); setClient({ name: "", email: "", address: "" }); setDirty(false); } } }} className={`${btn} border`}><RotateCcw className="h-4 w-4" />New</button>
@@ -401,9 +420,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 <Num label="Final payment %" value={input.terms.finalPercent} onChange={v => setTerms({ finalPercent: v })} />
                 <label className="flex items-start gap-2 text-xs font-semibold text-neutral-700"><input type="checkbox" className="mt-0.5" checked={!!input.terms.splitBigStages} onChange={e => setTerms({ splitBigStages: e.target.checked || undefined })} />
                   <span>Split the biggest stage payment in two<span className="block font-normal text-neutral-500">Lofts & extensions: a very large stage (e.g. the roof structure) is paid half-way and on completion; still 17 payments.</span></span></label>
-                <p className="text-xs text-neutral-500">Invoices: deposit due 7 days after the contract is signed, every other invoice within 3 days. Lofts and extensions are paid in 17 payments.</p>
+                <p className="text-xs text-neutral-500">Invoices: the deposit is invoiced when you confirm the start date on the job (payable in 7 days); every other invoice within 3 days. Lofts and extensions are paid in 17 payments.</p>
                 <Num label="Quote valid for (days)" hint="Price held – 30 days as standard" int value={input.terms.validityDays} onChange={v => setTerms({ validityDays: Math.min(365, Math.max(7, v)) })} />
-                <Num label="Workmanship guarantee (years)" int value={input.terms.guaranteeYears} onChange={v => setTerms({ guaranteeYears: v })} />
+                <p className="text-xs text-neutral-500">Warranty: the 10-year warranty on every contract – structural 10 years, roofing 5, electrics & plumbing 2, windows & doors 2, carpentry & tiling 1.</p>
                 <label className="block text-xs font-semibold text-neutral-700">Signed by (all documents)
                   <select className={field} value={signerId} disabled={!company.signatories.length} onChange={async e => {
                     const v = e.target.value; setSignerId(v);
@@ -419,7 +438,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
               <Text label="Nearest A&E hospital (name & address – for the RAMS and emergency plan)" value={input.terms.nearestHospital} onChange={v => setTerms({ nearestHospital: v })} />
               <label className="block text-xs font-semibold text-neutral-700">Extra exclusions (one per line)
                 <textarea rows={3} className={field} value={input.terms.exclusions} onChange={e => setTerms({ exclusions: e.target.value })} /></label>
-              <p className="text-xs text-neutral-500">The Documents tab builds the quotation, payment schedule, contract, {input.terms.guaranteeYears}-year guarantee, construction phase plan, a RAMS for every activity on this job, toolbox talks, induction, permits, registers, Building Regulations checklist, client letters and the completion set from these.</p>
+              <p className="text-xs text-neutral-500">The Documents tab builds the quotation, payment schedule, contract, 10-year warranty, construction phase plan, a RAMS for every activity on this job, toolbox talks, induction, permits, registers, Building Regulations checklist, client letters and the completion set from these.</p>
             </Card>
             <Card title="Who buys the finishes">
               <Check label="Client supplies finishes: tiles, bathroom suite & shower, kitchen units & worktops, flooring, light fittings" value={input.finishesByClient} onChange={v => update(i => ({ ...i, finishesByClient: v }))} />

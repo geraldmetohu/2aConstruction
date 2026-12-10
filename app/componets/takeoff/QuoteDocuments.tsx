@@ -15,7 +15,7 @@ type KindInfo = [DocKind, string, DocGroup, boolean];
 export type DocGroup = "Client" | "Health & safety" | "Compliance & quality" | "Completion";
 /** Every document: [kind, name, group, shown to the client]. */
 export const docCatalogue: KindInfo[] = [
-  ["quote", "Quotation", "Client", true], ["contract", "Contract", "Client", true], ["cancellation", "Cancellation form", "Client", true], ["guarantee", "Workmanship guarantee", "Client", true],
+  ["quote", "Quotation", "Client", true], ["contract", "Contract", "Client", true], ["cancellation", "Cancellation form", "Client", true], ["guarantee", "10-year warranty", "Client", true],
   ...packKinds.filter(k => k[2] === "Client"),
   ["cpp", "Construction phase plan", "Health & safety", true], ["rams", "Risk assessment summary, method statements & COSHH", "Health & safety", true],
   ...packKinds.filter(k => k[2] !== "Client"),
@@ -59,7 +59,7 @@ function WhyUs({ d }: { d: QuoteDocs }) {
   const c = d.company;
   const points: [string, string][] = [
     ["Fixed price", "The price is fixed for the works described – nothing extra without your written agreement."],
-    [`${d.guarantee.years}-year guarantee`, "Our workmanship guarantee, plus the manufacturers' guarantees passed on to you."],
+    [`${d.guarantee.years}-year warranty`, "Structural work 10 years, roofing 5, electrics & plumbing 2, windows & doors 2, carpentry & tiling 1 – plus the manufacturers' guarantees passed on to you."],
     ["One point of contact", c.siteManager ? `${c.siteManager} manages your project from start to handover.` : "A dedicated site manager runs your project from start to handover."],
     ["Safe, tidy site", "Full construction phase plan, risk assessments and daily clean-up; your home protected."],
     ["Certified & compliant", "Building Regulations, registered electricians and Gas Safe engineers; all certificates at handover."],
@@ -85,7 +85,7 @@ function Quotation({ d }: { d: QuoteDocs }) {
     <>
       <Cover d={d} kind="Quotation" lead={d.description[1] ?? d.description[0]}
         meta={[["Quotation no.", quoteNo], ["Issued", longDate(d.issueDate)], ["Valid until", longDate(d.validUntil)], ...(d.start ? [[d.startProvisional ? "Provisional start" : "Planned start", longDate(d.start)] as [string, string]] : [])]}
-        contents={titles} facts={[["Programme", `≈ ${d.weeks} week${d.weeks === 1 ? "" : "s"}`], ["Guarantee", `${d.guarantee.years} years`], ["Price ex VAT", gbp(d.price.net)], ["Total inc VAT", gbp(d.price.gross)]]} />
+        contents={titles} facts={[["Programme", `≈ ${d.weeks} week${d.weeks === 1 ? "" : "s"}`], ["Warranty", `${d.guarantee.years} years`], ["Price ex VAT", gbp(d.price.net)], ["Total inc VAT", gbp(d.price.gross)]]} />
       <Page d={d} title="Quotation" meta={[["Quotation no.", quoteNo], ["Date", longDate(d.issueDate)], ["Valid until", longDate(d.validUntil)]]}>
         <Parties d={d} />
 
@@ -151,7 +151,7 @@ function Quotation({ d }: { d: QuoteDocs }) {
         </div>
 
         <div className="break-inside-avoid"><SectionTitle n={no("Acceptance")}>Acceptance</SectionTitle>
-          <p className="mt-2">This quotation is valid until <strong>{longDate(d.validUntil)}</strong>. It is subject to our contract terms, {d.guarantee.years}-year workmanship guarantee and the health &amp; safety documents provided with it. You can accept online in your client portal, or sign below and return a copy.</p>
+          <p className="mt-2">This quotation is valid until <strong>{longDate(d.validUntil)}</strong>. It is subject to our contract terms and {d.guarantee.years}-year warranty. You can accept online in your client portal, or sign below and return a copy.</p>
           <div className="mt-4"><Signatures parties={[{ role: `For ${d.company.registeredName || d.company.name}`, signed: d.signer && { ...d.signer, date: d.issueDate } }, { role: "Client", name: d.client.name, signed: d.clientSigned && { name: d.clientSigned.name, signatureUrl: d.clientSigned.signatureUrl, date: d.clientSigned.date, role: "Signed online" } }]} /></div>
         </div>
       </Page>
@@ -278,11 +278,11 @@ function Contract({ d }: { d: QuoteDocs }) {
   const particulars: [string, string][] = [
     ["Contractor", `${co}${d.company.companyNo ? ` (company no. ${d.company.companyNo})` : ""}`], ["Client", d.client.name || "—"], ["Site", d.client.siteAddress || "—"],
     ["The works", `${d.title} – quotation ${d.reference}${d.version > 1 ? ` v${d.version}` : ""} dated ${longDate(d.issueDate)}`],
-    ["Contract sum", `${gbp(d.price.net)} + VAT = ${gbp(d.price.gross)}`], ["Deposit", deposit ? `${gbp(deposit.amount)} (${deposit.percent.toFixed(0)}%) on signing` : "—"],
-    ["Start", d.start ? (d.startProvisional ? `Provisionally ${longDate(d.start)} – the final date is agreed with you in writing and can be changed` : longDate(d.start)) : "To be confirmed in writing"], ["Completion", d.finish ? `On or around ${longDate(d.finish)} (${d.workingDays} working days)` : `About ${d.workingDays} working days after starting`],
-    ["Payment terms", `${d.paymentDays} days from invoice`], ["Working hours", d.company.workingHours || "08:00–17:30 Monday to Friday"],
+    ["Contract sum", `${gbp(d.price.net)} + VAT = ${gbp(d.price.gross)}`], ["Deposit", deposit ? `${gbp(deposit.amount)} (${deposit.percent.toFixed(0)}%) – invoiced when we confirm your start date, payable within 7 days` : "—"],
+    ["Start", d.start ? (d.startProvisional ? `You choose your preferred date when you accept; we confirm it in writing. Provisionally ${longDate(d.start)} – the final date is agreed with you in writing and can be changed` : longDate(d.start)) : "To be confirmed in writing"], ["Completion", d.finish ? `On or around ${longDate(d.finish)} (${d.workingDays} working days)` : `About ${d.workingDays} working days after starting`],
+    ["Payment terms", `Deposit 7 days, all other invoices ${d.paymentDays} days from invoice`], ["Late completion", "£250 off the price for each full week of delay caused by us (up to 10% of the contract sum)"], ["Agreements", "Everything written, confirmed or signed through our website client area is binding on both of us"], ["Working hours", d.company.workingHours || "08:00–17:30 Monday to Friday"],
     ["Site manager", d.company.siteManager ? `${d.company.siteManager}${d.company.siteManagerPhone ? ` · ${d.company.siteManagerPhone}` : ""}` : "Named at the pre-start meeting"],
-    ["Workmanship guarantee", `${d.guarantee.years} years from practical completion`], ["Disputes", d.company.disputeScheme || "Independent mediation"],
+    ["Warranty", `${d.guarantee.years}-year warranty (structural work 10 years; roofing 5; electrics & plumbing 2; windows & doors 2; carpentry & tiling 1), issued after Building Control sign-off once paid in full`], ["Disputes", d.company.disputeScheme || "Independent mediation"],
   ];
   const clauses = d.contract.map(s => { const m = s.heading.match(/^(\d+)\.\s*(.*)$/); return { s, no: m?.[1] ?? "", heading: m?.[2] ?? s.heading }; });
   return (
@@ -294,7 +294,7 @@ function Contract({ d }: { d: QuoteDocs }) {
         <div><SectionTitle>Contract particulars</SectionTitle>
           <table className="mt-2 w-full overflow-hidden rounded-lg text-sm"><tbody>{particulars.map(([k, v], i) => <tr key={k} className={`align-top ${i % 2 ? "bg-neutral-50" : ""}`}><td className="w-28 px-2 py-1.5 pr-3 text-neutral-500 sm:w-44">{k}</td><td className="py-1.5 pr-2 font-medium text-[#071a33]">{v}</td></tr>)}</tbody></table>
         </div>
-        <Callout tone="navy" title="Your key rights at a glance">You can cancel within 14 days of signing (clause {clauses.find(c => /cancel/i.test(c.heading))?.no ?? "—"}); nothing extra is charged without your written agreement (clause {clauses.find(c => /Variation/i.test(c.heading))?.no ?? "—"}); our workmanship is guaranteed for {d.guarantee.years} years; and your rights under the Consumer Rights Act 2015 are not affected.</Callout>
+        <Callout tone="navy" title="Your key rights at a glance">You can cancel within 14 days of signing (clause {clauses.find(c => /cancel/i.test(c.heading))?.no ?? "—"}); nothing extra is charged without your written agreement (clause {clauses.find(c => /Variation/i.test(c.heading))?.no ?? "—"}); if we finish late through our fault we take £250 a week off the price (clause {clauses.find(c => /Delays/i.test(c.heading))?.no ?? "—"}); your work carries our {d.guarantee.years}-year warranty; and your rights under the Consumer Rights Act 2015 are not affected.</Callout>
         <div className="space-y-5">
           {clauses.map(({ s, no, heading }) => (
             <div key={s.heading} className="break-inside-avoid">
@@ -331,15 +331,15 @@ function Cancellation({ d }: { d: QuoteDocs }) {
 
 function Guarantee({ d }: { d: QuoteDocs }) {
   return (
-    <Page d={d} title={`${d.guarantee.years}-year workmanship guarantee`}>
+    <Page d={d} title={`${d.guarantee.years}-year warranty`}>
       <div className="relative overflow-hidden rounded-2xl border-[3px] border-[#f5b400] p-1">
         <div className="rounded-xl border border-[#f5b400]/60 bg-[radial-gradient(circle_at_top,#fffbeb,white_70%)] px-6 py-8 text-center">
-          <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-[#b07f00]">Certificate of guarantee</p>
-          <p className="mt-2 text-3xl font-black text-[#071a33]">{d.guarantee.years}-Year Workmanship Guarantee</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-[#b07f00]">Certificate of warranty</p>
+          <p className="mt-2 text-3xl font-black text-[#071a33]">{d.guarantee.years}-Year Warranty</p>
           <div className="mx-auto mt-3 h-0.5 w-24 bg-[#f5b400]" />
           <p className="mt-3">Issued to <strong>{d.client.name || "the client"}</strong> for the works at <strong>{d.client.siteAddress || "the property"}</strong> (contract {d.reference}).</p>
-          <p className="mt-1 text-neutral-600">Valid for {d.guarantee.years} years from the date of practical completion: ____________________</p>
-          <div className="mx-auto mt-5 flex h-20 w-20 items-center justify-center rounded-full border-4 border-double border-[#071a33] text-center text-[10px] font-black uppercase leading-tight text-[#071a33]">{d.guarantee.years} year<br />guarantee</div>
+          <p className="mt-1 text-neutral-600">Warranty period starts on (practical completion or Building Control sign-off, whichever is earlier): ____________________</p>
+          <div className="mx-auto mt-5 flex h-20 w-20 items-center justify-center rounded-full border-4 border-double border-[#071a33] text-center text-[10px] font-black uppercase leading-tight text-[#071a33]">{d.guarantee.years} year<br />warranty</div>
         </div>
       </div>
       <Sections list={d.guarantee.sections} />

@@ -13,7 +13,7 @@ export const BUILD_STEPS = [
   { title: "Structure", text: "The extension walls go up in insulated cavity construction. The back of the house is opened on a steel beam, and the loft floor is strengthened." },
   { title: "Roofs", text: "A warm-deck flat roof with a glazed lantern over the kitchen, and a full-width dormer that turns the loft into a proper room." },
   { title: "Services and glazing", text: "Wiring, downlights, plumbing and underfloor heating go in while everything is open. Then the bi-fold doors are fitted." },
-  { title: "Handover", text: "Plastered, decorated, tested and certified. Lights on, keys back, and a 5-year workmanship guarantee in writing." },
+  { title: "Handover", text: "Plastered, decorated, tested and certified. Lights on, keys back, and a 10-year warranty in writing." },
 ];
 
 /** 0→1 progress of an element whose animation runs from `start` for `dur` stages, read from the --p scroll variable. */

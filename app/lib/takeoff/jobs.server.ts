@@ -64,7 +64,7 @@ export async function loadJob(quoteId: string, opts: { forClient?: boolean } = {
   if (portalOn) {
     [portal, invoices, snags] = await Promise.all([getPortalInfo(d, quoteId), listInvoices(d, quoteId), listSnags(d, quoteId)]);
     if (q.quote.status === "ACCEPTED") {
-      const fresh = await syncInvoices(quoteId, q.quote, schedule, progress, job.status, docs, today, invoices);
+      const fresh = await syncInvoices(quoteId, q.quote, schedule, progress, job.status, docs, today, invoices, !!job.startDate);
       if (fresh.length) invoices = await listInvoices(d, quoteId);
     }
   }
@@ -98,9 +98,9 @@ export async function loadJob(quoteId: string, opts: { forClient?: boolean } = {
 export type LoadedJob = NonNullable<Awaited<ReturnType<typeof loadJob>>>;
 
 /** Raise the invoices that have fallen due and email each new one to the client once. */
-async function syncInvoices(quoteId: string, q: QuoteRow, schedule: QuoteDocs["payments"], progress: ReturnType<typeof stageProgress>, status: string, docs: QuoteDocs, today: string, existing: InvoiceRow[]) {
+async function syncInvoices(quoteId: string, q: QuoteRow, schedule: QuoteDocs["payments"], progress: ReturnType<typeof stageProgress>, status: string, docs: QuoteDocs, today: string, existing: InvoiceRow[], startConfirmed = true) {
   const d = db();
-  const due = invoicesDue(schedule, progress.stages, status, today, new Set(existing.map(i => i.scheduleNo)));
+  const due = invoicesDue(schedule, progress.stages, status, today, new Set(existing.map(i => i.scheduleNo)), startConfirmed);
   const created: InvoiceRow[] = [];
   for (const r of due) {
     const a = invoiceAmounts(r, { net: docs.price.net, gross: docs.price.gross });

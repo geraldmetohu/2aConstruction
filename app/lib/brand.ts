@@ -7,4 +7,6 @@ export const BRAND_LEGAL = process.env.NEXT_PUBLIC_BRAND_LEGAL_NAME?.trim() || (
 /** Short name for the phone home-screen icon. */
 export const BRAND_SHORT = process.env.NEXT_PUBLIC_BRAND_SHORT?.trim() || (IS_2A ? "2A" : BRAND.split(/\s+/)[0]);
 export const BRAND_AREA = process.env.NEXT_PUBLIC_BRAND_AREA?.trim() || (IS_2A ? "London & the South East" : "");
+/** The website where clients sign and agree things (named in the contract). */
+export const BRAND_SITE = process.env.NEXT_PUBLIC_BRAND_SITE?.trim() || (IS_2A ? "2aconstruction.co.uk" : "");
 export const BRAND_LOGO = process.env.NEXT_PUBLIC_BRAND_LOGO?.trim() || "/2a_logo_dark.svg";

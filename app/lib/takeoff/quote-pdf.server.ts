@@ -106,7 +106,7 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
   if (d.holdPoints?.length) { text("Ordering, inspections and sign-offs the programme waits on:", { size: 9 }); for (const h of d.holdPoints) text(`• ${h}`, { size: 8.5 }); }
   heading("Payment schedule");
   for (const p of d.payments) line(`${p.n}. ${p.label} – ${p.when}${p.date ? ` (due ${longDate(p.date)})` : ""}`, gbp(p.amount), { size: 9 });
-  text(`The deposit is due 7 days after you sign the contract; every other invoice is payable within ${d.paymentDays} days, by bank transfer.`, { size: 8.5, color: grey });
+  text(`After you accept and we confirm your start date, we send the deposit invoice, payable within 7 days; every other invoice is payable within ${d.paymentDays} days, by bank transfer.`, { size: 8.5, color: grey });
   if (c.accountNumber) {
     room(70); doc.moveDown(0.3);
     text("Payment details", { bold: true, size: 9.5, gap: 0.1 });
@@ -126,7 +126,7 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
   for (const x of d.exclusions) text(`• ${x}`, { size: 8.5, gap: 0.1 });
   if (d.assumptions.length) { heading("Assumptions"); for (const x of d.assumptions) text(`• ${x}`, { size: 8.5, gap: 0.1 }); }
   heading("Acceptance");
-  text(`This quotation is valid until ${longDate(d.validUntil)} and is subject to our contract terms, ${d.guarantee.years}-year workmanship guarantee and the health & safety documents in your client area. You can accept online in your client area or sign below.`, { size: 9.5, gap: 2 });
+  text(`This quotation is valid until ${longDate(d.validUntil)} and is subject to our contract terms and ${d.guarantee.years}-year warranty, in your client area. You can accept online in your client area or sign below.`, { size: 9.5, gap: 2 });
   const sig = d.signer?.signatureUrl ? await signatureImage(d.signer.signatureUrl) : null;
   const clientSig = d.clientSigned?.signatureUrl?.startsWith("data:image/png;base64,") ? Buffer.from(d.clientSigned.signatureUrl.split(",")[1], "base64") : null;
   room(sig || clientSig ? 80 : 40);

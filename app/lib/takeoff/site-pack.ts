@@ -269,7 +269,7 @@ export function buildSitePack(a: PackArgs): SitePack {
     { heading: "Final account", items: [`Contract sum: ${gbp(a.net)} + VAT (${gbp(a.gross)} inc. VAT)`, "Variations: £__________", "Payments received: £__________", "Final payment received on: ____________ (balance £0.00)"] },
     { heading: "Inspections & certificates", items: [...buildingRegs.stages.map(s => `${s.title}: passed on ____________`), ...certificates] },
     { heading: "Health & safety", items: ["Accidents: ____  Near misses: ____  RIDDOR reports: ____", "Health & safety file handed to the client on: ____________"] },
-    { heading: "Snagging & handover", items: ["Snagging list completed on: ____________", "Keys, manuals and certificates handed over on: ____________", `Guarantee: ${t.guaranteeYears} years from practical completion`] },
+    { heading: "Snagging & handover", items: ["Snagging list completed on: ____________", "Keys, manuals and certificates handed over on: ____________", "10-year warranty issued within 14 days of Building Control sign-off (once paid in full) on: ____________"] },
     { heading: "Sign-off", paragraphs: [`Project manager: ${people.siteManager} ____________________   Client: ____________________   Date: ____________`] },
   ];
 

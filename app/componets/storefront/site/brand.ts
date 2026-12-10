@@ -20,7 +20,7 @@ export const COMPANY = {
     instagram: "https://www.instagram.com/2a.construction.ltd/",
     linkedin: "https://uk.linkedin.com/company/2a-construction-ltd",
   },
-  guaranteeYears: 5,
+  guaranteeYears: 10,
 } as const;
 
 export const NAVY = "#071a33";

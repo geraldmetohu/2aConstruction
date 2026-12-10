@@ -17,7 +17,10 @@ async function safe(fn: () => Promise<{ sent: boolean; reason?: string }>) {
 /** Opens "choose your password" for the client's account, then their quote. */
 const inviteLink = (token: string, quoteId: string) => `${siteUrl() || "https://2aconstruction.co.uk"}/verify-email?token=${encodeURIComponent(token)}&next=${encodeURIComponent(`/my-quotes/${quoteId}`)}`;
 
-export function emailQuoteSent(q: { quoteId: string; reference: string; clientName: string; clientEmail: string; pdf?: Buffer | null; invite?: string | null }) {
+/** "the contract, the cancellation form and the 10-year warranty" */
+const listDocs = (names: string[]) => { const n = names.map(x => `the ${x.charAt(0).toLowerCase()}${x.slice(1)}`); return n.length ? n.length === 1 ? n[0] : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : "your documents"; };
+
+export function emailQuoteSent(q: { quoteId: string; reference: string; clientName: string; clientEmail: string; pdf?: Buffer | null; invite?: string | null; docs?: string[] }) {
   return safe(() => sendMail({
     to: q.clientEmail,
     ...(q.pdf ? { attachments: [{ filename: `Quotation ${q.reference}.pdf`, content: q.pdf, contentType: "application/pdf" }] } : {}),
@@ -25,7 +28,7 @@ export function emailQuoteSent(q: { quoteId: string; reference: string; clientNa
     ...brandEmail({
       heading: `Hi ${first(q.clientName)}, your quotation is ready`,
       paragraphs: [
-        "Thank you for inviting us to quote. Your quotation is attached as a PDF, and the full version – with the contract and the cancellation form – is waiting in your private client area. Once you sign, we share the rest of your project documents there.",
+        `Thank you for inviting us to quote. Your quotation is attached as a PDF, and the full version – with ${listDocs(q.docs ?? ["Contract", "Cancellation form"])} – is waiting in your private client area. Once you sign, we share the rest of your project documents there.`,
         "You can read the price breakdown and scope of works, choose your finishes and see the new price straight away, then accept online when you're happy.",
         q.invite ? `We've made your client account with this email address (${q.clientEmail}). Press the button, choose a password, and your quotation opens – from then on you just sign in with your email and password (your phone or browser can save it).`
           : `Sign in with this email address (${q.clientEmail}) to open it.`,

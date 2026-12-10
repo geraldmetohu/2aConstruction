@@ -8,7 +8,7 @@ export function GET() {
   const areas = (r: string) => AREAS.filter(a => a.region === r && a.kind !== "hub").map(a => a.name).join(", ");
   const body = `# 2A Construction
 
-> 2A Construction Ltd (Company No. 15102296) is a building company based in North London. We build house extensions, loft conversions, whole-house refurbishments and roofs for homeowners across London, North London and the South East of England. Member of the Federation of Master Builders (FMB), SafeContractor approved, fully insured, with a written 5-year workmanship guarantee.
+> 2A Construction Ltd (Company No. 15102296) is a building company based in North London. We build house extensions, loft conversions, whole-house refurbishments and roofs for homeowners across London, North London and the South East of England. Member of the Federation of Master Builders (FMB), SafeContractor approved, fully insured, with a written 10-year warranty.
 
 ## Contact
 - Phone: +44 7903 095967
@@ -29,7 +29,7 @@ ${CATEGORY_ORDER.map(c => `- [${CATEGORY_META[c].title}](${SITE_URL}/portfolio/$
 - Itemised quotation with a programme and staged payments tied to finished work
 - Written contract and a health and safety pack (construction phase plan, risk assessments, method statements)
 - Online client portal with progress, photos, documents and payments
-- Handover with certificates and a 5-year workmanship guarantee
+- Handover with certificates and a 10-year warranty
 
 ## Key pages
 - [Portfolio of finished projects](${SITE_URL}/portfolio/all)

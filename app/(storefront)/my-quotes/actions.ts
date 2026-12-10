@@ -103,8 +103,10 @@ export async function acceptClientQuote(quoteId: string, version: number, fullNa
     if (sigOn && !validSignatureImage(signature)) throw new StoreError("Please sign in the box with your finger or mouse.");
     const name = z.string().trim().min(3).max(120).parse(fullName);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
-    const start = preferredStart ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(preferredStart) : "";
-    if (start && (start < today || start > `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`)) throw new StoreError("Choose a start date from today onwards (or leave it empty).");
+    // The client must say when they would like to start; we confirm the date, then send the deposit invoice.
+    if (!preferredStart) throw new StoreError("Please choose the date you would like the work to start.");
+    const start = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(preferredStart);
+    if (start < today || start > `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`) throw new StoreError("Choose a start date from today onwards.");
     const email = await clientEmail();
     const id = z.string().uuid().parse(quoteId);
     const d = prismaDb(prisma);
@@ -121,5 +123,5 @@ export async function acceptClientQuote(quoteId: string, version: number, fullNa
     await emailQuoteAccepted({ quoteId: id, reference: r.reference, siteAddress: r.siteAddress, clientEmail: r.clientEmail, acceptedName: name, version, requestedStart: start || null });
     revalidatePath(`/my-quotes/${quoteId}`);
     return { ok: true as const };
-  } catch (e) { return { ok: false as const, message: e instanceof z.ZodError ? "Please type your full name (and a valid start date, if you chose one)." : msg(e) }; }
+  } catch (e) { return { ok: false as const, message: e instanceof z.ZodError ? "Please type your full name and choose a valid start date." : msg(e) }; }
 }

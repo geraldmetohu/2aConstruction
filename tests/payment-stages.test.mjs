@@ -81,7 +81,7 @@ test('lofts and extensions: 17 payments (deposit, 15 stages, final); deposit due
     assert.equal(Math.round(s.reduce((a, p) => a + p.amount, 0) * 100) / 100, 240000);
     // No stage payment is much bigger than an even share.
     assert.ok(Math.max(...s.filter(p => p.kind === 'STAGE').map(p => p.amount)) < 240000 * 0.85 / 15 * 2);
-    assert.match(s[0].when, /7 days after you sign/);
+    assert.match(s[0].when, /when we confirm your start date, payable within 7 days/);
   }
   assert.equal(dueDaysFor('DEPOSIT'), 7);
   assert.equal(dueDaysFor('STAGE'), 3);
@@ -108,4 +108,17 @@ test('split the biggest stage payment in two when asked: paid half-way and on co
   assert.deepEqual(h2.stages, ['Loft · Step 6']);
   assert.equal(Math.round(on.reduce((a, p) => a + p.amount, 0) * 100) / 100, 132000);
   assert.ok(Math.max(...on.filter(p => p.kind === 'STAGE').map(p => p.amount)) < Math.max(...off.filter(p => p.kind === 'STAGE').map(p => p.amount)));
+});
+
+test('the deposit invoice waits until the start date is confirmed', () => {
+  const { invoicesDue } = load('app/lib/takeoff/jobs.ts');
+  const schedule = [{ n: 1, label: 'Deposit', when: '', amount: 1000, percent: 10, kind: 'DEPOSIT' }, { n: 2, label: 'Variation 1', when: '', amount: 200, percent: 0, kind: 'VARIATION' }];
+  assert.deepEqual(invoicesDue(schedule, [], 'ACTIVE', '2027-01-01', new Set(), false).map(r => r.n), [2]);
+  assert.deepEqual(invoicesDue(schedule, [], 'ACTIVE', '2027-01-01', new Set(), true).map(r => r.n), [1, 2]);
+});
+
+test('documents sent with a quote: the ones picked, or quotation, contract and cancellation form', async () => {
+  const { BEFORE_SIGNING, CLIENT_DOCS } = load('app/lib/takeoff/doc-kinds.ts');
+  assert.deepEqual(BEFORE_SIGNING, ['quote', 'contract', 'cancellation']);
+  assert.ok(CLIENT_DOCS.some(([k, l]) => k === 'guarantee' && /10-year warranty/.test(l)));
 });

@@ -493,7 +493,7 @@ test('documents: payment schedule adds up to the total, deposit and final as set
   assert.ok(!d.payments.some(p => /extra time/i.test(p.label)));
   for (const p of d.payments.slice(1)) { const day = new Date(p.date + 'T00:00:00Z').getUTCDay(); assert.ok(day !== 0, `${p.date} is not a Sunday`); }
   // The deposit has no fixed date: it is due 7 days after the contract is signed.
-  assert.equal(d.payments[0].date, undefined); assert.match(d.payments[0].when, /when we confirm your start date, payable within 7 days/);
+  assert.equal(d.payments[0].date, undefined); assert.match(d.payments[0].when, /when we confirm your start date, payable within 3 days/);
   const dates = d.payments.slice(1).map(p => p.date); assert.deepEqual([...dates].sort(), dates, 'in date order');
   assert.equal(workingDate('2026-12-24', 1), '2026-12-29', 'skips Christmas and Boxing Day substitute');
   assert.equal(workingDate('2027-01-08', 1, true), '2027-01-09', 'Saturday is a working day when chosen');
@@ -1631,4 +1631,16 @@ test('lines left out of the client lists disappear from the documents; the price
   const g = calculateTakeoff({ ...i, prelims: { ...i.prelims, planning: 'GRANTED' } }, {});
   assert.ok(g.assumptions.some(x => /already been granted/.test(x)));
   assert.ok(!g.lines.some(l => /planning_fee|ldc_fee|prior_approval_fee/.test(l.rateKey)));
+});
+
+test('scope says who supplies and fits windows and electrics, as the quote is set', () => {
+  const loftIn = (patch = {}) => takeoffInputSchema.parse({ ...base(), packages: { loft: { enabled: true, values: { loftType: 'REAR_DORMER', rearWindows: 2, frontWindows: 1, roofWindowSize: 'PK08' } } }, ...patch });
+  const txt = i => calculateTakeoff(i, {}).scope.join(' ');
+  assert.match(txt(loftIn()), /Supply and fit 1 roof window/);
+  const t = txt(loftIn({ clientSupply: { 'Loft conversion::roof_window_pk08': true }, excluded: { 'Loft conversion::Dormer & windows::window_upvc::1': true, 'Loft conversion::Dormer & windows::labour:window_fit::1': true }, processes: { 'Loft conversion::Electrical second fix': 'OUT' } }));
+  assert.match(t, /Fit 1 roof window with flashing kits – the window supplied by you/);
+  assert.match(t, /The 2 dormer windows are not in this price/);
+  assert.match(t, /wired in ready for the second fix/);
+  assert.doesNotMatch(t, /standard white sockets and switches/);
+  assert.match(txt(loftIn({ processes: { 'Loft conversion::Electrical second fix': 'LABOUR_ONLY' } })), /you supply the sockets, switches and light fittings and we fit them/);
 });

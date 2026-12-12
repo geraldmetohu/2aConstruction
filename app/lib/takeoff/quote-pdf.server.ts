@@ -2,7 +2,7 @@ import "server-only";
 import { drawPdfLogo } from "@/app/lib/quotes/pdf-logo.server";
 import PDFDocument from "pdfkit";
 import path from "node:path";
-import { longDate, type QuoteDocs } from "./documents";
+import { DEPOSIT_DUE_DAYS, longDate, type QuoteDocs } from "./documents";
 import { siteUrl } from "./mail.server";
 
 /**
@@ -106,7 +106,7 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
   if (d.holdPoints?.length) { text("Ordering, inspections and sign-offs the programme waits on:", { size: 9 }); for (const h of d.holdPoints) text(`• ${h}`, { size: 8.5 }); }
   heading("Payment schedule");
   for (const p of d.payments) line(`${p.n}. ${p.label} – ${p.when}${p.date ? ` (due ${longDate(p.date)})` : ""}`, gbp(p.amount), { size: 9 });
-  text(`After you accept and we confirm your start date, we send the deposit invoice, payable within 7 days; every other invoice is payable within ${d.paymentDays} days, by bank transfer.`, { size: 8.5, color: grey });
+  text(`After you accept and we confirm your start date, we send the deposit invoice, payable within ${DEPOSIT_DUE_DAYS} days; every other invoice is payable within ${d.paymentDays} days, by bank transfer.`, { size: 8.5, color: grey });
   if (c.accountNumber) {
     room(70); doc.moveDown(0.3);
     text("Payment details", { bold: true, size: 9.5, gap: 0.1 });

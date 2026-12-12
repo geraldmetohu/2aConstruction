@@ -173,7 +173,7 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
   const loft = input.packages.loft, ext = input.packages.extension, roof = input.packages.roofing;
   if (loft?.enabled) {
     const v = loft.values;
-    works.push(`a ${label(loftTypeOptions, v.loftType ?? "REAR_DORMER").toLowerCase()} loft conversion (${p.width} × ${p.length} m footprint) creating ${v.bedrooms ?? 1} bedroom${Number(v.bedrooms ?? 1) > 1 ? "s" : ""}${v.ensuite !== false ? " with an en-suite shower room" : ""}${v.lowerCeiling ? ", lowering the first floor ceilings for head height" : ""}`);
+    works.push(`a ${label(loftTypeOptions, v.loftType ?? "REAR_DORMER").toLowerCase()} loft conversion (loft about ${Number(v.loftWidth) || p.width} × ${Number(v.loftLength) || p.length} m) creating ${v.bedrooms ?? 1} bedroom${Number(v.bedrooms ?? 1) > 1 ? "s" : ""}${v.ensuite !== false ? " with an en-suite shower room" : ""}${v.lowerCeiling ? ", lowering the first floor ceilings for head height" : ""}`);
   }
   if (ext?.enabled) {
     const v = ext.values, w = Number(v.width ?? 4.5), d = Number(v.depth ?? 4);
@@ -283,8 +283,8 @@ function scopeByStage(c: CustomerTakeoff, rows: ProgrammeRow[]) {
   return out.map((s, i) => ({ ...s, heading: `${i + 1}. ${s.heading}` }));
 }
 
-/** The deposit is invoiced once the start date is confirmed and is payable within 7 days; every other invoice within 3 days. */
-export const DEPOSIT_DUE_DAYS = 7;
+/** The deposit is invoiced once the start date is confirmed and is payable within 3 days, like every other invoice. */
+export const DEPOSIT_DUE_DAYS = 3;
 export const INVOICE_DUE_DAYS = 3;
 export const dueDaysFor = (kind?: PaymentRow["kind"]) => (kind === "DEPOSIT" ? DEPOSIT_DUE_DAYS : INVOICE_DUE_DAYS);
 /** Loft conversions and extensions are paid in 17 smaller payments: deposit, 15 stage payments, final payment. */
@@ -421,7 +421,7 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
   });
   if (final > 0) {
     const end = rows.length ? rows[rows.length - 1].end : undefined;
-    out.push({ n: 0, label: "Final payment", when: "On practical completion, after the handover walk-round and snagging list", date: end, percent: t.finalPercent, amount: final, kind: "FINAL" });
+    out.push({ n: 0, label: "Final payment", when: "At handover, once every item on the snagging list has been put right", date: end, percent: t.finalPercent, amount: final, kind: "FINAL" });
   }
   const drift = r2(gross - out.reduce((s, p) => s + p.amount, 0));
   if (drift && out.length) out[out.length - 1].amount = r2(out[out.length - 1].amount + drift);
@@ -564,7 +564,7 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
     { title: "Practical completion and handover", items: [
       "When we believe the Works are practically complete we will walk round with you, agree a snagging list in writing and complete it within 14 days (or as soon as specialist items allow).",
       "At handover we give you the certificates, guarantees, manuals and the health & safety file relevant to the Works, and show you how to use new systems.",
-      "Any retention or final payment is due on practical completion; a sum for snags may be held back only in proportion to the value of the outstanding items.",
+      "The final payment is due at handover, once every item on the snagging list has been put right. If a snag cannot be finished straight away (for example a specialist part is awaited), the job is handed over and you may hold back a sum in proportion to the value of that item only, paid when it is done.",
     ] },
     { title: "The 10-year warranty", items: [
       "Promptly, and within 14 days after we receive the Building Control sign-off (or, where none is needed, after practical completion), we will give you our written 10-year warranty for the Works, provided the contract price has been paid in full – including agreed variations and any interest due under this contract. No warranty is issued while any sum properly due to us under this contract is unpaid.",

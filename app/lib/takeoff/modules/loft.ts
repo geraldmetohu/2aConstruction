@@ -498,7 +498,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     const hung = cladding === "TILE" || cladding === "SLATE", dormerWindows = rearWindows + oWin;
     leadwork(ctx, S, { label: "dormer", apron: qty2(W), cover: qty2(2 * Math.max(0, g.flatRoofLength)) });
     if (hung && dormerWindows) leadwork(ctx, S, { label: "dormer windows", heads: qty2(dormerWindows * 1.4), apron: qty2(dormerWindows * 1.4) });
-    ctx.scope(`Supply and fit ${frontWindows + flatWindows} roof window${frontWindows + flatWindows === 1 ? "" : "s"} and ${rearWindows} ${str(v, "windowType") === "ALU" ? "aluminium" : "uPVC"} dormer window${rearWindows === 1 ? "" : "s"}${bool(v, "juliet") ? " and a Juliet balcony" : ""}.`, S);
+    ctx.scope(windowsScope(ctx, frontWindows + flatWindows, rearWindows, windowKey, str(v, "windowType") === "ALU" ? "aluminium" : "uPVC", bool(v, "juliet")), S);
     ctx.scope(`Clad the dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? "; new fascia, soffit and guttering" : ""}.`, S);
   }
 
@@ -626,7 +626,11 @@ export function buildLoft(ctx: Ctx, v: Values) {
   }
 
   ctx.scope("Insulate the roof slopes and dormer walls with rigid insulation boards to today's Building Regulations, and the floor with sound-deadening wool, all taped and sealed, with fire stopping around pipes and cables.", S1);
-  ctx.scope(`Electrics for ${bedrooms === 1 ? "the bedroom" : `the ${bedrooms} bedrooms`} and landing – ${elecSummary(elec)} – wired in, then fitted and tested, with standard white sockets and switches; ${alarms} mains smoke / heat alarm${alarms === 1 ? "" : "s"} linked together; the heating extended with ${num(v, "radiators") === 1 ? "a new radiator" : `${num(v, "radiators")} new radiators`}.`, S1);
+  const sup = quoteSupply(ctx), secondFix = sup.process("Electrical second fix");
+  const elecShown: ElecSpec = { ...elec, data: sup.ex("data_point") ? 0 : elec.data, tv: sup.ex("tv_point") ? 0 : elec.tv };
+  const elecHow = secondFix === "OUT" ? "wired in ready for the second fix (fitting the sockets, switches and lights is not in this price)"
+    : secondFix === "LABOUR_ONLY" ? "wired in, then fitted and tested – you supply the sockets, switches and light fittings and we fit them" : "wired in, then fitted and tested, with standard white sockets and switches";
+  ctx.scope(`Electrics for ${bedrooms === 1 ? "the bedroom" : `the ${bedrooms} bedrooms`} and landing – ${elecSummary(elecShown)} – ${elecHow}; ${alarms} mains smoke / heat alarm${alarms === 1 ? "" : "s"} linked together; the heating extended with ${num(v, "radiators") === 1 ? "a new radiator" : `${num(v, "radiators")} new radiators`}.`, S1);
   ctx.scope("Line the ceilings, sloping ceilings, dormer and new walls with plasterboard and give them a smooth plaster finish; the party walls are boarded and plastered too, ready for decorating.", S2);
   const floorFinish = str(v, "flooring") === "NONE" ? "" : ` and lay the ${flooringOptions.find(([k]) => k === str(v, "flooring"))?.[1].toLowerCase() ?? "flooring"}`;
   ctx.scope(`${doorWords ? `${doorWords[0].toUpperCase()}${doorWords.slice(1)}; fit` : "Fit"} ${profile} skirting boards${floorFinish}.`, S3);
@@ -710,8 +714,31 @@ function frontRetile(ctx: Ctx, v: Values, o: { W: number; L: number; frontSlope:
   ctx.labour(S, "strip_eaves", qty2(o.W), `front eaves ${fmt(o.W)} m`);
   if (bool(v, "stripWeathering")) ctx.labour(S, "strip_temp_weathering", area, `${fmt(area)} m² open at a time`);
   ctx.scope(allNew
-    ? `Front roof: strip the whole front slope${o.hips ? " and hips" : ""} back to the rafters and re-tile it all with new tiles – none of the old tiles are re-used – on a new breathable membrane and new battens; new ridge${o.hips ? " and hips" : ""} with a dry fix system, new front fascia, eaves ventilation and gutter. ${o.h2g ? "Tied in with the new gable so the whole roof is watertight and matches." : ""}`.trim()
-    : `Front roof: strip the front slope${o.hips ? " and hips" : ""}, set aside the sound tiles, lay a new breathable membrane and battens and re-tile to match, with about ${Math.round(pct * 100)}% new tiles; re-bed or renew the ridge${o.hips ? " and hips" : ""} with a dry fix system, new front fascia, eaves ventilation and gutter. ${o.h2g ? "Tied in with the new gable so the whole roof is watertight." : ""}`.trim(), S);
+    ? `Front roof: strip the whole front slope${o.hips ? " and hips" : ""} back to the rafters and re-tile it all with new tiles – none of the old tiles are re-used – on a new breathable membrane and new battens; new ridge${o.hips ? " and hips" : ""} with a dry fix system, new front fascia, eaves ventilation and gutter. ${o.h2g ? "Tied in with the new gable so the whole roof is watertight and matches." : ""} Where the slope is over the new rooms it is insulated with rigid insulation boards to today's Building Regulations, so the warmth stays in.`.replace(/\s+/g, " ").trim()
+    : `Front roof: strip the front slope${o.hips ? " and hips" : ""}, set aside the sound tiles, lay a new breathable membrane and battens and re-tile to match, with about ${Math.round(pct * 100)}% new tiles; re-bed or renew the ridge${o.hips ? " and hips" : ""} with a dry fix system, new front fascia, eaves ventilation and gutter. ${o.h2g ? "Tied in with the new gable so the whole roof is watertight." : ""} Where the slope is over the new rooms it is insulated with rigid insulation boards to today's Building Regulations, so the warmth stays in.`.replace(/\s+/g, " ").trim(), S);
+}
+
+/** What this quote leaves out or to the client (its overrides), so the scope says only what is really priced. */
+function quoteSupply(ctx: Ctx, area = "Loft conversion") {
+  const ex = (key: string) => Object.entries(ctx.input.excluded ?? {}).some(([id, on]) => on && id.startsWith(`${area}::`) && id.split("::")[2] === key);
+  return { ex, client: (key: string) => ctx.input.clientSupply?.[`${area}::${key}`] === true, process: (name: string) => ctx.input.processes?.[`${area}::${name}`] };
+}
+
+/** The windows sentence: who supplies and who fits the roof windows and the dormer windows. */
+function windowsScope(ctx: Ctx, roof: number, dormer: number, windowKey: string, type: string, juliet: boolean) {
+  const sup = quoteSupply(ctx), parts: string[] = [], s = (n: number) => (n === 1 ? "" : "s");
+  if (roof > 0) {
+    const theirs = ["roof_window_uk08", "roof_window_pk08", "roof_window"].some(k => sup.client(k) || sup.ex(k)), fit = !sup.ex("labour:roof_window_fit");
+    parts.push(!fit ? `The ${roof} roof window${s(roof)} ${roof === 1 ? "is" : "are"} not in this price.` : theirs ? `Fit ${roof} roof window${s(roof)} with flashing kits – the window${s(roof)} supplied by you.` : `Supply and fit ${roof} roof window${s(roof)} with flashing kits.`);
+  }
+  if (dormer > 0) {
+    const ours = !sup.ex(windowKey) && !sup.client(windowKey), fit = !sup.ex("labour:window_fit");
+    parts.push(ours && fit ? `Supply and fit ${dormer} ${type} dormer window${s(dormer)}${juliet ? " and a Juliet balcony" : ""}.`
+      : fit ? `Fit ${dormer} dormer window${s(dormer)} supplied by you${juliet ? ", and a Juliet balcony" : ""}.`
+      : ours ? `Supply ${dormer} ${type} dormer window${s(dormer)} (fitting not in this price).`
+      : `The ${dormer} dormer window${s(dormer)} ${dormer === 1 ? "is" : "are"} not in this price – you choose the type (for example aluminium or timber) and we price ${dormer === 1 ? "it" : "them"} once chosen.`);
+  }
+  return parts.join(" ");
 }
 
 /** Changes to the existing roof: crown roof, cut back and re-tile, lead work, fire board near the boundary. */

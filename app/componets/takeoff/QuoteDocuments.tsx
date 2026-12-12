@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import type { QuoteRow } from "@/app/lib/takeoff/quote-format";
 
-import { longDate, type DocSection, type QuoteDocs } from "@/app/lib/takeoff/documents";
+import { DEPOSIT_DUE_DAYS, longDate, type DocSection, type QuoteDocs } from "@/app/lib/takeoff/documents";
 import type { QuoteLayout } from "@/app/lib/takeoff/quote-format";
 
 import { PACK_RENDER, packKinds, type PackKind } from "./ProjectPack";
@@ -278,7 +278,7 @@ function Contract({ d }: { d: QuoteDocs }) {
   const particulars: [string, string][] = [
     ["Contractor", `${co}${d.company.companyNo ? ` (company no. ${d.company.companyNo})` : ""}`], ["Client", d.client.name || "—"], ["Site", d.client.siteAddress || "—"],
     ["The works", `${d.title} – quotation ${d.reference}${d.version > 1 ? ` v${d.version}` : ""} dated ${longDate(d.issueDate)}`],
-    ["Contract sum", `${gbp(d.price.net)} + VAT = ${gbp(d.price.gross)}`], ["Deposit", deposit ? `${gbp(deposit.amount)} (${deposit.percent.toFixed(0)}%) – invoiced when we confirm your start date, payable within 7 days` : "—"],
+    ["Contract sum", `${gbp(d.price.net)} + VAT = ${gbp(d.price.gross)}`], ["Deposit", deposit ? `${gbp(deposit.amount)} (${deposit.percent.toFixed(0)}%) – invoiced when we confirm your start date, payable within ${DEPOSIT_DUE_DAYS} days` : "—"],
     ["Start", d.start ? (d.startProvisional ? `You choose your preferred date when you accept; we confirm it in writing. Provisionally ${longDate(d.start)} – the final date is agreed with you in writing and can be changed` : longDate(d.start)) : "To be confirmed in writing"], ["Completion", d.finish ? `On or around ${longDate(d.finish)} (${d.workingDays} working days)` : `About ${d.workingDays} working days after starting`],
     ["Payment terms", `Deposit 7 days, all other invoices ${d.paymentDays} days from invoice`], ["Late completion", "£250 off the price for each full week of delay caused by us (up to 10% of the contract sum)"], ["Agreements", "Everything written, confirmed or signed through our website client area is binding on both of us"], ["Working hours", d.workingHours || d.company.workingHours || "08:00–17:30 Monday to Friday"],
     ["Site manager", d.company.siteManager ? `${d.company.siteManager}${d.company.siteManagerPhone ? ` · ${d.company.siteManagerPhone}` : ""}` : "Named at the pre-start meeting"],

@@ -19,10 +19,14 @@ import { listProfessionals } from "@/app/lib/takeoff/professionals";
 import { buildDocuments, DEPOSIT_DUE_DAYS, INVOICE_DUE_DAYS } from "@/app/lib/takeoff/documents";
 import { companyProfile } from "@/app/lib/takeoff/prices.server";
 
+/** What the client sees for a quote event: never the office note typed when an update was saved. */
+const clientMessage = (kind: string, message: string) => (kind === "UPDATED_AFTER_SEND" ? "Your quote was updated – please look at the latest version." : message);
+
 /**
  * The client's quote / project page, exactly as the client sees it. Used by the client's own page and by the office's
  * "View as client" (adminPreview: nothing can be changed, and nothing is marked as read for the client).
  */
+
 export async function clientPortalView({ id, email, tab, givenName, adminPreview = false }: { id: string; email: string; tab?: string; givenName?: string | null; adminPreview?: boolean }) {
   const db = prismaDb(prisma);
   if (!(await storageReady(db))) return null;
@@ -54,8 +58,9 @@ export async function clientPortalView({ id, email, tab, givenName, adminPreview
     id, reference: q.quote.reference, status: q.quote.status, version: q.version.version, customer,
     property: input.property, siteAddress: q.quote.siteAddress, clientName: q.quote.clientName,
     choiceFields, acceptedName: q.quote.acceptedName, acceptedAt: q.quote.acceptedAt ? new Date(q.quote.acceptedAt).toISOString() : null,
-    notices: q.unseen.map(u => ({ message: u.message, at: new Date(u.createdAt).toISOString() })),
-    history: q.updates.map(u => ({ kind: u.kind, message: u.message, at: new Date(u.createdAt).toISOString() })),
+    // The note typed when saving is for the office only: the client just sees that the quote was updated.
+    notices: q.unseen.map(u => ({ message: clientMessage(u.kind, u.message), at: new Date(u.createdAt).toISOString() })),
+    history: q.updates.map(u => ({ kind: u.kind, message: clientMessage(u.kind, u.message), at: new Date(u.createdAt).toISOString() })),
   };
   // Plans & documents: what we shared plus what the client uploaded (before and after accepting).
   const docView = (d: Awaited<ReturnType<typeof listDocuments>>[number]): ClientDocumentView => ({ id: d.id, title: d.title, category: d.category, categoryLabel: docCategoryLabel(d.category), url: d.url, fileName: d.fileName,

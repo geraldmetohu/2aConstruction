@@ -211,7 +211,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
       {dirty && !accepted && (
         <div className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-center gap-2 border-t border-amber-300 bg-amber-50/95 px-3 py-2 shadow-lg backdrop-blur print:hidden">
           <span className="text-sm font-semibold text-amber-900">Unsaved changes{saved ? ` to version ${saved.version}` : ""}</span>
-          <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (required)" : "Note (optional)"} className="w-full max-w-xs rounded-full border bg-white px-4 py-1.5 text-sm" />
+          <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (only you see this)" : "Note (optional)"} className="w-full max-w-xs rounded-full border bg-white px-4 py-1.5 text-sm" />
           <button disabled={!storage || !!saving || (saved ? reason.trim().length < 3 : false)} onClick={save} className={`${btn} ${sent ? "bg-amber-500 text-neutral-950" : "bg-neutral-950 text-white"}`}>
             <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? (emailUpdate ? "Save & email client" : "Save (no email)") : "Save draft"}</button>
           {sent && <label className="flex items-center gap-1.5 text-xs text-amber-900"><input type="checkbox" className="h-4 w-4 accent-amber-600" checked={emailUpdate} onChange={e => setEmailUpdate(e.target.checked)} />Email the client about this update</label>}
@@ -225,9 +225,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
           <p className="mt-1 text-xs text-neutral-500">{saved ? (sent ? "Sent to the client. Saving changes creates a new version and the client is told in their portal." : accepted ? "Accepted by the client – read only." : "Draft – only you can see it. Change anything, save as often as you like, then send it to the client.") : "Fill in the steps on the left. Saving keeps it as a draft – the client sees nothing until you send it."}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {(saved || dirty) && !accepted && <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (required)" : "Note (optional)"} className="w-full rounded-full border px-4 py-2 text-sm sm:w-56" />}
+          {(saved || dirty) && !accepted && <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (only you see this)" : "Note (optional)"} className="w-full rounded-full border px-4 py-2 text-sm sm:w-56" />}
           {!accepted && <button disabled={!storage || !!saving || (saved ? !dirty || reason.trim().length < 3 : false)} onClick={save} className={`${btn} ${sent ? "bg-amber-500 text-neutral-950" : "bg-neutral-950 text-white"}`} title={storage ? "" : "Needs the new database tables"}>
-            <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? "Save & notify client" : "Save draft"}</button>}
+            <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? (emailUpdate ? "Save & email client" : "Save (no email)") : "Save draft"}</button>}
           {saved && saved.status === "DRAFT" && <button disabled={dirty || !!saving} onClick={() => setSendBox(true)} className={`${btn} border border-amber-500 text-amber-700`} title={dirty ? "Save first" : ""}><Send className="h-4 w-4" />{saving === "send" ? "Sending…" : "Send to client"}</button>}
           {sendBox && saved && (
             <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={() => setSendBox(false)}>

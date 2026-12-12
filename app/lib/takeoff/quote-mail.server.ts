@@ -46,7 +46,7 @@ export function emailQuoteUpdated(q: { quoteId: string; reference: string; clien
     subject: `Your quotation has been updated (${q.reference})`,
     ...brandEmail({
       heading: `Hi ${first(q.clientName)}, we've updated your quotation`,
-      paragraphs: [`What changed: ${q.reason}`, "Please have a look at the latest version in your client area before accepting."],
+      paragraphs: ["We have updated your quotation. Please have a look at the latest version in your client area before accepting."],
       button: { label: "See the updated quote", url: link(q.quoteId) },
       footnote: `Reference ${q.reference}.`,
     }),

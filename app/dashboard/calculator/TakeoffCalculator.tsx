@@ -527,7 +527,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 .map(([k, name, Icon]) => <button key={k} onClick={() => setTab(k)} className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 ${tab === k ? "bg-white shadow" : "text-neutral-600"}`}><Icon className="h-4 w-4 shrink-0" /><span className="truncate">{name}</span></button>)}
             </nav>
 
-            {tab === "breakdown" && <><PriceSummary result={result} /><Breakdown groupBy={groupBy} onGroupBy={setGroupBy} result={result} input={input} rates={rates} editPrice={editPrice} chooseMaterial={chooseMaterial} setClientSupply={setClientSupply} setExcluded={setExcluded} setBasis={setBasis} setDays={setDays} setProcess={setProcess} /></>}
+            {tab === "breakdown" && <><PriceSummary result={result} /><Breakdown groupBy={groupBy} onGroupBy={setGroupBy} result={result} input={input} rates={rates} editPrice={editPrice} editQty={editQty} chooseMaterial={chooseMaterial} setClientSupply={setClientSupply} setExcluded={setExcluded} setBasis={setBasis} setDays={setDays} setProcess={setProcess} /></>}
             {tab === "trades" && <Trades result={result} />}
             {tab === "programme" && <Programme result={result} input={input} setStageDays={setStageDays} setTerms={setTerms} />}
             {tab === "choices" && <Choices result={result} />}
@@ -700,7 +700,7 @@ function PriceSummary({ result }: { result: TakeoffResult }) {
   );
 }
 
-function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientSupply, setExcluded, setBasis, setDays, setProcess, groupBy = "area", onGroupBy }: { result: TakeoffResult; input: TakeoffInput; rates: RateBook; editPrice: (k: string, v: number | null) => void; chooseMaterial: (mk: string, key: string | null) => void; setClientSupply: (mk: string, on: boolean, byDefault: boolean) => void; setBasis?: (key: string, b: "UNIT" | "DAY" | null) => void; setDays?: (lineId: string, v: number | null) => void; setProcess?: (key: string, v: "OUT" | "LABOUR_ONLY" | null) => void; setExcluded: (id: string | string[], off: boolean) => void; groupBy?: "area" | "process"; onGroupBy?: (g: "area" | "process") => void }) {
+function Breakdown({ result, input, rates, editPrice, editQty, chooseMaterial, setClientSupply, setExcluded, setBasis, setDays, setProcess, groupBy = "area", onGroupBy }: { result: TakeoffResult; input: TakeoffInput; rates: RateBook; editPrice: (k: string, v: number | null) => void; editQty?: (lineId: string, v: number | null) => void; chooseMaterial: (mk: string, key: string | null) => void; setClientSupply: (mk: string, on: boolean, byDefault: boolean) => void; setBasis?: (key: string, b: "UNIT" | "DAY" | null) => void; setDays?: (lineId: string, v: number | null) => void; setProcess?: (key: string, v: "OUT" | "LABOUR_ONLY" | null) => void; setExcluded: (id: string | string[], off: boolean) => void; groupBy?: "area" | "process"; onGroupBy?: (g: "area" | "process") => void }) {
   const t = result.totals, c = input.commercial;
   // In order of work: site set-up, then first fix, then second fix; stages in programme order inside each.
   const stageOrder = new Map(result.stages.map((s, i) => [s.stage, i]));
@@ -766,7 +766,7 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
                             </div>
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right">{mm || l.excluded || l.customId ? `${mm ? mm.quantity : l.quantity} ${l.unit}` : <QtyInput value={l.quantity} unit={l.unit} edited={input.qtyEdits?.[l.lineId] !== undefined} onChange={v => editQty(l.lineId, v)} />}</td>
+                        <td className="whitespace-nowrap px-2 py-2 text-right">{mm || l.excluded || l.customId || !editQty ? `${mm ? mm.quantity : l.quantity} ${l.unit}` : <QtyInput value={l.quantity} unit={l.unit} edited={input.qtyEdits?.[l.lineId] !== undefined} onChange={v => editQty?.(l.lineId, v)} />}</td>
                         <td className="px-2 py-2">
                           <PriceInput value={l.unitPrice} edited={input.priceEdits[l.rateKey] !== undefined} onChange={v => editPrice(l.rateKey, v)} />
                           <span title={l.sourceLabel} className={`mt-1 inline-block rounded px-1.5 text-[10px] font-semibold ${sourceTone[l.source]}`}>{l.sourceLabel ?? priceSourceLabels[l.source]}</span>

@@ -606,7 +606,7 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "We may use specialist sub-contractors (for example scaffolding, steel fabrication, plastering, specialist installers) but remain responsible for their work. Neither of us may transfer this contract to anyone else without the other's written agreement.",
       `Notices under this contract must be in writing and sent to the addresses or email addresses in the contract particulars${co.email ? ` (ours: ${co.email})` : ""}.`,
       "This contract (with the documents in clause 3) is the whole agreement between us. Changes must be agreed in writing. If any part is found unenforceable, the rest remains in force.",
-      "Accepting the quote on the Website by typing your full name, signing and ticking the acceptance box has the same effect as signing this contract on paper.",
+      "You sign the quotation and this contract separately on the Website, with your typed full name and your signature – drawn on the screen, typed as your name and surname, or uploaded as a photo of your signature. Each has the same effect as signing on paper. Both must be signed before we confirm the start date and send the deposit invoice.",
       "If either of us does not enforce a right straight away, that does not mean we have given it up. Clauses that by their nature should last after the Works are finished (payment, the warranty, liability, data and disputes) continue to apply.",
       "Only you and we have rights under this contract; nobody else can enforce it under the Contracts (Rights of Third Parties) Act 1999, except a later owner of the property for the warranty as the warranty document says.",
     ] },

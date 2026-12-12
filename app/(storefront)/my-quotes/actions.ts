@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { recordConsent } from "@/app/lib/marketing/contacts";
-import { saveAcceptanceSignature, signaturesReady, validSignatureImage } from "@/app/lib/takeoff/acceptance-signature";
+import { saveAcceptanceSignature, signatureDetailsReady, signaturesReady, validSignatureImage } from "@/app/lib/takeoff/acceptance-signature";
 import { getAuthSession } from "@/app/lib/auth/session.server";
 import { z } from "zod";
 import { prisma } from "@/app/lib/db";
@@ -96,11 +96,14 @@ export async function confirmChoices(quoteId: string, version: number, raw: unkn
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }
 
-export async function acceptClientQuote(quoteId: string, version: number, fullName: string, agreed: boolean, preferredStart = "", signature = "", newsOptIn = false) {
+export async function acceptClientQuote(quoteId: string, version: number, fullName: string, agreed: boolean, preferredStart = "", signature = "", newsOptIn = false, signedContract = false, method: string = "DRAWN") {
   try {
-    if (!agreed) throw new StoreError("Please tick the box to confirm you accept the quote and its terms.");
+    // Both the quotation and the contract must be signed before the quote is accepted (and any invoice is raised).
+    if (!agreed) throw new StoreError("Please tick the box to sign the quotation.");
+    if (!signedContract) throw new StoreError("Please tick the box to sign the contract.");
+    const how = z.enum(["DRAWN", "TYPED", "UPLOADED"]).catch("DRAWN").parse(method);
     const sigOn = await signaturesReady(prismaDb(prisma));
-    if (sigOn && !validSignatureImage(signature)) throw new StoreError("Please sign in the box with your finger or mouse.");
+    if (sigOn && !validSignatureImage(signature)) throw new StoreError("Please add your signature – draw it, type your name and surname, or upload a photo of it.");
     const name = z.string().trim().min(3).max(120).parse(fullName);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
     // The client must say when they would like to start; we confirm the date, then send the deposit invoice.
@@ -114,8 +117,11 @@ export async function acceptClientQuote(quoteId: string, version: number, fullNa
     // The drawn signature, with when, where from and on what device – evidence of the online contract.
     if (sigOn) {
       const h = await headers();
-      await saveAcceptanceSignature(d, { quoteId: id, version, signedName: name, email, image: signature, ip: (h.get("x-forwarded-for") ?? "").split(",")[0].trim(), userAgent: h.get("user-agent") ?? "" })
-        .catch(e => console.error("[accept] signature", e));
+      const sig = { quoteId: id, version, signedName: name, email, image: signature, ip: (h.get("x-forwarded-for") ?? "").split(",")[0].trim(), userAgent: h.get("user-agent") ?? "", method: how };
+      // One record for each document signed: the quotation, then the contract.
+      const separate = await signatureDetailsReady(d);
+      for (const document of separate ? (["QUOTE", "CONTRACT"] as const) : (["QUOTE_AND_CONTRACT"] as const))
+        await saveAcceptanceSignature(d, { ...sig, document }).catch(e => console.error("[accept] signature", e));
     }
     // The start date they would like; we confirm the actual date. Skipped quietly if the portal tables aren't set up yet.
     if (start) await (async () => { if (await jobsReady(d) && await portalReady(d)) await setRequestedStart(d, id, start, email); })().catch(e => console.error("[accept] requested start", e));

@@ -9,7 +9,7 @@ import type { CustomerTakeoff } from "@/app/lib/takeoff/engine";
 import type { TakeoffInput } from "@/app/lib/takeoff/schema";
 import { phaseLabels } from "@/app/lib/takeoff/types";
 import { acceptClientQuote, confirmChoices, previewChoices } from "./actions";
-import { SignaturePad } from "@/app/componets/SignaturePad";
+import { SignatureChooser, type SignatureMethod } from "@/app/componets/SignatureChooser";
 
 export type ChoiceField = { scope: "room" | "package"; id: string; area: string; key: string; label: string; value: string; type: "select" | "text"; options: [string, string][] };
 const gbp = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -48,8 +48,10 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
   async function confirm() { if (previewOnly()) return; setBusy(true); const r = await confirmChoices(id, version, payload()); setBusy(false); setMsg(r.ok ? { ok: true, text: "Thank you – your choices are saved and the quote has been updated." } : { ok: false, text: r.message }); setPreview(null); router.refresh(); }
   const [start, setStart] = useState("");
   const [signature, setSignature] = useState("");
+  const [sigMethod, setSigMethod] = useState<SignatureMethod>("DRAWN");
+  const [signContract, setSignContract] = useState(false);
   const [news, setNews] = useState(false);
-  async function accept() { if (previewOnly()) return; setBusy(true); const r = await acceptClientQuote(id, version, name, agree, start, signature, news); setBusy(false); setMsg(r.ok ? { ok: true, text: "Thank you – you have accepted the quote. We'll confirm your start date shortly, then send you the deposit invoice." } : { ok: false, text: r.message }); router.refresh(); }
+  async function accept() { if (previewOnly()) return; setBusy(true); const r = await acceptClientQuote(id, version, name, agree, start, signature, news, signContract, sigMethod); setBusy(false); setMsg(r.ok ? { ok: true, text: "Thank you – you have accepted the quote. We'll confirm your start date shortly, then send you the deposit invoice." } : { ok: false, text: r.message }); router.refresh(); }
 
   const card = "rounded-2xl border border-[#071a33]/10 bg-white p-5 sm:p-6";
   const h2 = "text-lg font-semibold tracking-[-0.01em] text-[#071a33]";
@@ -163,16 +165,20 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
           <div className="p-5 sm:p-7">
             <div className="flex items-start gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#f5b400] text-sm font-bold text-[#071a33]">3</span>
               <div><h2 className="text-xl font-semibold">Happy with everything? Accept online.</h2>
-                <p className="mt-1 text-sm text-white/70">You&apos;re accepting version {version} for <strong className="text-white">{gbp(c.gross)}</strong> inc. VAT. Typing your name and signing below signs the contract online. Choose the date you&apos;d like us to start: we confirm it in writing (or suggest the nearest date we can do), and then send you the deposit invoice.</p></div></div>
+                <p className="mt-1 text-sm text-white/70">You&apos;re accepting version {version} for <strong className="text-white">{gbp(c.gross)}</strong> inc. VAT. You sign the quotation and the contract below – draw your signature, type your name and surname, or upload a photo of it. Choose the date you&apos;d like us to start: we confirm it in writing (or suggest the nearest date we can do), and then send you the deposit invoice.</p></div></div>
             <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
               <label className="block text-sm font-medium text-white/80">Your full name (your signature)<input autoComplete="name" className="mt-1.5 block w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 font-serif text-lg italic text-white placeholder:text-white/40 focus:border-[#f5b400] focus:outline-none" value={name} onChange={e => setName(e.target.value)} /></label>
               <label className="block text-sm font-medium text-white/80">Preferred start date *<input type="date" required min={new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())} className="mt-1.5 block w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-white [color-scheme:dark] focus:border-[#f5b400] focus:outline-none" value={start} onChange={e => setStart(e.target.value)} /></label>
               
             </div>
-            <div className="mt-4 max-w-xl"><p className="mb-1.5 text-sm font-medium text-white/80">Your signature</p><SignaturePad dark onChange={setSignature} label="Sign here with your finger or mouse" /></div>
-            <label className="mt-4 flex items-start gap-3 text-sm text-white/80"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#f5b400]" checked={agree} onChange={e => setAgree(e.target.checked)} />I have read and accept the quotation, the contract terms, the payment schedule and the warranty in “Your documents”, and I agree that what we confirm and sign through this website is binding.</label>
+            <div className="mt-4 max-w-xl"><p className="mb-1.5 text-sm font-medium text-white/80">Your signature – draw it, type your name and surname, or upload a photo of it</p>
+              <SignatureChooser dark name={name} onChange={(png, m) => { setSignature(png); setSigMethod(m); }} /></div>
+            <p className="mt-5 text-sm font-semibold text-white">Sign both documents</p>
+            <label className="mt-2 flex items-start gap-3 text-sm text-white/80"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#f5b400]" checked={agree} onChange={e => setAgree(e.target.checked)} /><span><strong className="text-white">I sign the quotation</strong> (version {version}, {gbp(c.gross)} inc. VAT) with the signature above.</span></label>
+            <label className="mt-2 flex items-start gap-3 text-sm text-white/80"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#f5b400]" checked={signContract} onChange={e => setSignContract(e.target.checked)} /><span><strong className="text-white">I sign the contract</strong> – I have read the contract terms, the payment schedule and the warranty in “Your documents”, and I agree that what we confirm and sign through this website is binding.</span></label>
+            <p className="mt-2 text-xs text-white/50">Both are needed before we can confirm your start date and send the deposit invoice.</p>
             <label className="mt-2 flex items-start gap-3 text-sm text-white/60"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#f5b400]" checked={news} onChange={e => setNews(e.target.checked)} />Optional: send me occasional news and offers. I can unsubscribe at any time.</label>
-            <div className="mt-5"><button disabled={busy || changed || !agree || !signature || !start || name.trim().length < 3} onClick={accept} className="inline-flex w-full items-center sm:w-auto justify-center gap-2 rounded-xl bg-[#f5b400] px-6 py-3 text-sm font-bold text-[#071a33] transition-colors hover:bg-white disabled:opacity-40" title={changed ? "Confirm or reset your choices first" : !start ? "Choose your preferred start date first" : !signature ? "Sign in the box first" : !agree ? "Tick the box first" : ""}><Check className="h-4 w-4" />Accept quote</button></div>
+            <div className="mt-5"><button disabled={busy || changed || !agree || !signContract || !signature || !start || name.trim().length < 3} onClick={accept} className="inline-flex w-full items-center sm:w-auto justify-center gap-2 rounded-xl bg-[#f5b400] px-6 py-3 text-sm font-bold text-[#071a33] transition-colors hover:bg-white disabled:opacity-40" title={changed ? "Confirm or reset your choices first" : !start ? "Choose your preferred start date first" : !signature ? "Add your signature first" : !agree || !signContract ? "Sign both the quotation and the contract" : ""}><Check className="h-4 w-4" />Sign &amp; accept</button></div>
             {changed && <p className="mt-3 text-xs text-[#f5b400]">You&apos;ve changed some choices – confirm them above first so you accept the right price.</p>}
           </div>
         </section>

@@ -1,4 +1,6 @@
 import "server-only";
+import { getSetting } from "@/app/lib/settings/app-settings";
+import type { DocEdits } from "./documents";
 import { prisma } from "@/app/lib/db";
 import { catalogueCodeFor, defaultRateBook, mergeRateBook } from "./ratebook";
 import { cache } from "react";
@@ -124,13 +126,24 @@ export async function readCommercialDefaults(now = new Date()) {
 /** Company details for documents: defaults → the latest saved set (Company & documents page). */
 // Read once per request (pages that show many jobs call it for each), and only the company part of the set.
 export const companyProfile = cache(async (): Promise<{ company: CompanyProfile; version: number }> => {
+  let out: { company: CompanyProfile; version: number } = { company: defaultCompany, version: 0 };
   try {
     const db = prismaDb(prisma);
     if (await storageReady(db)) {
       const set = await latestCompanySettings(db);
       // Bank details, company numbers and signatures are stored encrypted – decrypted here, on the server only.
-      if (set) return { company: companyFromOverrides(openRawCompany(set.company)), version: set.version };
+      if (set) out = { company: companyFromOverrides(openRawCompany(set.company)), version: set.version };
     }
   } catch { /* storage not set up yet */ }
-  return { company: defaultCompany, version: 0 };
+  // The office's own document wording (Document wording page).
+  const docEdits = await loadDocEdits().catch(() => undefined);
+  return docEdits ? { ...out, company: { ...out.company, docEdits } } : out;
 });
+
+/** The office's document wording by type of project, saved on the Document wording page. */
+export async function loadDocEdits(): Promise<DocEdits | undefined> {
+  const raw = await getSetting(prismaDb(prisma), DOC_EDITS_KEY);
+  if (!raw) return undefined;
+  try { return JSON.parse(raw) as DocEdits; } catch { return undefined; }
+}
+export const DOC_EDITS_KEY = "document-edits";

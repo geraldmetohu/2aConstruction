@@ -31,7 +31,8 @@ export const companySchema = z.object({
   signatories: z.array(signatorySchema).max(12).default([]),
   defaultSignatory: t(40),
 });
-export type CompanyProfile = z.output<typeof companySchema>;
+/** The office's own document wording rides along with the company details (stored separately, never in the company form). */
+export type CompanyProfile = z.output<typeof companySchema> & { docEdits?: import("./documents").DocEdits };
 
 /** Known details from the website; the rest are filled in on the Company & documents page. */
 /** Another firm's copy of the app starts with just its name – the rest is filled in on Company settings. */

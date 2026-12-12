@@ -46,6 +46,56 @@ const BANK_HOLIDAYS = new Set([
   "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26",
 ]);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+// ---------------------------------------------------------------- The office's own wording, by type of project
+/** Documents the office can edit on the Document wording page. */
+export const EDITABLE_DOCS = [["contract", "Contract"], ["guarantee", "10-year warranty"], ["cpp", "Construction phase plan"]] as const;
+export type EditableDoc = (typeof EDITABLE_DOCS)[number][0];
+/** A changed section: hidden, or its points replaced (placeholders like {client} are filled per quote). */
+export interface DocSectionEdit { hide?: boolean; items?: string[] }
+export interface DocEditSet { sections?: Record<string, DocSectionEdit>; extra?: { title: string; items: string[] }[] }
+/** By type of project ("ALL" for every project, or a project such as "loft" or "extension"), then by document. */
+export type DocEdits = Record<string, Partial<Record<EditableDoc, DocEditSet>>>;
+/** Types of project for the wording: every project, plus the projects on this quote (and "rooms" for room-by-room work). */
+export function projectTypesOf(input: TakeoffInput): string[] {
+  const types = Object.entries(input.packages ?? {}).filter(([, p]) => p?.enabled).map(([k]) => k.split("#")[0]);
+  if (input.rooms?.length) types.push("rooms");
+  return ["ALL", ...new Set(types)];
+}
+/** Placeholders the office can use in its own wording, filled for each quote. */
+export const DOC_PLACEHOLDERS: [string, string][] = [
+  ["{client}", "Client's name"], ["{site}", "Site address"], ["{contractor}", "Our company name"], ["{reference}", "Quote reference"],
+  ["{price}", "Contract price inc VAT"], ["{start}", "Start date"], ["{finish}", "Completion date"], ["{days}", "Working days"],
+  ["{website}", "Our website"], ["{hours}", "Working hours"],
+];
+const heading = (h: string) => h.replace(/^\d+\.\s*/, "").trim();
+/** Apply the office's wording: every-project edits first, then each project type on the quote; numbered documents are re-numbered. */
+export function applyDocEdits(sections: DocSection[], doc: EditableDoc, edits: DocEdits | undefined, types: string[], vars: Record<string, string>): DocSection[] {
+  if (!edits) return sections;
+  const sets = types.map(t => edits[t]?.[doc]).filter(Boolean) as DocEditSet[];
+  if (!sets.length) return sections;
+  const fill = (x: string) => x.replace(/\{(\w+)\}/g, (m, k) => vars[`{${k}}`] ?? m);
+  const numbered = sections.some(s => /^\d+\.\s/.test(s.heading));
+  let out = sections.map(s => ({ ...s }));
+  for (const set of sets) {
+    out = out.flatMap(s => {
+      const e = set.sections?.[heading(s.heading)];
+      if (!e) return [s];
+      if (e.hide) return [];
+      return [e.items ? { ...s, items: e.items.map(fill), paragraphs: undefined } : s];
+    });
+    for (const x of set.extra ?? []) if (x.title.trim() && x.items.length) out.push({ heading: x.title.trim(), items: x.items.map(fill) });
+  }
+  return numbered ? out.map((s, i) => ({ ...s, heading: `${i + 1}. ${heading(s.heading)}` })) : out;
+}
+
+/** Working hours for documents: the company's, with Saturday 08:00–13:00 when the job works Saturdays. */
+export function workingHoursText(co: { workingHours?: string }, t: { workSaturdays?: boolean }) {
+  const sat = t.workSaturdays !== false;
+  const base = (co.workingHours || "").trim();
+  if (!base) return sat ? "08:00–17:30 Monday to Friday and 08:00–13:00 on Saturdays" : "08:00–17:30 Monday to Friday";
+  if (!sat) return base.replace(/,?\s*(and\s*)?[^,]*Saturdays?[^,]*/i, "").trim() || "08:00–17:30 Monday to Friday";
+  return /saturday/i.test(base) ? base : `${base} and 08:00–13:00 on Saturdays`;
+}
 /** Never Sundays or bank holidays; Saturdays only when the job works Saturdays. */
 const isWorkingDay = (d: Date, saturdays = false) => d.getUTCDay() !== 0 && (saturdays || d.getUTCDay() !== 6) && !BANK_HOLIDAYS.has(iso(d));
 /** The date of working day `n` (0 = start date or next working day). */
@@ -70,6 +120,8 @@ export interface DocSection { heading: string; paragraphs?: string[]; items?: st
 
 export interface QuoteDocs {
   company: CompanyProfile; client: DocParty; reference: string; version: number; issueDate: string; validUntil: string; title: string;
+  /** Working hours for this job (Saturday 08:00–13:00 when it works Saturdays). */
+  workingHours?: string;
   /** Covering letter: greeting and opening paragraphs (the admin's own wording when given). */
   letter: { greeting: string; paragraphs: string[] };
   /** Scope & price table in the chosen format; missing on versions saved before formats existed. */
@@ -148,7 +200,7 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
   if (input.rooms.length) works.push(`works to ${input.rooms.length} room${input.rooms.length > 1 ? "s" : ""}: ${input.rooms.map(r => `${r.name} (${label(roomTypeOptions, r.type).toLowerCase()}, ${r.length} × ${r.width} m)`).join(", ")}`);
   if (input.customItems.length) works.push(input.customItems.length === 1 ? input.customItems[0].title.toLowerCase() : `${input.customItems.length} further items of work listed in the scope`);
   if (works.length) out.push(`We will carry out ${works.length > 1 ? `${works.slice(0, -1).join("; ")}; and ${works[works.length - 1]}` : works[0]}.`);
-  out.push(`The work takes about ${c.programme.workingDays} working days (≈ ${c.programme.weeks} weeks) on site${c.programme.bufferDays ? `, including ${c.programme.bufferDays} days of extra time at the end for weather, inspections and deliveries` : ""}. We work ${c.programme.daysPerWeek === 6 ? "Monday to Saturday" : "Monday to Friday"} – never on Sundays or bank holidays. All work is carried out by our own trades and approved specialists, to current Building Regulations and British Standards, with the site kept safe, clean and protected throughout.`);
+  out.push(`The work takes about ${c.programme.workingDays} working days (≈ ${c.programme.weeks} weeks) on site${c.programme.bufferDays ? `, including ${c.programme.bufferDays} days of extra time at the end for weather, inspections and deliveries` : ""}. We work ${c.programme.daysPerWeek === 6 ? "Monday to Friday 08:00–17:30 and Saturdays 08:00–13:00" : "Monday to Friday 08:00–17:30"} – never on Sundays or bank holidays. All work is carried out by our own trades and approved specialists, to current Building Regulations and British Standards, with the site kept safe, clean and protected throughout.`);
   return out;
 }
 
@@ -380,7 +432,7 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
   const name = co.registeredName || co.name;
   const contractor = `${name}${co.companyNo ? ` (company no. ${co.companyNo})` : ""}${co.address ? `, ${co.address}` : ""}`;
   const pounds = (x: number) => `£${x.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const hours = co.workingHours || "08:00–17:30 Monday to Friday";
+  const hours = workingHoursText(co, input.terms);
   const manager = co.siteManager ? `${co.siteManager}${co.siteManagerPhone ? ` (${co.siteManagerPhone})` : ""}` : "your site manager";
   const occupied = input.property.occupancy === "OCCUPIED";
   const sections: (Omit<DocSection, "heading"> & { title: string })[] = [
@@ -388,7 +440,7 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       `We are the contractor you appoint, not an agent or introducer: we carry out and manage the Works ourselves, with our own team and with specialist sub-contractors that we choose, supervise and remain fully responsible for. You pay us, and only us, for the Works.`] },
     { title: "Definitions", items: [
       '"Works" means the work described in the quotation and any agreed variations. "Quotation" means the quotation referred to in the contract particulars, including its scope of works, programme, payment schedule, client supplies, exclusions and assumptions.',
-      '"Working day" means Monday to Friday, excluding bank holidays in England and the period between Christmas Eve and New Year\'s Day inclusive.',
+      input.terms.workSaturdays !== false ? '"Working day" means Monday to Saturday (Saturdays 08:00–13:00), excluding Sundays, bank holidays in England and the period between Christmas Eve and New Year\'s Day inclusive.' : '"Working day" means Monday to Friday, excluding bank holidays in England and the period between Christmas Eve and New Year\'s Day inclusive.',
       '"Practical completion" means the Works are finished apart from minor items (snags) that do not stop you using the area for its intended purpose.',
       '"Variation" means any change to the Works, their specification, sequence or timing that is agreed in writing after this contract is made.',
       '"Provisional sum" means an allowance in the price for work or fees whose exact cost cannot be known in advance; it is adjusted to the actual cost.',
@@ -459,9 +511,14 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "We may stop work at any time if it is unsafe to continue; this is not a breach of contract.",
     ] },
     { title: "Approvals, Building Regulations and the Party Wall Act", items: [
-      "Unless the quotation says we will, you are responsible for obtaining planning permission, listed building or conservation area consent, freeholder or landlord consent, and any covenants approvals before we start.",
-      "Where the quotation includes it, we will make the building regulations application or use a competent person scheme, arrange inspections, and give you the completion certificate and the electrical, gas, FENSA, MCS and other certificates at the end.",
-      "If the Works come under the Party Wall etc. Act 1996, notices must be served and any awards agreed before the notifiable work starts. Surveyors' fees are a provisional sum unless stated otherwise.",
+      t.planning === "HOUSEHOLDER" ? "The Works need planning permission through a householder planning application. You, as the owner, are the applicant: the application is made in your name (by you or your architect or designer), and planning permission – with any conditions that must be met before work starts – must be granted before we start. We will build to the approved drawings and conditions, and we are happy to help with information you need for the application."
+        : t.planning === "PRIOR_APPROVAL" ? "The Works need prior approval from the local authority (larger home extension). You, as the owner, are the applicant, and approval must be given before we start. We will build to the approved drawings and are happy to help with information you need."
+        : t.planning === "LDC" ? "The Works are to be confirmed as lawful through a lawful development certificate. You, as the owner, are the applicant. We recommend the certificate is granted before we start; we will build to the drawings it covers."
+        : "You, as the owner, are responsible for any planning permission the Works need (a planning application, prior approval or lawful development certificate) and it must be in place before we start. We will build to the approved drawings and any conditions.",
+      "You are also responsible for any listed building or conservation area consent, freeholder or landlord consent, and approvals needed under covenants, before we start.",
+      "Building Regulations: you, as the owner, make the building regulations application (full plans or building notice) to Building Control or an approved inspector, with our help when needed – we will provide drawings, specifications, calculations and information about our work, and attend site inspections. Building Control fees are paid by you unless the quotation includes them as a provisional sum. Where work can be self-certified through a competent person scheme (for example electrics, heating, windows), we arrange it. At the end we give you the electrical, gas, FENSA, MCS and other certificates for our work, so that Building Control can issue the completion certificate.",
+      "Party walls: if the Works come under the Party Wall etc. Act 1996, you, as the owner, serve the party wall notices on your neighbours (yourself or through a party wall surveyor) in good time, and any awards must be agreed before the notifiable work starts. We will give you the drawings and method information the notices and surveyors need, and we work to the award. Surveyors' fees are paid by you unless the quotation includes them as a provisional sum.",
+      "Delay caused by waiting for planning permission, Building Control approval or party wall agreements extends the programme.",
     ] },
     { title: "Design and specification", items: [
       "Where drawings or a structural design are provided by you or your designer, you are responsible for their accuracy; we will build to them and tell you of any error we notice.",
@@ -477,7 +534,6 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "Make decisions and approvals in good time when we ask for them – through the Website where you can.",
       "Do not give instructions directly to our team or sub-contractors; please speak to the site manager or use the Website, so that everything is recorded.",
       "Do not bring in other contractors to work in our work areas during the Works without agreeing it with us first. We are not responsible for their work, or for damage or delay they cause.",
-      "Do not offer work directly to our employees or sub-contractors on this or any other job during the Works and for 6 months after completion, without our written agreement.",
       "Treat our team with respect. We may withdraw our team from site if they are threatened or abused, and the programme will be extended.",
       "Items you supply are your responsibility: their quality, specification, delivery and any manufacturer's warranty. If they arrive late, damaged or wrong, any extra work, waiting time or return visits are a variation.",
     ] },
@@ -614,7 +670,7 @@ function cpp(d: Pick<QuoteDocs, "company" | "client" | "reference" | "start" | "
       "Gas emergency: 0800 111 999 · Power cut: 105 · Water: your water company's emergency line",
     ] },
     { heading: "3. Site rules", items: [
-      `Working hours: ${co.workingHours || "08:00–17:30 Mon–Fri"}. No noisy work outside these hours.`,
+      `Working hours: ${workingHoursText(co, input.terms)}. No noisy work outside these hours.`,
       "Everyone working on site receives a site induction and signs the induction register before starting.",
       "PPE: safety boots and hi-vis at all times; hard hats outside and below work at height; other PPE as the method statements require.",
       "No alcohol or drugs; no smoking or vaping in the house or on scaffolds.",
@@ -697,6 +753,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
   };
   const base = {
     company, client, reference: a.reference, version: a.version, issueDate: a.issueDate, validUntil: addDays(a.issueDate, t.validityDays), title, letter, layout,
+    workingHours: workingHoursText(company, t),
     description: describe(input, c), programme: rows, workingDays: c.programme.workingDays, weeks: c.programme.weeks, daysPerWeek: sat ? 6 : 5, start, finish, startProvisional, signer: a.signer, clientSigned: a.clientSigned,
     scope: scopeByStage(c, rows),
     price: { areas: c.areas, phases: c.phases.map(p => ({ label: phaseLabels[p.phase], total: p.total })), net: c.net, vat: c.vat, gross: c.gross, scaffolding: c.scaffolding.included, discount: c.discount, vatBreakdown: c.vatBreakdown },
@@ -723,9 +780,17 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
   const acts = (c.activities?.length ? c.activities : ORDER) as ActivityId[];
   const hazardActs = new Map<HazardId, string[]>();
   for (const id of acts) for (const h of ACTIVITIES[id].hazards) hazardActs.set(h, [...(hazardActs.get(h) ?? []), ACTIVITIES[id].title]);
+  // The office's own wording for this type of project (Document wording page), with placeholders filled in.
+  const types = projectTypesOf(input);
+  const vars: Record<string, string> = {
+    "{client}": client.name || "the client", "{site}": client.siteAddress || "the site", "{contractor}": company.registeredName || company.name,
+    "{reference}": a.reference, "{price}": `£${c.gross.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    "{start}": start ? longDate(start) : "the agreed start date", "{finish}": finish ? longDate(finish) : "the completion date", "{days}": String(c.programme.workingDays),
+    "{website}": BRAND_SITE || company.website || "our website", "{hours}": base.workingHours,
+  };
   return {
     ...base,
-    contract: contract(base, input),
+    contract: applyDocEdits(contract(base, input), "contract", company.docEdits, types, vars),
     cancellationForm: [
       `To: ${company.registeredName || company.name}${company.address ? `, ${company.address}` : ""}${company.email ? `, ${company.email}` : ""}`,
       `I/We hereby give notice that I/we cancel my/our contract for the supply of the following service: ${title} (${a.reference}).`,
@@ -733,8 +798,8 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
       "Address of consumer(s): ______________________________________________",
       "Signature of consumer(s) (only if this form is notified on paper): ______________________    Date: ____________",
     ],
-    guarantee: { years: WARRANTY_YEARS, sections: guarantee(base) },
-    cpp: cpp(base, input, acts),
+    guarantee: { years: WARRANTY_YEARS, sections: applyDocEdits(guarantee(base), "guarantee", company.docEdits, types, vars) },
+    cpp: applyDocEdits(cpp(base, input, acts), "cpp", company.docEdits, types, vars),
     risks: [...hazardActs.entries()].map(([id, activities]) => {
       const h = HAZARDS[id], b = riskScore(h.before), f = riskScore(h.after);
       return { id, title: h.title, who: h.who, harm: h.harm, before: b, after: f, beforeBand: riskBand(b), afterBand: riskBand(f), controls: h.controls, activities, beforeLS: h.before, afterLS: h.after };

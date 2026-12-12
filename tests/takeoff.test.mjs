@@ -534,6 +534,20 @@ test('documents: scope in programme order, client supplies specified, H&S pack f
   assert.match(all, /We are the contractor you appoint, not an agent/);
   assert.match(all, /preferred start date/);
   assert.ok(d.guarantee.sections.some(s => /Materials and items supplied by you/.test(s.heading)));
+  // Owner makes the planning and building regulations applications (we help) and serves party wall notices; Saturdays 08:00–13:00.
+  assert.match(all, /you, as the owner, make the building regulations application .* with our help when needed/);
+  assert.match(all, /you, as the owner, serve the party wall notices/);
+  assert.match(all, /08:00–13:00 (on )?Saturday/);
+  assert.doesNotMatch(all, /Do not offer work directly to our employees/);
+  // The office's own wording: hide a section, replace points with placeholders, add a section, by project type; re-numbered.
+  const { applyDocEdits } = load('app/lib/takeoff/documents.ts');
+  const edited = applyDocEdits(d.contract, 'contract', { ALL: { contract: { sections: { 'Complaints and disputes': { hide: true } } } }, loft: { contract: { sections: { 'The parties': { items: ['Between {contractor} and {client}.'] } }, extra: [{ title: 'Loft extras', items: ['Dormer at {site}.'] }] } } }, ['ALL', 'loft'], { '{contractor}': 'Us Ltd', '{client}': 'Jo', '{site}': '1 Road' });
+  assert.equal(edited.length, d.contract.length);
+  assert.ok(!edited.some(s => /Disputes/.test(s.heading)));
+  assert.deepEqual(edited.find(s => /parties/.test(s.heading)).items, ['Between Us Ltd and Jo.']);
+  assert.equal(edited.at(-1).heading, `${edited.length}. Loft extras`);
+  assert.deepEqual(edited.at(-1).items, ['Dormer at 1 Road.']);
+  assert.equal(applyDocEdits(d.contract, 'contract', { extension: { contract: { sections: { 'The parties': { hide: true } } } } }, ['ALL', 'loft'], {}).length, d.contract.length, 'other project types do not apply');
   assert.ok(d.cpp.length >= 6);
 });
 

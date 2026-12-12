@@ -13,5 +13,8 @@ export const dynamic = "force-dynamic";
 export default async function CompanyPage() {
   await requireCatalogueAdmin();
   const [{ company, version }, storage, plain] = await Promise.all([companyProfile(), storageReady(prismaDb(prisma)), plainCompanyVersions()]);
-  return <CompanyForm company={company} version={version} storage={storage} security={{ ready: encryptionReady(), ownKey: usingOwnKey(), plainVersions: plain }} />;
+  // Document wording is edited on its own page and never saved with the company details.
+  const { docEdits: _docEdits, ...plainCompany } = company;
+  void _docEdits;
+  return <CompanyForm company={plainCompany} version={version} storage={storage} security={{ ready: encryptionReady(), ownKey: usingOwnKey(), plainVersions: plain }} />;
 }

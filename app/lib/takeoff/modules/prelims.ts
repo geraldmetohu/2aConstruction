@@ -125,7 +125,7 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   if (first && pr.planning !== "NONE") {
     const fee = pr.planning === "LDC" ? "ldc_fee" : pr.planning === "HOUSEHOLDER" ? "planning_fee" : "prior_approval_fee";
     ctx.material(F, fee, 1, "Council fee");
-    ctx.assume("Planning: the council's fee is included; drawings and the decision period (about 8 weeks) come before the start.");
+    ctx.assume(`Planning: ${pr.planning === "HOUSEHOLDER" ? "the work needs a householder planning application" : pr.planning === "LDC" ? "a lawful development certificate is applied for" : "prior approval from the council is needed"}, made by you as the owner (with your architect or designer); it must be granted before we start. The council's fee is included as a provisional sum; drawings and the decision period (about 8 weeks) come before the start.`);
   } else if (first && loft) ctx.assume("Planning: the loft is taken to be permitted development. A lawful development certificate (council fee £274) is recommended before you sell – not included.");
   // Asbestos: a refurbishment survey before work that disturbs the fabric of a house built before 2000 (Control of Asbestos Regulations 2012).
   const oldHouse = p0.age !== "POST_2000";

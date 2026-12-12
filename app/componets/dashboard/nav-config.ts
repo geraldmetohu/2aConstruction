@@ -70,6 +70,7 @@ export const navSections: NavSection[] = [
     title: "Company",
     links: [
       { name: "Company settings", href: "/dashboard/company", icon: Settings, hint: "Company name, bank details on invoices, signatures, insurance, documents" },
+      { name: "Document wording", href: "/dashboard/document-wording", icon: FileText, hint: "Edit the contract, warranty and construction phase plan – for every project or by type of project" },
       { name: "Accounts & sign-in", href: "/dashboard/accounts", icon: Users, hint: "Clients, trades and staff who can sign in" },
     ],
   },

@@ -45,7 +45,7 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
   doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(2).strokeColor("#f5b400").stroke(); doc.moveDown(0.8);
   text("QUOTATION", { bold: true, size: 9, color: gold, gap: 0.1 });
   text(d.title, { bold: true, size: 18, gap: 0.2 });
-  text(`Reference ${d.reference}${d.version > 1 ? ` v${d.version}` : ""} · ${longDate(d.issueDate)} · valid until ${longDate(d.validUntil)}`, { size: 9, color: grey, gap: 0.8 });
+  text(`Reference ${d.reference} · ${longDate(d.issueDate)} · valid until ${longDate(d.validUntil)}`, { size: 9, color: grey, gap: 0.8 });
   text(`Prepared for: ${d.client.name || "—"}${d.client.address ? `, ${d.client.address.replace(/\n/g, ", ")}` : ""}`, { size: 9.5, gap: 0.1 });
   text(`Site: ${d.client.siteAddress.replace(/\n/g, ", ") || "—"}`, { size: 9.5, gap: 0.8 });
 

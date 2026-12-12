@@ -165,7 +165,7 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
           <div className="p-5 sm:p-7">
             <div className="flex items-start gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#f5b400] text-sm font-bold text-[#071a33]">3</span>
               <div><h2 className="text-xl font-semibold">Happy with everything? Accept online.</h2>
-                <p className="mt-1 text-sm text-white/70">You&apos;re accepting version {version} for <strong className="text-white">{gbp(c.gross)}</strong> inc. VAT. You sign the quotation and the contract below – draw your signature, type your name and surname, or upload a photo of it. Choose the date you&apos;d like us to start: we confirm it in writing (or suggest the nearest date we can do), and then send you the deposit invoice.</p></div></div>
+                <p className="mt-1 text-sm text-white/70">You&apos;re accepting the quotation for <strong className="text-white">{gbp(c.gross)}</strong> inc. VAT. You sign the quotation and the contract below – draw your signature, type your name and surname, or upload a photo of it. Choose the date you&apos;d like us to start: we confirm it in writing (or suggest the nearest date we can do), and then send you the deposit invoice.</p></div></div>
             <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
               <label className="block text-sm font-medium text-white/80">Your full name (your signature)<input autoComplete="name" className="mt-1.5 block w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 font-serif text-lg italic text-white placeholder:text-white/40 focus:border-[#f5b400] focus:outline-none" value={name} onChange={e => setName(e.target.value)} /></label>
               <label className="block text-sm font-medium text-white/80">Preferred start date *<input type="date" required min={new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())} className="mt-1.5 block w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-white [color-scheme:dark] focus:border-[#f5b400] focus:outline-none" value={start} onChange={e => setStart(e.target.value)} /></label>
@@ -174,7 +174,7 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
             <div className="mt-4 max-w-xl"><p className="mb-1.5 text-sm font-medium text-white/80">Your signature – draw it, type your name and surname, or upload a photo of it</p>
               <SignatureChooser dark name={name} onChange={(png, m) => { setSignature(png); setSigMethod(m); }} /></div>
             <p className="mt-5 text-sm font-semibold text-white">Sign both documents</p>
-            <label className="mt-2 flex items-start gap-3 text-sm text-white/80"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#f5b400]" checked={agree} onChange={e => setAgree(e.target.checked)} /><span><strong className="text-white">I sign the quotation</strong> (version {version}, {gbp(c.gross)} inc. VAT) with the signature above.</span></label>
+            <label className="mt-2 flex items-start gap-3 text-sm text-white/80"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#f5b400]" checked={agree} onChange={e => setAgree(e.target.checked)} /><span><strong className="text-white">I sign the quotation</strong> ({gbp(c.gross)} inc. VAT) with the signature above.</span></label>
             <label className="mt-2 flex items-start gap-3 text-sm text-white/80"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#f5b400]" checked={signContract} onChange={e => setSignContract(e.target.checked)} /><span><strong className="text-white">I sign the contract</strong> – I have read the contract terms, the payment schedule and the warranty in “Your documents”, and I agree that what we confirm and sign through this website is binding.</span></label>
             <p className="mt-2 text-xs text-white/50">Both are needed before we can confirm your start date and send the deposit invoice.</p>
             <label className="mt-2 flex items-start gap-3 text-sm text-white/60"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#f5b400]" checked={news} onChange={e => setNews(e.target.checked)} />Optional: send me occasional news and offers. I can unsubscribe at any time.</label>
@@ -192,7 +192,7 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-[#071a33]/10 bg-white p-5 sm:p-6">
         <div><p className="font-mono text-xs font-semibold tracking-wider text-[#071a33]/60">QUOTATION {reference}</p><p className="mt-1 text-lg font-semibold text-[#071a33]">{siteAddress || "Your project"}</p>
-          <p className="mt-1 text-sm text-neutral-600">Version {version}{accepted && acceptedAt ? ` · accepted by ${acceptedName} on ${when(acceptedAt)}` : ""}</p></div>
+          <p className="mt-1 text-sm text-neutral-600">{accepted && acceptedAt ? `Accepted by ${acceptedName} on ${when(acceptedAt)}` : "Your latest quotation"}</p></div>
         <div className="text-right"><p className="text-xs text-neutral-500">Total inc. VAT</p><p className="text-2xl font-semibold tabular-nums text-[#071a33]">{gbp(c.gross)}</p><p className="text-xs text-neutral-500">{gbp(c.net)} + VAT {gbp(c.vat)}</p></div>
       </div>
       {content}
@@ -211,7 +211,7 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
     <>
       <PortalHero back={{ href: "/my-quotes", label: "Client area" }} eyebrow={`Quotation ${reference}`}
         title={accepted ? <>Your accepted quote</> : <>{greetingName ? <>Hi {greetingName}, </> : null}here&apos;s your <span className="text-[#f5b400]">quotation.</span></>}
-        lead={<><span className="font-semibold text-white">{siteAddress || "Your project"}</span><span className="block text-sm">Version {version}{accepted && acceptedAt ? ` · accepted by ${acceptedName} on ${when(acceptedAt)}` : ""}</span></>}
+        lead={<><span className="font-semibold text-white">{siteAddress || "Your project"}</span><span className="block text-sm">{accepted && acceptedAt ? `Accepted by ${acceptedName} on ${when(acceptedAt)}` : "Your latest quotation"}</span></>}
         right={total}>
         <Steps current={step} />
       </PortalHero>

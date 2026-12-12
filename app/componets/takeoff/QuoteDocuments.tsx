@@ -80,7 +80,8 @@ function Quotation({ d }: { d: QuoteDocs }) {
   const titles = ["Description of the works", d.layout ? `Scope of works & price${d.layout.format === "ITEMISED" ? " – itemised" : ""}` : "Scope of works", "Programme",
     ...(d.layout ? [] : ["Price"]), "Payment schedule", ...(d.supplies.length ? ["Items supplied by you"] : []), ...(d.toFinish?.length || d.byOthers?.length ? ["To finish the job"] : []), "Not included", "Assumptions", "Acceptance"];
   const no = (t: string) => titles.findIndex(x => x.startsWith(t)) + 1;
-  const quoteNo = `${d.reference}${d.version > 1 ? ` · v${d.version}` : ""}`;
+  // The client never sees version numbers – the reference and the date identify the quotation.
+  const quoteNo = d.reference;
   return (
     <>
       <Cover d={d} kind="Quotation" lead={d.description[1] ?? d.description[0]}
@@ -277,7 +278,7 @@ function Contract({ d }: { d: QuoteDocs }) {
   const deposit = d.payments[0];
   const particulars: [string, string][] = [
     ["Contractor", `${co}${d.company.companyNo ? ` (company no. ${d.company.companyNo})` : ""}`], ["Client", d.client.name || "—"], ["Site", d.client.siteAddress || "—"],
-    ["The works", `${d.title} – quotation ${d.reference}${d.version > 1 ? ` v${d.version}` : ""} dated ${longDate(d.issueDate)}`],
+    ["The works", `${d.title} – quotation ${d.reference} dated ${longDate(d.issueDate)}`],
     ["Contract sum", `${gbp(d.price.net)} + VAT = ${gbp(d.price.gross)}`], ["Deposit", deposit ? `${gbp(deposit.amount)} (${deposit.percent.toFixed(0)}%) – invoiced when we confirm your start date, payable within ${DEPOSIT_DUE_DAYS} days` : "—"],
     ["Start", d.start ? (d.startProvisional ? `You choose your preferred date when you accept; we confirm it in writing. Provisionally ${longDate(d.start)} – the final date is agreed with you in writing and can be changed` : longDate(d.start)) : "To be confirmed in writing"], ["Completion", d.finish ? `On or around ${longDate(d.finish)} (${d.workingDays} working days)` : `About ${d.workingDays} working days after starting`],
     ["Payment terms", `Deposit 7 days, all other invoices ${d.paymentDays} days from invoice`], ["Late completion", "£250 off the price for each full week of delay caused by us (up to 10% of the contract sum)"], ["Agreements", "Everything written, confirmed or signed through our website client area is binding on both of us"], ["Working hours", d.workingHours || d.company.workingHours || "08:00–17:30 Monday to Friday"],

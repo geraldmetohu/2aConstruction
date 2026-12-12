@@ -62,7 +62,7 @@ export function phaseOf(stage: string): Phase {
   if (stage.startsWith("Site ·")) return "SITE";
   // Roof tiling is part of the structure (the house is made watertight first); windows and outside doors go in before plastering.
   if (/roof|re-tiling/i.test(stage)) return "FIRST_FIX";
-  return /second fix|decoration|tiling|kitchen fit-out|flooring|finishing|cleaning$|· doors$/i.test(stage) ? "SECOND_FIX" : "FIRST_FIX";
+  return /second fix|decoration|painting|tiling|kitchen fit-out|flooring|finishing|cleaning$|· doors$/i.test(stage) ? "SECOND_FIX" : "FIRST_FIX";
 }
 
 export { ROOMS_SITE_AREA } from "./types";
@@ -357,6 +357,22 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     assumptions.push(`Priced for ${input.trades.map(t => rates.trades[t]?.name.toLowerCase() ?? t).join(", ")} work only; other trades are by others.`);
   }
 
+  // Quantities set by hand on the review screen replace the worked-out quantity (the working stays, with the change noted).
+  for (const l of lines) {
+    const q = input.qtyEdits?.[l.lineId];
+    if (q === undefined || l.excluded || l.customId || q === l.quantity) continue;
+    const was = l.quantity;
+    l.quantity = q;
+    if (l.kind === "LABOUR") {
+      const item = rates.labour[l.rateKey.replace(/^labour:/, "")];
+      if (!item) continue;
+      const days = item.perDay ? Math.max(item.minDays ?? 0, Math.round(q / item.perDay * 100) / 100) : Math.round((item.daysPerUnit ?? 0) * q * 100) / 100;
+      const chargedDays = Math.round(Math.max(days, item.minDays ?? 0) * (item.difficulty ?? 1) * 100) / 100, byUnit = money(q * l.unitPrice);
+      Object.assign(l, { days, chargedDays, byUnit, byDay: money(chargedDays * (l.gangDayCost ?? 0)), total: byUnit });
+    } else l.total = l.clientSupplied ? 0 : money(q * l.unitPrice);
+    l.formula = `${l.formula} · quantity set by hand: ${fmt(was)} → ${fmt(q)} ${l.unit}`;
+  }
+
   // First and second fix are two visits where the walls are plastered in between: electrical points are cabled and
   // boxed at first fix, the accessories fitted and tested at second fix; radiators are piped at first fix and hung at
   // second fix. Each such job is split (60/40 electrics, 50/50 radiators) and the accessories / radiators move to second fix.
@@ -539,7 +555,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
 
   // Waste by material type and contingency by the risk of each project (custom and optional items keep the flat rates
   // their client prices were worked back from).
-  const riskOfPkg: Record<string, number> = { loft: 2, extension: 2, basement: 2, demolition: 2, conversion: 2, damp: 2, roofing: 1.4, internal: 1.4, outbuilding: 1.4, external: 1.4, windows: 1.2, heating: 1.2, energy: 0.8, aircon: 0.8, joinery: 0.8, garden: 0.8, cleaning: 0.6 };
+  const riskOfPkg: Record<string, number> = { loft: 2, extension: 2, basement: 2, demolition: 2, conversion: 2, damp: 2, roofing: 1.4, internal: 1.4, outbuilding: 1.4, external: 1.4, windows: 1.2, heating: 1.2, energy: 0.8, aircon: 0.8, joinery: 0.8, garden: 0.8, cleaning: 0.6, exteriorPainting: 0.8 };
   const areaRisk = new Map<string, number>();
   for (const a of active) areaRisk.set(a.pkg.label, riskOfPkg[a.pkg.id] ?? 1);
   for (const r of input.rooms) {

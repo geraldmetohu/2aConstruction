@@ -96,7 +96,7 @@ export function ModePicker({ mode, onChange }: { mode: QuoteMode; onChange: (m: 
 
 /* ---------------------------------------------------------------- Whole home: what is included + rooms per floor */
 
-const HOME_PROJECTS = ["loft", "extension", "conversion", "basement", "roofing", "external", "windows", "internal", "heating", "aircon", "joinery", "energy", "damp", "demolition", "outbuilding", "garden", "cleaning"];
+const HOME_PROJECTS = ["loft", "extension", "conversion", "basement", "roofing", "external", "windows", "internal", "heating", "aircon", "joinery", "energy", "damp", "demolition", "outbuilding", "garden", "exteriorPainting", "cleaning"];
 const REFURB_AREAS: { id: string; label: string; floor: RoomInput["floor"]; types?: RoomInput["type"][] }[] = [
   { id: "GROUND", label: "Ground floor", floor: "GROUND" },
   { id: "FIRST", label: "First floor", floor: "FIRST" },
@@ -190,7 +190,7 @@ const PROJECT_GROUPS: { title: string; items: Pick[] }[] = [
     { pkg: "energy", label: "Solar, battery, EV & insulation" },
   ] },
   { title: "Repairs & alterations", items: [{ pkg: "windows", label: "Windows & doors" }, { pkg: "internal", label: "Stairs, layout & fire safety" }, { pkg: "damp", label: "Damp & structural repairs" }] },
-  { title: "Outside", items: [{ pkg: "external", label: "Render / cladding / EWI" }, { pkg: "garden", label: "Garden & landscaping" }, { pkg: "cleaning", label: "Exterior cleaning" }] },
+  { title: "Outside", items: [{ pkg: "external", label: "Render / cladding / EWI" }, { pkg: "garden", label: "Garden & landscaping" }, { pkg: "exteriorPainting", label: "Exterior painting (labour only)" }, { pkg: "cleaning", label: "Exterior cleaning" }] },
 ];
 
 export function ProjectPicker({ input, onPick }: { input: TakeoffInput; onPick: (pkg: string, on: boolean, values?: Record<string, unknown>) => void }) {
@@ -222,7 +222,7 @@ export const packageTrades: Record<string, Trade[]> = {
   extension: ["GENERAL_BUILDER", "GROUNDWORKER", "BRICKLAYER", "CARPENTER", "ROOFER", "PLASTERER", "ELECTRICIAN", "PLUMBER"],
   conversion: ["GENERAL_BUILDER", "BRICKLAYER", "CARPENTER", "PLASTERER", "ELECTRICIAN", "PLUMBER"],
   roofing: ["ROOFER", "CARPENTER"], external: ["RENDERER", "DECORATOR", "BRICKLAYER"], demolition: ["LABOURER", "GENERAL_BUILDER"],
-  outbuilding: ["CARPENTER", "GENERAL_BUILDER", "ELECTRICIAN", "GROUNDWORKER"], garden: ["LANDSCAPER", "GROUNDWORKER", "CARPENTER", "BRICKLAYER"], cleaning: ["CLEANER"],
+  outbuilding: ["CARPENTER", "GENERAL_BUILDER", "ELECTRICIAN", "GROUNDWORKER"], garden: ["LANDSCAPER", "GROUNDWORKER", "CARPENTER", "BRICKLAYER"], cleaning: ["CLEANER"], exteriorPainting: ["DECORATOR"],
   basement: ["GROUNDWORKER", "GENERAL_BUILDER", "BRICKLAYER"], damp: ["GENERAL_BUILDER", "PLASTERER", "BRICKLAYER"], internal: ["CARPENTER", "GENERAL_BUILDER", "ELECTRICIAN", "PLASTERER"],
   windows: ["CARPENTER", "GENERAL_BUILDER"], heating: ["PLUMBER", "ELECTRICIAN"], aircon: ["ELECTRICIAN"], joinery: ["CARPENTER", "DECORATOR"], energy: ["ELECTRICIAN", "ROOFER", "LABOURER"],
 };

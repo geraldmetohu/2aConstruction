@@ -6,7 +6,7 @@ import { SIGNATORY_ROLES, type CompanyProfile, type Signatory } from "@/app/lib/
 import { UploadButton } from "@/app/lib/uploadthing";
 import { saveCompany, sealOldCompanyVersions } from "./actions";
 
-type TextKey = { [K in keyof CompanyProfile]: CompanyProfile[K] extends string ? K : never }[keyof CompanyProfile];
+type TextKey = { [K in keyof CompanyProfile]-?: CompanyProfile[K] extends string ? K : never }[keyof CompanyProfile];
 const groups: [string, [TextKey, string, string?][]][] = [
   ["Company", [["name", "Trading name"], ["registeredName", "Registered company name"], ["address", "Registered / trading address", "multi"], ["phone", "Phone"], ["email", "Email"], ["website", "Website"], ["companyNo", "Company number"], ["vatNo", "VAT number"], ["logoUrl", "Logo (path or https link)"], ["memberships", "Memberships & accreditations"]]],
   ["Insurance", [["insurer", "Insurer"], ["policyNo", "Policy number"], ["publicLiability", "Public liability cover (e.g. £5m)"], ["employersLiability", "Employer's liability cover (e.g. £10m)"], ["contractorsAllRisk", "Contract works / all risks cover"]]],

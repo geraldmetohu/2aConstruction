@@ -181,6 +181,8 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     // A 16-way board with an RCBO on every circuit: at least 12 RCBOs, more for a larger job.
     const rcbos = Math.max(12, 6 + Math.ceil(elec.sockets / 12) + elec.cookers);
     ctx.material(E, "consumer_unit", 1, "1 board");
+    ctx.material(E, "cu_main_switch", 1, "1 main switch");
+    ctx.material(E, "cu_spd", 1, "1 surge protection device");
     ctx.material(E, "rcbo", rcbos, `at least 12; 6 base circuits (lights × 2, sockets × 2, smoke alarms, immersion/boiler) + ⌈${elec.sockets} sockets ÷ 12⌉ + ${elec.cookers} cooker`);
     ctx.material(E, "main_bonding", 1, "gas & water bonding");
     ctx.labour(E, "consumer_unit_fit", 1, "1 board");

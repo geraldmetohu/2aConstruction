@@ -141,6 +141,11 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
     for (const id of Array.isArray(lineId) ? lineId : [lineId]) if (off) excluded[id] = true; else delete excluded[id];
     return { ...i, excluded };
   });
+  const editQty = (lineId: string, value: number | null) => update(i => {
+    const qtyEdits = { ...(i.qtyEdits ?? {}) };
+    if (value === null) delete qtyEdits[lineId]; else qtyEdits[lineId] = value;
+    return { ...i, qtyEdits };
+  });
   const editPrice = (key: string, value: number | null) => update(i => {
     const priceEdits = { ...i.priceEdits };
     if (value === null) delete priceEdits[key]; else priceEdits[key] = value;
@@ -761,7 +766,7 @@ function Breakdown({ result, input, rates, editPrice, chooseMaterial, setClientS
                             </div>
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right">{mm ? mm.quantity : l.quantity} {l.unit}</td>
+                        <td className="whitespace-nowrap px-2 py-2 text-right">{mm || l.excluded || l.customId ? `${mm ? mm.quantity : l.quantity} ${l.unit}` : <QtyInput value={l.quantity} unit={l.unit} edited={input.qtyEdits?.[l.lineId] !== undefined} onChange={v => editQty(l.lineId, v)} />}</td>
                         <td className="px-2 py-2">
                           <PriceInput value={l.unitPrice} edited={input.priceEdits[l.rateKey] !== undefined} onChange={v => editPrice(l.rateKey, v)} />
                           <span title={l.sourceLabel} className={`mt-1 inline-block rounded px-1.5 text-[10px] font-semibold ${sourceTone[l.source]}`}>{l.sourceLabel ?? priceSourceLabels[l.source]}</span>
@@ -981,6 +986,19 @@ function Select({ label: l, value, options, onChange }: { label: string; value: 
 }
 function Check({ label: l, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return <label className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" className="h-4 w-4 accent-amber-600" checked={value} onChange={e => onChange(e.target.checked)} />{l}</label>;
+}
+/** The quantity of one line, editable (the worked-out quantity comes back with the undo button). */
+function QtyInput({ value, unit, edited, onChange }: { value: number; unit: string; edited: boolean; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => { setText(String(value)); }, [value]);
+  return (
+    <div className="flex items-center justify-end gap-1">
+      <input aria-label="Quantity" className={`w-16 rounded border px-1.5 py-0.5 text-right text-sm focus:border-amber-600 focus:outline-none ${edited ? "border-amber-400 bg-amber-50" : "border-neutral-200"}`} value={text} inputMode="decimal"
+        onChange={e => setText(e.target.value)} onBlur={() => { const v = Number(text); if (Number.isFinite(v) && v >= 0 && Math.abs(v - value) > 0.0001) onChange(Math.round(v * 100) / 100); else setText(String(value)); }} />
+      <span className="text-neutral-500">{unit}</span>
+      {edited && <button title="Back to the worked-out quantity" onClick={() => onChange(null)} className="text-neutral-400 hover:text-neutral-800"><RotateCcw className="h-3 w-3" /></button>}
+    </div>
+  );
 }
 function PriceInput({ value, edited, onChange }: { value: number; edited: boolean; onChange: (v: number | null) => void }) {
   const [text, setText] = useState(value.toFixed(2));

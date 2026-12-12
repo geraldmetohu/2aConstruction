@@ -55,6 +55,7 @@ const EXPLAINED: Record<string, string> = {
   "second fix": "The finishing stage once the plaster is dry: sockets, switches and lights are fitted, radiators hung, doors, skirting and architraves fitted, and everything connected and tested.",
   "decoration": "Walls, ceilings and woodwork are prepared and painted: a mist coat on new plaster and then the finishing coats.",
   "fuse board & electrical testing": "The electrics are tested from end to end by a qualified electrician, and you receive the electrical certificate for Building Control.",
+  "exterior painting": "The outside of the building is painted by our decorators: walls are washed down with a fungicidal wash, loose and flaking paint is scraped back and cracks filled, then two coats are applied by brush and roller. Windows, doors, roofline, metalwork and details are prepared and painted, and everything nearby is protected. Painting is done in dry weather only.",
   "final clean": "When the work is finished we clean the area thoroughly, remove all protection and take away the last of the waste, so it is ready for you to use.",
 };
 

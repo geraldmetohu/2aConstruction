@@ -1,3 +1,4 @@
+import { exteriorPaintingPackage } from "./exterior-painting";
 import type { WorkPackage } from "../package";
 import { loftPackage } from "./loft";
 import { extensionPackage } from "./extension";
@@ -24,6 +25,6 @@ import { joineryPackage } from "./joinery";
  */
 export const workPackages: WorkPackage[] = [
   demolitionPackage, basementPackage, dampPackage, loftPackage, extensionPackage, conversionPackage, internalPackage, roofingPackage, windowsPackage,
-  externalPackage, heatingPackage, airconPackage, joineryPackage, energyPackage, outbuildingPackage, gardenPackage, cleaningPackage,
+  externalPackage, exteriorPaintingPackage, heatingPackage, airconPackage, joineryPackage, energyPackage, outbuildingPackage, gardenPackage, cleaningPackage,
 ];
 export const packageById = (id: string) => workPackages.find(p => p.id === id);

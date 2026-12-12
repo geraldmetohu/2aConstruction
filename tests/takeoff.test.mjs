@@ -588,9 +588,9 @@ test('totals: waste, contingency, markup and VAT in order', () => {
 
 test('every project builds without warnings and within sane ranges (inc VAT)', () => {
   const ranges = { loft: [45000, 140000], extension: [40000, 130000], roofing: [8000, 40000], external: [6000, 25000], garden: [5000, 30000], cleaning: [200, 2000], demolition: [3000, 30000], conversion: [12000, 40000], outbuilding: [12000, 45000],
-    heating: [3000, 9000], energy: [7000, 20000], damp: [2500, 12000], basement: [15000, 60000], windows: [6000, 25000], internal: [3000, 15000], aircon: [3000, 9000], joinery: [1500, 8000] };
+    heating: [3000, 9000], energy: [7000, 20000], damp: [2500, 12000], basement: [15000, 60000], windows: [6000, 25000], internal: [3000, 15000], aircon: [3000, 9000], joinery: [1500, 8000], exteriorPainting: [3000, 25000] };
   const sample = { garden: { patio: 25, fencing: 12, turf: 40 }, cleaning: { windows: 12, jetWash: 40, gutters: 20 }, demolition: { kitchens: 1, bathrooms: 1, partitions: 15, chimneyBreasts: 1 },
-    energy: { panels: 10, battery: '5' }, damp: { dpc: 15, replaster: 15 }, windows: { windows: 8, front: 'COMPOSITE' }, internal: { stairs: 'REPLACE', fireDoors: 3 } };
+    energy: { panels: 10, battery: '5' }, damp: { dpc: 15, replaster: 15 }, windows: { windows: 8, front: 'COMPOSITE' }, internal: { stairs: 'REPLACE', fireDoors: 3 }, exteriorPainting: { windows: 8, doors: 2, fascia: 20 } };
   for (const p of workPackages) {
     const r = only(p.id, sample[p.id]);
     assert.deepEqual(r.warnings, [], `${p.id} warnings`);
@@ -1585,3 +1585,34 @@ test('materials: timber grades & sizes, steel sections, columns with base and ca
 });
 
 console.log(`\n${passed} takeoff tests passed`);
+
+test('exterior painting (labour only): walls by elevation and floors, windows, seals, ironwork, with a difficulty factor', () => {
+  const base = defaultTakeoffInput();
+  const run = values => calculateTakeoff(takeoffInputSchema.parse({ ...base, rooms: [], packages: { exteriorPainting: { enabled: true, values } } }), {});
+  const easy = run({ floors: 2, condition: 'GOOD', access: 'SCAFFOLD', windows: 6, gates: 1 });
+  const hard = run({ floors: 4, condition: 'POOR', access: 'LADDER', windows: 6, gates: 1 });
+  const q = (r, k) => r.lines.filter(l => l.rateKey === `labour:${k}`).reduce((a, l) => a + l.quantity, 0);
+  assert.ok(q(easy, 'ext_paint_smooth') > 0 && q(easy, 'ext_window_timber') === 6 && q(easy, 'ext_gate') === 1);
+  assert.ok(q(hard, 'ext_window_timber') > 6 * 1.8, 'height, ladders and poor paint raise the labour');
+  assert.ok(q(hard, 'ext_prep_heavy') > 0 && q(easy, 'ext_prep_heavy') === 0);
+  assert.ok(!easy.lines.some(l => l.kind === 'MATERIAL' && /paint/i.test(l.rateKey)), 'labour only – no paint priced');
+  assert.ok(easy.assumptions.some(a => /labour only/i.test(a)));
+  const sides = run({ floors: 2, front: true, side1: true, side2: true, back: true });
+  assert.ok(q(sides, 'ext_paint_smooth') > q(run({ floors: 2, front: true, back: false }), 'ext_paint_smooth') * 3);
+});
+
+test('quantities can be set by hand on any line; the board has its own main switch and SPD lines', () => {
+  const i = base();
+  const r1 = calculateTakeoff(i, {});
+  const sock = r1.lines.find(l => /^socket/.test(l.rateKey) && !l.excluded);
+  const lab = r1.lines.find(l => l.kind === 'LABOUR' && !l.excluded && l.quantity > 2 && !l.customId);
+  assert.ok(sock && lab);
+  const r2 = calculateTakeoff({ ...i, qtyEdits: { [sock.lineId]: sock.quantity + 5, [lab.lineId]: 1 } }, {});
+  const s2 = r2.lines.find(l => l.lineId === sock.lineId), l2 = r2.lines.find(l => l.lineId === lab.lineId);
+  assert.equal(s2.quantity, sock.quantity + 5);
+  assert.match(s2.formula, /quantity set by hand/);
+  assert.equal(l2.quantity, 1);
+  assert.ok(l2.days < lab.days && l2.byUnit < lab.byUnit, 'labour days and price follow the quantity');
+  const cu = calculateTakeoff({ ...i, prelims: { ...i.prelims, consumerUnit: true } }, {});
+  for (const k of ['consumer_unit', 'cu_main_switch', 'cu_spd', 'rcbo']) assert.ok(cu.lines.some(l => l.rateKey === k), k);
+});

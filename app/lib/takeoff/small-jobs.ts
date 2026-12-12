@@ -394,7 +394,7 @@ const J: SmallJob[] = [
   { id: "consumer_unit", label: "Replace the fuse board (consumer unit)", group: "Electrics", keywords: "consumer unit fuse box fuse board rcbo upgrade",
     description: "New 18th edition 16-way consumer unit with an RCBO on every circuit, circuits changed over, tested and certified.",
     fields: [],
-    build(ctx) { const S = "Fuse board & electrical testing"; ctx.material(S, "consumer_unit", 1, "1"); ctx.material(S, "rcbo", 12, "an RCBO on every circuit (12)"); ctx.labour(S, "consumer_unit_fit", 1, "1"); ctx.labour(S, "elec_certificate", 1, "EIC"); } },
+    build(ctx) { const S = "Fuse board & electrical testing"; ctx.material(S, "consumer_unit", 1, "1"); ctx.material(S, "cu_main_switch", 1, "1"); ctx.material(S, "cu_spd", 1, "1"); ctx.material(S, "rcbo", 12, "an RCBO on every circuit (12)"); ctx.labour(S, "consumer_unit_fit", 1, "1"); ctx.labour(S, "elec_certificate", 1, "EIC"); } },
   { id: "extractor_fan", label: "Fit an extractor fan", group: "Electrics", keywords: "extractor fan bathroom fan kitchen extract ventilation",
     description: "Core drill, duct, isolator, wire and fit an extractor fan.",
     fields: [cnt("count", "Fans", 1, 10)],

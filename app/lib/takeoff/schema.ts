@@ -242,6 +242,8 @@ export const takeoffInputSchema = z.object({
   commercial: commercialSchema,
   /** Per-quote price edits keyed by rate key (materials) or labour:<key>. */
   priceEdits: z.record(z.number().finite().min(0).max(1_000_000)).default({}),
+  /** Quantities set by hand on the review screen: { "<lineId>": quantity }; the worked-out quantity stays in the working. */
+  qtyEdits: z.record(z.number().finite().min(0).max(1_000_000)).default({}),
   /** Chosen type/size per material in an area: { "<area>::<rateKey>": "<alternative rateKey>" }. */
   materialChoices: z.record(z.string().max(60)).default({}),
   /** Who buys each material: { "<area>::<rateKey>": true (client) | false (us) }; overrides the default below. */

@@ -82,6 +82,8 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   const [saving, setSaving] = useState<"" | "save" | "send">("");
   // The send box: which documents go to the client with the quote (quotation, contract and cancellation form ticked).
   const [sendBox, setSendBox] = useState(false);
+  // A sent quote: whether saving emails the client about the update (unticked = they just see it in their portal).
+  const [emailUpdate, setEmailUpdate] = useState(true);
   const [sendDocs, setSendDocs] = useState<string[]>(BEFORE_SIGNING);
   const [reason, setReason] = useState("");
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
@@ -159,14 +161,14 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   async function save() {
     if (missing.length) { setFlash({ ok: false, text: `Add the ${missing.join(", ")} first (step 1).` }); setStep("start"); return; }
     setSaving("save"); setFlash(null);
-    const r = await saveTakeoffQuote({ quoteId: saved?.id, expectedVersion: saved?.version, client: { clientName: client.name, clientEmail: client.email, siteAddress: client.address }, input, reason: reason || (saved ? "" : "First version") });
+    const r = await saveTakeoffQuote({ quoteId: saved?.id, expectedVersion: saved?.version, client: { clientName: client.name, clientEmail: client.email, siteAddress: client.address }, input, reason: reason || (saved ? "" : "First version"), emailClient: emailUpdate });
     setSaving("");
     if (!r.ok) { setFlash({ ok: false, text: r.message }); return; }
     if (!saved && signerId) await setQuoteSignerAction([r.id], signerId);
     if (!saved && prefill) await linkVisitQuoteAction(prefill.visitId, r.id);
     setDirty(false); setReason("");
     try { if (!saved) localStorage.removeItem(STORAGE); } catch { /* ignore */ }
-    setFlash({ ok: true, text: r.notified ? `Saved version ${r.version}. The client will see an "updated" notice when they log in.` : `Draft saved (version ${r.version}). The client can't see it until you press Send to client.` });
+    setFlash({ ok: true, text: r.notified ? `Saved version ${r.version}. ${emailUpdate ? "The client has been emailed and" : "No email was sent; the client"} will see an "updated" notice when they log in.` : `Draft saved (version ${r.version}). The client can't see it until you press Send to client.` });
     router.push(`/dashboard/calculator?quote=${r.id}`); router.refresh();
   }
   async function send() {
@@ -211,7 +213,8 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
           <span className="text-sm font-semibold text-amber-900">Unsaved changes{saved ? ` to version ${saved.version}` : ""}</span>
           <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (required)" : "Note (optional)"} className="w-full max-w-xs rounded-full border bg-white px-4 py-1.5 text-sm" />
           <button disabled={!storage || !!saving || (saved ? reason.trim().length < 3 : false)} onClick={save} className={`${btn} ${sent ? "bg-amber-500 text-neutral-950" : "bg-neutral-950 text-white"}`}>
-            <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? "Save & notify client" : "Save draft"}</button>
+            <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? (emailUpdate ? "Save & email client" : "Save (no email)") : "Save draft"}</button>
+          {sent && <label className="flex items-center gap-1.5 text-xs text-amber-900"><input type="checkbox" className="h-4 w-4 accent-amber-600" checked={emailUpdate} onChange={e => setEmailUpdate(e.target.checked)} />Email the client about this update</label>}
         </div>
       )}
       {/* ---------- Quote bar ---------- */}
@@ -394,7 +397,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
               <div className="grid gap-3 sm:grid-cols-2">
                 <Select label="Scaffold on the pavement (licence)" value={input.prelims.scaffoldOnPavement} options={[["AUTO", "Automatic – front scaffold on a terraced house without a driveway"], ["YES", "Yes – on the pavement"], ["NO", "No – on our own land"]]} onChange={v => setPrelims({ scaffoldOnPavement: v as TakeoffInput["prelims"]["scaffoldOnPavement"] })} />
                 <Select label="Asbestos survey" value={input.prelims.asbestosSurvey} options={[["AUTO", "Automatic – house built before 2000 and the work disturbs it"], ["YES", "Always include"], ["NO", "Not needed (survey already done)"]]} onChange={v => setPrelims({ asbestosSurvey: v as TakeoffInput["prelims"]["asbestosSurvey"] })} />
-                <Select label="Planning" value={input.prelims.planning} options={[["NONE", "Permitted development – no application"], ["LDC", "Lawful development certificate (£274)"], ["HOUSEHOLDER", "Householder planning application (£548)"], ["PRIOR_APPROVAL", "Prior approval – larger home extension (£249)"]]} onChange={v => setPrelims({ planning: v as TakeoffInput["prelims"]["planning"] })} />
+                <Select label="Planning" value={input.prelims.planning} options={[["NONE", "Permitted development – no application"], ["GRANTED", "Planning already granted – no fee"], ["LDC", "Lawful development certificate (£274)"], ["HOUSEHOLDER", "Householder planning application (£548)"], ["PRIOR_APPROVAL", "Prior approval – larger home extension (£249)"]]} onChange={v => setPrelims({ planning: v as TakeoffInput["prelims"]["planning"] })} />
                 <Select label="Party wall surveyors" value={input.prelims.partyWallSurveyors} options={[["AGREED", "One agreed surveyor"], ["OWN", "Neighbours appoint their own (we pay both)"]]} onChange={v => setPrelims({ partyWallSurveyors: v as TakeoffInput["prelims"]["partyWallSurveyors"] })} />
               </div>
             </Card>

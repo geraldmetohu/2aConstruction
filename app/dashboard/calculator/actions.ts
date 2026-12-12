@@ -31,7 +31,7 @@ async function ready() {
 }
 
 /** Save as a new quote or a new version. After a quote is sent, saving also notifies the client in their portal. */
-export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion?: number; client: unknown; input: unknown; reason: string }) {
+export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion?: number; client: unknown; input: unknown; reason: string; emailClient?: boolean }) {
   try {
     const actor = await requireCatalogueAdmin();
     const db = await ready();
@@ -51,7 +51,8 @@ export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion
       // quote email again (PDF and "set my password" link), not just a note that it changed.
       const newEmail = before && r.notified && before.clientEmail.trim().toLowerCase() !== client.clientEmail.trim().toLowerCase();
       if (newEmail) await sendFullQuoteEmail(db, args.quoteId, r.reference, client.clientName, client.clientEmail);
-      else if (r.notified) await emailQuoteUpdated({ quoteId: args.quoteId, reference: r.reference, clientName: client.clientName, clientEmail: client.clientEmail, reason });
+      // "Save without emailing": the client still sees the new version in their portal, but gets no email about it.
+      else if (r.notified && args.emailClient !== false) await emailQuoteUpdated({ quoteId: args.quoteId, reference: r.reference, clientName: client.clientName, clientEmail: client.clientEmail, reason });
       revalidatePath("/dashboard/saved-quotes");
       return { ok: true as const, id: args.quoteId, version: r.version, notified: r.notified };
     }

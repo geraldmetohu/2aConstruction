@@ -1616,3 +1616,19 @@ test('quantities can be set by hand on any line; the board has its own main swit
   const cu = calculateTakeoff({ ...i, prelims: { ...i.prelims, consumerUnit: true } }, {});
   for (const k of ['consumer_unit', 'cu_main_switch', 'cu_spd', 'rcbo']) assert.ok(cu.lines.some(l => l.rateKey === k), k);
 });
+
+test('lines left out of the client lists disappear from the documents; the price does not change; planning already granted', () => {
+  const { clientItemKey } = load('app/lib/takeoff/documents.ts');
+  const i = base();
+  const { d, c } = docsFor({});
+  const a0 = d.assumptions[0];
+  const f0 = d.toFinish[0];
+  const hide = [clientItemKey('assume', a0), ...(f0 ? [clientItemKey('finish', `${f0.area}: ${f0.item}`)] : [])];
+  const { d: d2, c: c2 } = docsFor({ terms: { ...i.terms, hideClientItems: hide } });
+  assert.ok(!d2.assumptions.includes(a0));
+  if (f0) assert.ok(!d2.toFinish.some(f => f.item === f0.item && f.area === f0.area));
+  assert.equal(c2.gross, c.gross);
+  const g = calculateTakeoff({ ...i, prelims: { ...i.prelims, planning: 'GRANTED' } }, {});
+  assert.ok(g.assumptions.some(x => /already been granted/.test(x)));
+  assert.ok(!g.lines.some(l => /planning_fee|ldc_fee|prior_approval_fee/.test(l.rateKey)));
+});

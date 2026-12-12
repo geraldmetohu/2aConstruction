@@ -103,7 +103,7 @@ function Quotation({ d }: { d: QuoteDocs }) {
         </div>}
 
         <div className="break-inside-avoid"><SectionTitle n={no("Programme")}>Programme</SectionTitle>
-          <p className="mt-2">{d.start ? <>{d.startProvisional ? "Provisional start" : "Start"} <strong>{longDate(d.start)}</strong>, practical completion around <strong>{longDate(d.finish!)}</strong>{d.startProvisional ? " (provisional – we agree the final dates with you, and they can be changed)" : ""} – </> : null}about {d.workingDays} working days (≈ {d.weeks} weeks), Monday to Friday excluding bank holidays.</p>
+          <p className="mt-2">{d.start ? <>{d.startProvisional ? "Provisional start" : "Start"} <strong>{longDate(d.start)}</strong>, practical completion around <strong>{longDate(d.finish!)}</strong>{d.startProvisional ? " (provisional – we agree the final dates with you, and they can be changed)" : ""} – </> : null}about {d.workingDays} working days (≈ {d.weeks} weeks), {d.workingHours && /saturday/i.test(d.workingHours) ? "Monday to Saturday" : "Monday to Friday"} excluding Sundays and bank holidays.</p>
           <p className="mt-1 text-[11px] text-neutral-500">The work is done in the order set out in the scope above. Once you accept, your client portal shows the live programme stage by stage, kept up to date as the job goes; dates can move with weather, inspections and any changes you ask for.</p>
           {!!d.holdPoints?.length && <div className="mt-3"><p className="text-xs font-semibold">Ordering, inspections and sign-offs the programme waits on</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[11px] text-neutral-700">{d.holdPoints.map(h => <li key={h}>{h}</li>)}</ul></div>}

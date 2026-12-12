@@ -122,7 +122,8 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     if (pr.partyWallSurveyors === "OWN") ctx.material(F, "party_wall_neighbour", pr.partyWallNeighbours, `${pr.partyWallNeighbours} neighbour${pr.partyWallNeighbours > 1 ? "s" : ""} appointing their own surveyor`);
   }
   // Planning: the council fee (drawings by the architect are not included).
-  if (first && pr.planning !== "NONE") {
+  if (first && pr.planning === "GRANTED") ctx.assume("Planning: planning permission has already been granted; we build to the approved drawings and conditions. No planning fee is included.");
+  else if (first && pr.planning !== "NONE") {
     const fee = pr.planning === "LDC" ? "ldc_fee" : pr.planning === "HOUSEHOLDER" ? "planning_fee" : "prior_approval_fee";
     ctx.material(F, fee, 1, "Council fee");
     ctx.assume(`Planning: ${pr.planning === "HOUSEHOLDER" ? "the work needs a householder planning application" : pr.planning === "LDC" ? "a lawful development certificate is applied for" : "prior approval from the council is needed"}, made by you as the owner (with your architect or designer); it must be granted before we start. The council's fee is included as a provisional sum; drawings and the decision period (about 8 weeks) come before the start.`);

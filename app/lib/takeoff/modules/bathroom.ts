@@ -47,7 +47,7 @@ export function buildBathroom(ctx: Ctx, S: (s: string) => string, b: BathroomSpe
   if (b.extractor) { ctx.material(S("First fix"), "extractor_fan", 1, "1 fan"); ctx.material(S("First fix"), "extract_duct_kit", 1, "1 fan"); ctx.labour(S("First fix"), "duct_fit", 1, "extract duct to outside"); }
   ctx.material(S("First fix"), "tile_backer_board", Math.ceil(wet / 0.72 - 1e-9), `wet zone ${fmt(wet)} m² ÷ 0.72 m² per board`);
   ctx.material(S("First fix"), "tanking_kit", Math.ceil(wet / 6 - 1e-9), `${fmt(wet)} m² ÷ 6 m² per kit`);
-  ctx.labour(S("First fix"), "tile_backer", wet, `wet zone ${fmt(wet)} m²`);
+  ctx.labour(S("First fix"), "tile_backer", wet, `wet zone ${fmt(wet)} m²`, "Shower and bath walls (wet zone): tile backer board and waterproof tanking before tiling");
 
   // Plastering
   if (b.ceiling) boardAndSkim(ctx, S("Plastering"), A, `${label} ceiling`, { board: "moisture" });
@@ -60,7 +60,7 @@ export function buildBathroom(ctx: Ctx, S: (s: string) => string, b: BathroomSpe
   if (b.floorTiling) {
     ctx.material(T, "tile_backer_board", Math.ceil(A * 1.05 / 0.72 - 1e-9), `floor ${fmt(A)} m² + 5% ÷ 0.72 m² (rigid base over timber floor)`, "Tile backer board – floor");
     ctx.material(T, "board_screws", 1, "1 box of backer board screws & washers");
-    ctx.labour(T, "tile_backer", A, `floor ${fmt(A)} m²`);
+    ctx.labour(T, "tile_backer", A, `floor ${fmt(A)} m²`, "Floor: tile backer board and waterproof tanking under the floor tiles");
   }
   if (b.floorTiling) tiles(ctx, T, { area: A, size: b.floorTileSize ?? "PORCELAIN_600x600", surface: "floor", label }); else flooring(ctx, T, A, "LVT");
 

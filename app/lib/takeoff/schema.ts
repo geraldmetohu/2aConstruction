@@ -102,7 +102,7 @@ export const prelimsSchema = z.object({
   /** Bat survey (preliminary roost assessment) before the roof is opened. */
   batSurvey: z.boolean().default(false),
   /** Planning: none (permitted development, no certificate), lawful development certificate, householder application, prior approval. */
-  planning: z.enum(["NONE", "LDC", "HOUSEHOLDER", "PRIOR_APPROVAL"]).default("NONE"),
+  planning: z.enum(["NONE", "LDC", "HOUSEHOLDER", "PRIOR_APPROVAL", "GRANTED"]).default("NONE"),
   /** Party wall: one agreed surveyor, or each neighbour appoints their own (we pay both). */
   partyWallSurveyors: z.enum(["AGREED", "OWN"]).default("AGREED"),
 });
@@ -162,6 +162,8 @@ export const termsSchema = z.object({
   format: z.enum(["SIMPLE", "NORMAL", "ITEMISED"]).default("SIMPLE"),
   /** Group the scope table by section (project / room) or by trade. */
   groupBy: z.enum(["AREA", "TRADE"]).default("AREA"),
+  /** Lines left out of the client's "To finish", "Work by others" and "Assumptions" lists (wording only – prices unchanged). */
+  hideClientItems: z.array(z.string().max(800)).max(300).default([]),
 });
 export type Terms = z.output<typeof termsSchema>;
 export type QuoteFormat = Terms["format"];

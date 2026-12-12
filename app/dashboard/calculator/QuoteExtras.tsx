@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { buildQuoteLayout } from "@/app/lib/takeoff/quote-format";
+import { clientItemKey } from "@/app/lib/takeoff/documents";
 import { customItemSchema, newRoom, quoteFormatOptions, roomTypeOptions, type CustomItem, type RoomInput, type TakeoffInput } from "@/app/lib/takeoff/schema";
 import { TRADES, type RateBook, type TakeoffResult, type Trade } from "@/app/lib/takeoff/types";
 import type { Field } from "@/app/lib/takeoff/package";
@@ -250,7 +251,40 @@ export function WordingEditor({ input, result, rates, onChange }: {
         <h2 className="flex items-center gap-2 font-bold text-[#0d3b72]"><span aria-hidden className="h-5 w-1.5 rounded-full bg-amber-500" />Notes &amp; provisional sums</h2>
         <textarea rows={4} className={field} value={w.notes} maxLength={4000} onChange={e => setW({ notes: e.target.value })} placeholder="e.g. A provisional sum of £500 is included for making good after the rewire; adjusted to actual cost." />
       </section>
+
+      <ClientLists input={input} result={result} setTerms={setTerms} />
     </>
+  );
+}
+
+/** Lines in the client's "To finish", "Work by you or others" and "Assumptions" lists: untick to leave one out of this quote's
+ *  documents. Wording only – the price does not change. */
+function ClientLists({ input, result, setTerms }: { input: TakeoffInput; result: TakeoffResult; setTerms: (v: Partial<TakeoffInput["terms"]>) => void }) {
+  const hidden = new Set(input.terms.hideClientItems ?? []);
+  const groups: [string, { key: string; label: string }[]][] = [
+    ["To finish the job – what the client provides", (result.toFinish ?? []).map(f => ({ key: clientItemKey("finish", `${f.area}: ${f.item}`), label: `${f.item} – ${f.quantity} ${f.unit} (${f.area})${f.note ? ` · ${f.note}` : ""}` }))],
+    ["Work by you or others", (result.byOthers ?? []).map(b => ({ key: clientItemKey("others", `${b.area}: ${b.work}`), label: `${b.work} (${b.area})` }))],
+    ["Assumptions", result.assumptions.map(a => ({ key: clientItemKey("assume", a), label: a }))],
+  ];
+  const toggle = (key: string, show: boolean) => {
+    const next = new Set(hidden);
+    if (show) next.delete(key); else next.add(key);
+    setTerms({ hideClientItems: [...next] });
+  };
+  if (!groups.some(([, items]) => items.length)) return null;
+  return (
+    <section className="space-y-3 rounded-xl border bg-white p-4">
+      <h2 className="flex items-center gap-2 font-bold text-[#0d3b72]"><span aria-hidden className="h-5 w-1.5 rounded-full bg-amber-500" />What the client sees in the lists</h2>
+      <p className="text-xs text-neutral-500">Untick a line to leave it out of this quote&apos;s documents – for example when you supply standard sockets and switches yourself. Wording only: the price does not change.</p>
+      {groups.filter(([, items]) => items.length).map(([title, items]) => (
+        <div key={title}>
+          <p className="text-sm font-semibold text-neutral-800">{title}</p>
+          <ul className="mt-1 space-y-1">{items.map(it => (
+            <li key={it.key}><label className={`flex items-start gap-2 text-sm ${hidden.has(it.key) ? "text-neutral-400 line-through" : "text-neutral-700"}`}>
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-amber-600" checked={!hidden.has(it.key)} onChange={e => toggle(it.key, e.target.checked)} />{it.label}</label></li>))}</ul>
+        </div>
+      ))}
+    </section>
   );
 }
 

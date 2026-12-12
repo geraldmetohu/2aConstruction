@@ -88,6 +88,9 @@ export function applyDocEdits(sections: DocSection[], doc: EditableDoc, edits: D
   return numbered ? out.map((s, i) => ({ ...s, heading: `${i + 1}. ${heading(s.heading)}` })) : out;
 }
 
+/** The key of one line in the client's lists, for hiding it on a quote. */
+export const clientItemKey = (list: "assume" | "finish" | "others", text: string) => `${list}:${text}`;
+
 /** Working hours for documents: the company's, with Saturday 08:00–13:00 when the job works Saturdays. */
 export function workingHoursText(co: { workingHours?: string }, t: { workSaturdays?: boolean }) {
   const sat = t.workSaturdays !== false;
@@ -511,7 +514,8 @@ function contract(d: Omit<QuoteDocs, "contract" | "guarantee" | "cpp" | "risks" 
       "We may stop work at any time if it is unsafe to continue; this is not a breach of contract.",
     ] },
     { title: "Approvals, Building Regulations and the Party Wall Act", items: [
-      input.prelims.planning === "HOUSEHOLDER" ? "The Works need planning permission through a householder planning application. You, as the owner, are the applicant: the application is made in your name (by you or your architect or designer), and planning permission – with any conditions that must be met before work starts – must be granted before we start. We will build to the approved drawings and conditions, and we are happy to help with information you need for the application."
+      input.prelims.planning === "GRANTED" ? "Planning permission has been granted for the Works. You, as the owner, hold the permission; we build to the approved drawings and planning conditions, and you make sure any conditions that must be met before work starts are discharged in time (we are happy to help with the information needed)."
+        : input.prelims.planning === "HOUSEHOLDER" ? "The Works need planning permission through a householder planning application. You, as the owner, are the applicant: the application is made in your name (by you or your architect or designer), and planning permission – with any conditions that must be met before work starts – must be granted before we start. We will build to the approved drawings and conditions, and we are happy to help with information you need for the application."
         : input.prelims.planning === "PRIOR_APPROVAL" ? "The Works need prior approval from the local authority (larger home extension). You, as the owner, are the applicant, and approval must be given before we start. We will build to the approved drawings and are happy to help with information you need."
         : input.prelims.planning === "LDC" ? "The Works are to be confirmed as lawful through a lawful development certificate. You, as the owner, are the applicant. We recommend the certificate is granted before we start; we will build to the drawings it covers."
         : "You, as the owner, are responsible for any planning permission the Works need (a planning application, prior approval or lawful development certificate) and it must be in place before we start. We will build to the approved drawings and any conditions.",
@@ -751,6 +755,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
       "Everything listed in the scope below is included. Anything not listed, or listed under \"Not included\", is not part of this price – if you would like something added, just ask and we will price it before any work is done.",
     ],
   };
+  const hidden = new Set(a.input.terms.hideClientItems ?? []);
   const base = {
     company, client, reference: a.reference, version: a.version, issueDate: a.issueDate, validUntil: addDays(a.issueDate, t.validityDays), title, letter, layout,
     workingHours: workingHoursText(company, t),
@@ -772,9 +777,11 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
       "Gas work other than that listed; boiler replacement.",
       "Decoration of areas not listed; moving or storing furniture.",
     ],
-    assumptions: c.assumptions,
+    // Lines the office left out of the client's lists for this quote (wording only – the price is unchanged).
+    assumptions: c.assumptions.filter(x => !hidden.has(clientItemKey("assume", x))),
     holdPoints: c.holdPoints ?? [],
-    toFinish: c.toFinish ?? [], byOthers: c.byOthers ?? [],
+    toFinish: (c.toFinish ?? []).filter(f => !hidden.has(clientItemKey("finish", `${f.area}: ${f.item}`))),
+    byOthers: (c.byOthers ?? []).filter(b => !hidden.has(clientItemKey("others", `${b.area}: ${b.work}`))),
     dayworks: (c.dayworks ?? []).map(x => ({ name: x.name, rate: x.rate })),
   };
   const acts = (c.activities?.length ? c.activities : ORDER) as ActivityId[];

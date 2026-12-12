@@ -168,7 +168,11 @@ export interface DocArgs {
 function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
   const p = input.property;
   const out: string[] = [];
-  out.push(`The property is a ${label(houseTypeOptions, p.houseType).toLowerCase()} house of ${p.storeys} storeys with ${p.bedrooms} bedrooms, built ${label(ageOptions, p.age).toLowerCase().replace("victorian", "Victorian").replace("edwardian", "Edwardian")} with ${label(constructionOptions, p.construction).toLowerCase()} walls${p.occupancy === "OCCUPIED" ? ", and will be occupied during the works" : ""}.${p.notes ? ` ${p.notes}` : ""}`);
+  // One plain description: "semi-detached" (or end-of-terrace when the notes say so), "cavity walls" – never "a / b" or "wall walls".
+  const house = p.houseType === "SEMI_OR_END" ? (/end[- ]?(of[- ]?)?terrace/i.test(p.notes ?? "") ? "end-of-terrace" : "semi-detached") : label(houseTypeOptions, p.houseType).toLowerCase();
+  const walls = ({ SOLID_BRICK: " with solid brick walls", CAVITY: " with cavity walls", TIMBER_FRAME: " with a timber frame" } as Record<string, string>)[p.construction] ?? "";
+  const built = /^\d{4}–\d{4}$/.test(label(ageOptions, p.age)) ? `between ${label(ageOptions, p.age).replace("–", " and ")}` : label(ageOptions, p.age).toLowerCase().replace("victorian", "Victorian").replace("edwardian", "Edwardian");
+  out.push(`The property is a ${house} house of ${p.storeys} storeys with ${p.bedrooms} bedrooms, built ${built}${walls}${p.occupancy === "OCCUPIED" ? ", and will be occupied during the works" : ""}.${p.notes ? ` ${p.notes}` : ""}`);
   const works: string[] = [];
   const loft = input.packages.loft, ext = input.packages.extension, roof = input.packages.roofing;
   if (loft?.enabled) {
@@ -198,10 +202,16 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
   const ac = pk("aircon"); if (ac) { const u = Number(ac.wallUnits ?? 2) + Number(ac.cassettes ?? 0); works.push(`air conditioning to ${u} room${u === 1 ? "" : "s"}`); }
   const jn = pk("joinery"); if (jn) { const k = Number(jn.items ?? 1); works.push(`fitted joinery (${k} item${k === 1 ? "" : "s"}: wardrobes, shelving and storage)`); }
   const en = pk("energy"); if (en) works.push([Number(en.panels) > 0 && `${en.panels} solar panels`, en.battery && en.battery !== "NONE" && "a home battery", en.ev && "an EV charger", (Number(en.loftArea) > 0 || Number(en.cavityArea) > 0) && "insulation"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1") || "energy-saving works");
+  const dm = pk("demolition"); if (dm) { const n = Number(dm.chimneyBreasts ?? 0); works.push(n > 0 ? `removing ${n === 1 ? "the chimney breast" : `${n} chimney breasts`}${dm.breastSupport === "STEEL" ? " with the chimney above carried on a new steel beam" : ""}` : "demolition and strip-out"); }
   if (garden?.enabled) works.push("garden and landscaping works");
   if (cleaning?.enabled) works.push("exterior cleaning");
-  if (input.rooms.length) works.push(`works to ${input.rooms.length} room${input.rooms.length > 1 ? "s" : ""}: ${input.rooms.map(r => `${r.name} (${label(roomTypeOptions, r.type).toLowerCase()}, ${r.length} × ${r.width} m)`).join(", ")}`);
-  if (input.customItems.length) works.push(input.customItems.length === 1 ? input.customItems[0].title.toLowerCase() : `${input.customItems.length} further items of work listed in the scope`);
+  // Rooms by name ("the ground floor shower room"); hand-priced items only when they stand on their own – an item
+  // that belongs to a project or room is part of it, not "a further item".
+  const roomText = (r: TakeoffInput["rooms"][number]) => `${/^(the|a|an) /i.test(r.name) ? "" : "the "}${r.name.charAt(0).toLowerCase()}${r.name.slice(1)} (${r.length} × ${r.width} m)`;
+  if (input.rooms.length) works.push(input.rooms.length === 1 ? `works to ${roomText(input.rooms[0])}` : `works to ${input.rooms.length} rooms: ${input.rooms.map(roomText).join(", ")}`);
+  const owned = new Set([...input.rooms.map(r => r.name), ...input.smallJobs.map(j => j.area), "Loft conversion", "Extension", "Chimney breast removal", "Demolition & strip-out"]);
+  const loose = input.customItems.filter(ci => !ci.area || !owned.has(ci.area));
+  if (loose.length) works.push(loose.length === 1 ? loose[0].title.charAt(0).toLowerCase() + loose[0].title.slice(1) : `${loose.length} further items: ${loose.map(ci => ci.title).join("; ")}`);
   if (works.length) out.push(`We will carry out ${works.length > 1 ? `${works.slice(0, -1).join("; ")}; and ${works[works.length - 1]}` : works[0]}.`);
   out.push(`The work takes about ${c.programme.workingDays} working days (≈ ${c.programme.weeks} weeks) on site${c.programme.bufferDays ? `, including ${c.programme.bufferDays} days of extra time at the end for weather, inspections and deliveries` : ""}. We work ${c.programme.daysPerWeek === 6 ? "Monday to Friday 08:00–17:30 and Saturdays 08:00–13:00" : "Monday to Friday 08:00–17:30"} – never on Sundays or bank holidays. All work is carried out by our own trades and approved specialists, to current Building Regulations and British Standards, with the site kept safe, clean and protected throughout.`);
   return out;
@@ -209,7 +219,15 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
 
 // ---------------------------------------------------------------- Programme, scope, payments
 
-const stageLabel = (stage: string) => stage.replace(/^Site · /, "").replace(/^Rooms · /, "Rooms – ").replace(" · ", " – ");
+const stageLabel = (stage: string, pkg?: string) => {
+  // A room or separate job reads under its own name ("Ground floor shower room – Tiling"), never "Rooms – Tiling"
+  // or the name of a library job.
+  const job = pkg && !/^(Loft conversion|Extension|Chimney breast removal|Demolition|Rooms|Site)/.test(pkg) ? pkg : "";
+  const [pre, ...more] = stage.split(" · "), rest = more.join(" · ");
+  if (job && rest && (pre === "Rooms" || pre === "Extra")) return `${job} – ${rest}`;
+  if (job && rest && pre !== job) return `${job} – ${pre}`;
+  return stage.replace(/^Site · /, "").replace(/^Rooms · /, "Rooms – ").replace(" · ", " – ");
+};
 
 function programme(c: CustomerTakeoff, start: string, sat = false) {
   // Projects one after the other, each in the order of its phases (as priced); site set-up takes no time of its own.
@@ -223,7 +241,7 @@ function programme(c: CustomerTakeoff, start: string, sat = false) {
   let day = 0;
   for (const s of [...first, ...services, ...middle, ...last]) {
     const days = setup.test(s.stage) ? 0 : s.days;
-    const from = Math.floor(day), row: ProgrammeRow = { stage: s.stage, label: stageLabel(s.stage), days, startDay: from, endDay: Math.max(from, Math.ceil(day + days) - 1) };
+    const from = Math.floor(day), row: ProgrammeRow = { stage: s.stage, label: stageLabel(s.stage, s.package), days, startDay: from, endDay: Math.max(from, Math.ceil(day + days) - 1) };
     if (start) { row.start = workingDate(start, row.startDay, sat); row.end = workingDate(start, row.endDay, sat); }
     rows.push(row);
     day += days;
@@ -379,19 +397,43 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
   const n = Math.max(1, Math.min(many || (bySize ? stagesForSize(gross) : t.stagePayments), work.length || 1));
   const chunks: ProgrammeRow[][] = Array.from({ length: n }, () => []);
   let acc = 0;
-  if (many) chunks.splice(0, n, ...evenChunks(work.filter(r => !/extra time|snagging/i.test(`${r.stage} ${r.label}`)), netOf, n));
+  // A separate job alongside the big project (a room, a bathroom, a job from the library) is paid on its own: 1–3
+  // payments by its size, never mixed into the project's stages.
+  const jobOf = new Map<string, string>();
+  if (many) {
+    const projects = new Set(c.sections.filter(s => /^(Loft conversion|Extension|Chimney breast removal|Demolition)/.test(s.package ?? "")).map(s => s.package));
+    const roomJobs = input.rooms.map(r => r.name);
+    const others = new Set([...roomJobs, ...input.smallJobs.map(j => j.area), ...input.customItems.map(ci => ci.area)].filter(a => a && !projects.has(a) && a !== "Optional extras"));
+    for (const sec of c.sections) {
+      const pkg = sec.package ?? "";
+      const job = others.has(pkg) ? pkg : /^Rooms/.test(pkg) && roomJobs.length === 1 ? roomJobs[0] : "";
+      if (job) jobOf.set(sec.stage, job);
+    }
+  }
+  let mainCount = Infinity;
+  const jobNames = [...new Set(work.map(r => jobOf.get(r.stage)).filter(Boolean) as string[])];
+  const jobPayments = (job: string) => { const g = work.filter(r => jobOf.get(r.stage) === job).reduce((a, r) => a + netOf(r), 0) * (1 + (input.commercial.vatPercent ?? 20) / 100); return g >= 8000 ? 3 : g >= 3000 ? 2 : 1; };
+  if (many && jobNames.length) {
+    const main = work.filter(r => !jobOf.has(r.stage) && !/extra time|snagging/i.test(`${r.stage} ${r.label}`));
+    const split = jobNames.map(j => ({ j, k: jobPayments(j) })), kJobs = split.reduce((a, x) => a + x.k, 0);
+    const mainChunks = evenChunks(main, netOf, Math.max(1, n - kJobs));
+    mainCount = mainChunks.length;
+    chunks.splice(0, n, ...mainChunks, ...split.flatMap(({ j, k }) => evenChunks(work.filter(r => jobOf.get(r.stage) === j), netOf, k)));
+  } else if (many) chunks.splice(0, n, ...evenChunks(work.filter(r => !/extra time|snagging/i.test(`${r.stage} ${r.label}`)), netOf, n));
   else if (!milestones) for (const r of work) { const k = Math.min(n - 1, Math.floor((acc / totalNet) * n + 1e-9)); chunks[k].push(r); acc += netOf(r); }
   const filled = milestones ? milestones.map(m => m.rows) : chunks.filter(ch => ch.length);
   // Split a very large stage in two (set per quote): the biggest single step worth over 1.4× an even share is paid
   // half-way through and on completion; two small neighbouring payments are joined so the count stays the same.
   const halves: (1 | 2 | undefined)[] = filled.map(() => undefined);
-  if (many && t.splitBigStages && filled.length > 3) {
+  if (many && t.splitBigStages && Math.min(filled.length, mainCount) > 3) {
     const sum = (ch: ProgrammeRow[]) => ch.reduce((a, r) => a + netOf(r), 0);
     const avg = filled.reduce((a, ch) => a + sum(ch), 0) / filled.length;
-    const big = filled.map((ch, i) => ({ i, v: sum(ch) })).filter(x => filled[x.i].length === 1 && x.v > avg * 1.4).sort((a, b) => b.v - a.v)[0];
+    // Only the big project's own stages are split or joined; a separate job keeps its payments.
+    const inMain = (i: number) => i < mainCount;
+    const big = filled.map((ch, i) => ({ i, v: sum(ch) })).filter(x => inMain(x.i) && filled[x.i].length === 1 && x.v > avg * 1.4).sort((a, b) => b.v - a.v)[0];
     if (big) {
       let pair = -1, least = Infinity;
-      for (let i = 0; i + 1 < filled.length; i++) if (i !== big.i && i + 1 !== big.i && sum(filled[i]) + sum(filled[i + 1]) < least) { least = sum(filled[i]) + sum(filled[i + 1]); pair = i; }
+      for (let i = 0; i + 1 < filled.length; i++) if (inMain(i + 1) && i !== big.i && i + 1 !== big.i && sum(filled[i]) + sum(filled[i + 1]) < least) { least = sum(filled[i]) + sum(filled[i + 1]); pair = i; }
       if (pair >= 0) {
         filled.splice(pair, 2, [...filled[pair], ...filled[pair + 1]]); halves.splice(pair, 2, undefined);
         const at = big.i > pair ? big.i - 1 : big.i;
@@ -416,7 +458,8 @@ export function paymentSchedule(c: CustomerTakeoff, input: TakeoffInput, rows: P
       out.push({ n: 0, label: `Stage ${i + 1}: ${lastRow.label} – half-way`, when: `Half-way through ${lastRow.label.toLowerCase()} (about half of this stage's work done)`, date: mid, percent: r2(amount / gross * 100), amount, kind: "STAGE" });
       return;
     }
-    out.push({ n: 0, label: m ? `Stage ${i + 1}: ${m.label}` : half === 2 ? `Stage ${i + 1}: ${lastRow.label} – completed` : many ? `Stage ${i + 1}: ${ch[ch.length - 1].label}` : `Stage payment ${i + 1}`, when: m ? `On completion of ${m.label.toLowerCase()} (${ch.map(r => r.label).join(", ")})` : `On completion of: ${ch.map(r => r.label).join(", ")}`,
+    const job = jobOf.get(lastRow.stage), jobLabel = job && !lastRow.label.startsWith(job) ? `${job} – ${lastRow.label.replace(/^(Rooms|Extra) – /, "")}` : lastRow.label;
+    out.push({ n: 0, label: m ? `Stage ${i + 1}: ${m.label}` : half === 2 ? `Stage ${i + 1}: ${lastRow.label} – completed` : many ? `Stage ${i + 1}: ${jobLabel}` : `Stage payment ${i + 1}`, when: m ? `On completion of ${m.label.toLowerCase()} (${ch.map(r => r.label).join(", ")})` : `On completion of: ${ch.map(r => r.label).join(", ")}`,
       date: m ? end : lastRow.end, percent: r2(amount / gross * 100), amount, kind: "STAGE", stages: ch.map(r => r.stage) });
   });
   if (final > 0) {
@@ -769,7 +812,7 @@ export function buildDocuments(a: DocArgs): QuoteDocs {
     }),
     exclusions: [
       ...t.exclusions.split("\n").map(s => s.trim()).filter(Boolean),
-      "Planning permission and freeholder consents. Building control and party wall surveyor fees are included only where listed in the price, as provisional sums adjusted to the actual invoices.",
+      input.prelims.planning === "GRANTED" ? "Freeholder consents (planning permission is already granted). Building control and party wall surveyor fees are included only where listed in the price, as provisional sums adjusted to the actual invoices." : "Planning permission and freeholder consents. Building control and party wall surveyor fees are included only where listed in the price, as provisional sums adjusted to the actual invoices.",
       "Council permits for a skip or scaffold on the road and parking bay suspensions – arranged and paid for by you (we tell you exactly which permits are needed and when).",
       "Items listed as supplied by you, and their delivery.",
       "Work to hidden defects found once work starts (priced and agreed before we carry it out).",

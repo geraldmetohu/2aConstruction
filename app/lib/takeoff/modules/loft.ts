@@ -248,7 +248,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     ctx.material(S2, "steel_packers", Math.ceil(beams / 5), `1 box per 5 beams`);
     ctx.material(S2, "steel_primer", 1, "touch up cut ends & drilled holes");
     if (parts) {
-      const heavy = beamList.filter(b => /203x203|254|heavy|152x152h|203x203h/.test(b.size.key)).length;
+      const heavy = beamList.filter(b => /203x203|254|heavy|152x152h|152x152x44|203x203h/.test(b.size.key)).length;
       ctx.labour(S2, "beam_lift", beams, `${beams} beam${beams > 1 ? "s" : ""} lifted up the scaffold and into the loft`);
       if (heavy) ctx.labour(S2, "beam_lift_heavy", heavy, `${heavy} heavy section${heavy > 1 ? "s" : ""} (over ~40 kg/m): extra hands / lifting gear`);
       ctx.labour(S2, "beam_fix", beams, `${beams} beam${beams > 1 ? "s" : ""} positioned, levelled, packed & fixed`);
@@ -498,6 +498,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     const hung = cladding === "TILE" || cladding === "SLATE", dormerWindows = rearWindows + oWin;
     leadwork(ctx, S, { label: "dormer", apron: qty2(W), cover: qty2(2 * Math.max(0, g.flatRoofLength)) });
     if (hung && dormerWindows) leadwork(ctx, S, { label: "dormer windows", heads: qty2(dormerWindows * 1.4), apron: qty2(dormerWindows * 1.4) });
+    ctx.scope(`Leadwork round the dormer in Code 4 lead, dressed and clipped: an apron where the main roof meets the dormer (${fmt(W)} m) and cover flashings along the dormer cheeks (${fmt(2 * Math.max(0, g.flatRoofLength))} m)${hung && dormerWindows ? `, with a lead head flashing and apron over and under each of the ${dormerWindows} dormer window${dormerWindows === 1 ? "" : "s"} in the tile-hung face` : ""}.`, S);
     ctx.scope(windowsScope(ctx, frontWindows + flatWindows, rearWindows, windowKey, str(v, "windowType") === "ALU" ? "aluminium" : "uPVC", bool(v, "juliet")), S);
     ctx.scope(`Clad the dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? "; new fascia, soffit and guttering" : ""}.`, S);
   }
@@ -729,7 +730,7 @@ function windowsScope(ctx: Ctx, roof: number, dormer: number, windowKey: string,
   const sup = quoteSupply(ctx), parts: string[] = [], s = (n: number) => (n === 1 ? "" : "s");
   if (roof > 0) {
     const theirs = ["roof_window_uk08", "roof_window_pk08", "roof_window"].some(k => sup.client(k) || sup.ex(k)), fit = !sup.ex("labour:roof_window_fit");
-    parts.push(!fit ? `The ${roof} roof window${s(roof)} ${roof === 1 ? "is" : "are"} not in this price.` : theirs ? `Fit ${roof} roof window${s(roof)} with flashing kits – the window${s(roof)} supplied by you.` : `Supply and fit ${roof} roof window${s(roof)} with flashing kits.`);
+    parts.push(!fit ? `The ${roof} roof window${s(roof)} ${roof === 1 ? "is" : "are"} not in this price.` : theirs ? `Fit ${roof} roof window${s(roof)} supplied by you, with the window makers' own fitting kits.` : `Supply and fit ${roof} roof window${s(roof)} with the window makers' own fitting kits.`);
   }
   if (dormer > 0) {
     const ours = !sup.ex(windowKey) && !sup.client(windowKey), fit = !sup.ex("labour:window_fit");

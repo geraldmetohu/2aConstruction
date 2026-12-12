@@ -27,7 +27,7 @@ const EXPLAINED: Record<string, string> = {
   "roof structure": "The new roof frame is built to the engineer's design so it is strong and ready for insulation and the roof covering.",
   "flat roof structure": "The flat roof frame is built with a slight fall so rainwater runs off into the gutter.",
   "flat roof covering": "A waterproof membrane is laid on the flat roof with proper edge trims and upstands, so it stays watertight for many years.",
-  "gable wall": "The side wall at the end of the roof is built up to form the new gable (built as described above) and tied into the house.",
+  "gable wall": "The side wall at the end of the roof is built up to form the new gable and tied into the house.",
   "party wall raise": "The shared wall with your neighbour is built up where needed, under the Party Wall agreement.",
   "dormer cladding": "The outside of the dormer is clad to keep the weather out and to look neat from the street or garden.",
   "tile hanging": "Tiles are hung on the dormer walls or gable to match or complement the house.",

@@ -57,7 +57,7 @@ export interface QuoteLayout {
   groupBy: QuoteGroupBy;
   intro: string;
   groups: QuoteGroup[];
-  options: { title: string; price: number | null; chosen?: boolean }[];
+  options: { title: string; price: number | null; chosen?: boolean; gross?: number | null }[];
   notes: string;
   /** The same total split by trade (electrics, plumbing, plastering …), so the client sees what each trade costs
    *  even when the quote is set out room by room. Adds up to the total ex VAT. Missing on older quotes. */
@@ -267,5 +267,6 @@ export function buildQuoteLayout(result: TakeoffResult, input: TakeoffInput | un
   }
   // The price by trade is for the office only: clients never see it (byTrade stays off the client layout).
   void byTrade;
-  return { format, groupBy, intro: wording.intro, groups, options: wording.options, notes: wording.notes };
+  const vat = input?.commercial?.vatPercent ?? 20;
+  return { format, groupBy, intro: wording.intro, groups, options: wording.options.map(o => ({ ...o, gross: o.price == null ? null : Math.round(o.price * (1 + vat / 100) * 100) / 100 })), notes: wording.notes };
 }

@@ -1638,9 +1638,29 @@ test('scope says who supplies and fits windows and electrics, as the quote is se
   const txt = i => calculateTakeoff(i, {}).scope.join(' ');
   assert.match(txt(loftIn()), /Supply and fit 1 roof window/);
   const t = txt(loftIn({ clientSupply: { 'Loft conversion::roof_window_pk08': true }, excluded: { 'Loft conversion::Dormer & windows::window_upvc::1': true, 'Loft conversion::Dormer & windows::labour:window_fit::1': true }, processes: { 'Loft conversion::Electrical second fix': 'OUT' } }));
-  assert.match(t, /Fit 1 roof window with flashing kits – the window supplied by you/);
+  assert.match(t, /Fit 1 roof window supplied by you/);
   assert.match(t, /The 2 dormer windows are not in this price/);
   assert.match(t, /wired in ready for the second fix/);
   assert.doesNotMatch(t, /standard white sockets and switches/);
   assert.match(txt(loftIn({ processes: { 'Loft conversion::Electrical second fix': 'LABOUR_ONLY' } })), /you supply the sockets, switches and light fittings and we fit them/);
+});
+
+test('dormer leadwork has its own scope text, and the windows text sits with the windows', () => {
+  const i = takeoffInputSchema.parse({ ...base(), packages: { loft: { enabled: true, values: { loftType: 'REAR_DORMER', rearWindows: 2, frontWindows: 1, cladding: 'TILE' } } } });
+  const items = calculateTakeoff(i, {}).scopeItems;
+  const lead = items.find(s => /^Leadwork round the dormer/.test(s.text)), win = items.find(s => /roof window/.test(s.text) && /dormer window/.test(s.text));
+  assert.ok(lead && win);
+  assert.equal(lead.process, 'Leadwork');
+  assert.notEqual(win.process, 'Leadwork');
+});
+
+test('a separate job next to a loft is paid in its own stages', () => {
+  const input = takeoffInputSchema.parse({ ...base(), packages: { loft: { enabled: true, values: { loftType: 'REAR_DORMER' } } },
+    rooms: [room('BATHROOM', { bathroomRefit: true }, { name: 'Ground floor shower room', floor: 'GROUND' })], terms: { ...base().terms, startDate: '2027-03-01', depositPercent: 10, finalPercent: 5, paymentPlan: 'BY_SIZE' } });
+  const r = calculateTakeoff(input, {}); const c = customerTakeoff(r, input);
+  const d = buildDocuments({ customer: c, input, company: defaultCompany, client: { name: 'A B', email: 'a@b.com', siteAddress: '1 Road' }, reference: 'Q', version: 1, issueDate: '2026-12-01' });
+  const job = d.payments.filter(p => /Ground floor shower room/.test(p.label));
+  assert.ok(job.length >= 2, `shower room payments: ${job.length}`);
+  assert.ok(d.payments.filter(p => p.kind === 'STAGE' && !/Ground floor shower room/.test(p.label)).every(p => !(p.stages ?? []).some(s => /^Rooms/.test(s))));
+  assert.equal(Math.round(d.payments.reduce((a, p) => a + p.amount, 0) * 100), Math.round(c.gross * 100));
 });

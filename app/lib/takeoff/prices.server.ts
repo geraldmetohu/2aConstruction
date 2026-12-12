@@ -137,6 +137,9 @@ export const companyProfile = cache(async (): Promise<{ company: CompanyProfile;
   } catch { /* storage not set up yet */ }
   // The office's own document wording (Document wording page).
   const docEdits = await loadDocEdits().catch(() => undefined);
+  // Sort code always written 00-00-00 on quotes, contracts and invoices.
+  const sc = (out.company.sortCode ?? "").replace(/[\s-]/g, "");
+  if (/^\d{6}$/.test(sc)) out = { ...out, company: { ...out.company, sortCode: `${sc.slice(0, 2)}-${sc.slice(2, 4)}-${sc.slice(4)}` } };
   return docEdits ? { ...out, company: { ...out.company, docEdits } } : out;
 });
 

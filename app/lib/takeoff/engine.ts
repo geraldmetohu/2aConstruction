@@ -377,7 +377,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   // boxed at first fix, the accessories fitted and tested at second fix; radiators are piped at first fix and hung at
   // second fix. Each such job is split (60/40 electrics, 50/50 radiators) and the accessories / radiators move to second fix.
   const plasteredAreas = new Set(lines.filter(l => /^labour:(skim|plasterboard|dot_and_dab|bonding_coat)$/.test(l.rateKey) && !l.excluded).map(l => l.area));
-  const ACCESSORY = /^(socket_double|light_switch|downlight|shaver_socket|fused_spur|ceiling_rose|pendant_fitting|pendant_premium|data_point|tv_point|cooker_switch|outside_light|wall_light_fitting|led_strip|fan_isolator|dimmer)/;
+  const ACCESSORY = /^(socket_double|socket_(screwless|chrome|black|usb)|light_switch|switch_(screwless|chrome|black|dimmer)|downlight|shaver_socket|fused_spur|ceiling_rose|pendant_fitting|pendant_premium|data_point|tv_point|cooker_switch|outside_light|wall_light_fitting|led_strip|fan_isolator|dimmer)/;
   const ELEC_POINT = /^labour:elec_(socket|switch|downlight|light_point|spur|isolator|data|shaver|cooker|outside|wall_light|led_strip|fan_fit|dimmer|outdoor_socket)$/;
   const splitFix = (l: TakeoffLine, first: number, place: { phase: WorkPhase; process: string }, firstText: string, secondText: string) => {
     const f = (x: number | undefined) => x === undefined ? undefined : money(x * first), g2 = (x: number | undefined) => x === undefined ? undefined : money(x - money(x * first));
@@ -438,6 +438,15 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     }
     for (const [area, prs] of outByArea) assumptions.push(`${nameOf.get(area) ?? area}: not included – by you or others: ${[...prs].join(", ").toLowerCase()}.`);
     for (const [area, prs] of labourOnly) assumptions.push(`${nameOf.get(area) ?? area}: labour only for ${[...prs].join(", ").toLowerCase()} – you supply the materials (listed for you to order).`);
+  }
+
+  // Who supplies the sockets and switches follows the electrical second fix: you supply them when it is labour only.
+  const elecStd = "Electrics: sockets and switches are standard white, included in the price; a different style or finish (chrome, black, screwless, USB) is a variation.";
+  const fix2 = Object.entries(input.processes).filter(([k]) => k.endsWith("::Electrical second fix")).map(([, v]) => v);
+  if (fix2.length && assumptions.includes(elecStd)) {
+    const at = assumptions.indexOf(elecStd);
+    assumptions[at] = fix2.includes("LABOUR_ONLY") ? "Electrics: you supply the sockets, switches and light fittings (standard white or your choice); we fit, test and certify them – the fitting is included in our price."
+      : "Electrics: the second fix (fitting the sockets, switches and lights) is not in this price.";
   }
 
   if (!active.length && !input.rooms.length && !input.customItems.length && !input.smallJobs.length) warnings.push("Add a room, a project or a job from the library to start.");
@@ -515,7 +524,8 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     const w = words(s.text);
     let best: [string, { workPhase: WorkPhase; v: number; text: string }] | undefined, bestScore = -1;
     for (const e of m) {
-      const pw = words(e[1].text); let n = 0; for (const x of w) if (pw.has(x)) n++;
+      // A word of the process's own name (e.g. "windows", "leadwork") counts for more than one from its items.
+      const pw = words(e[1].text), named = words(e[0]); let n = 0; for (const x of w) if (pw.has(x)) n += named.has(x) ? 3 : 1;
       if (n > bestScore || (n === bestScore && e[1].v > (best?.[1].v ?? 0))) { best = e; bestScore = n; }
     }
     if (best) { s.process = best[0]; s.workPhase = best[1].workPhase; }

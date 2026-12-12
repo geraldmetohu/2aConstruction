@@ -190,7 +190,7 @@ export function ScopeTable({ layout: L, price: p, n: sectionNo }: { layout: Quot
   const extras = (
     <>
       {L.options.length > 0 && <div className="mt-5 break-inside-avoid"><h3 className="font-bold text-[#071a33]">Optional extras{L.options.some(o => o.chosen) ? "" : " (not included in the price above)"}</h3>
-        <table className="mt-1 w-full text-xs"><tbody>{L.options.map((o, i) => <tr key={i} className="border-b border-neutral-100"><td className="py-1">{o.title}</td><td className="text-right">{o.chosen ? "Added – included above" : o.price != null ? `${gbp(o.price)} + VAT` : "Price on request"}</td></tr>)}</tbody></table></div>}
+        <table className="mt-1 w-full text-xs"><tbody>{L.options.map((o, i) => <tr key={i} className="border-b border-neutral-100"><td className="py-1">{o.title}</td><td className="text-right">{o.chosen ? "Added – included above" : o.price != null ? `${gbp(o.price)} + VAT${o.gross != null ? ` (${gbp(o.gross)} inc VAT)` : ""}` : "Price on request"}</td></tr>)}</tbody></table></div>}
       {L.notes && <div className="mt-5 break-inside-avoid rounded-lg border-l-4 border-[#f5b400] bg-amber-50/60 p-3"><h3 className="font-bold">Notes &amp; provisional sums</h3><p className="mt-1 whitespace-pre-line">{L.notes}</p></div>}
     </>
   );

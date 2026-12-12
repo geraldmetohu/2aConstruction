@@ -95,7 +95,7 @@ export async function renderQuotationPdf(d: QuoteDocs): Promise<Buffer> {
   line("Total including VAT", gbp(d.price.gross), { bold: true, size: 12 });
   if (Lay?.options.length) {
     heading("Optional extras");
-    for (const o of Lay.options) line(o.title, o.chosen ? "Added – included above" : o.price != null ? `${gbp(o.price)} + VAT` : "Price on request", { size: 9.5 });
+    for (const o of Lay.options) line(o.title, o.chosen ? "Added – included above" : o.price != null ? `${gbp(o.price)} + VAT${o.gross != null ? ` (${gbp(o.gross)} inc VAT)` : ""}` : "Price on request", { size: 9.5 });
   }
   if (Lay?.notes) { heading("Notes & provisional sums"); text(Lay.notes, { size: 9.5 }); }
 

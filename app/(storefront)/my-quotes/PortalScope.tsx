@@ -72,7 +72,7 @@ export function PortalScope({ layout: L, net, vat, gross, discount, vatBreakdown
             return (
               <li key={i}><label className={`flex items-center justify-between gap-3 ${onPick && o.price != null ? "cursor-pointer" : ""}`}>
                 <span className="flex items-center gap-2">{onPick && o.price != null && <input type="checkbox" className="h-4 w-4 accent-[#f5b400]" checked={on} onChange={e => onPick(i, e.target.checked)} />}{o.title}{!onPick && o.chosen && <span className="rounded bg-emerald-100 px-1.5 text-[10px] font-semibold text-emerald-800">added</span>}</span>
-                <span className="tabular-nums text-neutral-700">{o.price != null ? `${gbp(o.price)} + VAT` : "Price on request"}</span>
+                <span className="tabular-nums text-neutral-700">{o.price != null ? `${gbp(o.price)} + VAT${o.gross != null ? ` (${gbp(o.gross)} inc VAT)` : ""}` : "Price on request"}</span>
               </label></li>
             );
           })}</ul>

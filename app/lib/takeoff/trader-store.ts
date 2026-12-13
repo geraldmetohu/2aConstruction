@@ -105,3 +105,21 @@ export async function setTraderActive(db: Sql, workerId: string, active: boolean
   const [r] = await db.query<{ id: string }>(`UPDATE "TakeoffWorker" SET "active" = $2::boolean, "updatedAt" = now() WHERE "id" = $1::uuid RETURNING "id"::text AS "id"`, [workerId, active]);
   if (!r) throw new StoreError("Worker not found.");
 }
+
+// ---------------------------------------------------------------- Expiry reminders
+
+export async function remindersReady(db: Sql) {
+  const [r] = await db.query<{ ok: boolean }>(`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'TakeoffWorker' AND column_name = 'remindersSent') AS "ok"`);
+  return !!r?.ok;
+}
+/** Active workers with something that can expire (insurance date, or encrypted details that may hold cards). */
+export async function reminderCandidates(db: Sql) {
+  return db.query<{ id: string; name: string; email: string; accountId: string | null; insuranceExpiry: string | null; remindersSent: string }>(
+    `SELECT "id"::text AS "id", "name", coalesce("email", '') AS "email", "accountId"::text AS "accountId", to_char("insuranceExpiry", 'YYYY-MM-DD') AS "insuranceExpiry", "remindersSent"
+     FROM "TakeoffWorker" WHERE "active" AND ("insuranceExpiry" IS NOT NULL OR "profileEnc" <> '') ORDER BY "name"`);
+}
+/** Remember reminders as sent (keeps the newest 60 tags). */
+export async function markReminders(db: Sql, workerId: string, previous: string, tags: string[]) {
+  const all = [...previous.split("\n").filter(Boolean), ...tags].slice(-60).join("\n");
+  await db.query(`UPDATE "TakeoffWorker" SET "remindersSent" = $2 WHERE "id" = $1::uuid RETURNING "id"`, [workerId, all]);
+}

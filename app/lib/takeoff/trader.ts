@@ -81,3 +81,38 @@ export function insuranceWarning(expiry: string | null | undefined, today = new 
 
 /** Job documents a trader may see: drawings, engineer's calcs, approvals, surveys, health & safety. Never contracts or money. */
 export const TRADER_DOC_CATEGORIES = ["PLANS", "STRUCTURAL", "PLANNING", "BUILDING_CONTROL", "SURVEY", "HEALTH_SAFETY"] as const;
+
+// ---------------------------------------------------------------- Booking email & expiry reminders (pure)
+
+/** A trader's part of a job from its work plan steps: their stages (by trade), first start and last end. Falls back to
+ *  the whole job when none of the steps name their trade. */
+export function bookingSummary(steps: { n: number; label: string; start?: string; end?: string; trades?: string[] }[], keys: string[]) {
+  const mine = steps.filter(s => s.trades?.some(t => keys.includes(t)));
+  const list = mine.length ? mine : steps;
+  return { own: mine.length > 0, stages: list.map(s => ({ label: s.label, start: s.start ?? null, end: s.end ?? null })),
+    start: list.find(s => s.start)?.start ?? null, end: [...list].reverse().find(s => s.end)?.end ?? null };
+}
+
+export type ExpiryStage = "30" | "7" | "EXPIRED";
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
+/** Which reminders are due today: one per item at its most urgent stage (30 days, 7 days, expired), each sent once
+ *  (`sent` = tags already sent). Expired items are reminded once only, not every day. */
+export function expiryReminders(items: { key: string; label: string; expiry: string }[], today: string, sent: string[]) {
+  const done = new Set(sent);
+  return items.flatMap(i => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(i.expiry)) return [];
+    const left = dayDiff(i.expiry, today);
+    const stage: ExpiryStage | null = left < 0 ? "EXPIRED" : left <= 7 ? "7" : left <= 30 ? "30" : null;
+    if (!stage) return [];
+    const tag = `${i.key}:${i.expiry}:${stage}`;
+    return done.has(tag) ? [] : [{ ...i, stage, daysLeft: left, tag }];
+  });
+}
+/** The items to watch on a profile: insurance and each card with an expiry date. */
+export function expiringItems(p: Pick<TraderProfile, "insuranceExpiry" | "insurer" | "cards"> | null, insuranceExpiry: string | null) {
+  const out: { key: string; label: string; expiry: string }[] = [];
+  const ins = p?.insuranceExpiry || insuranceExpiry || "";
+  if (ins) out.push({ key: "insurance", label: `Public liability insurance${p?.insurer ? ` (${p.insurer})` : ""}`, expiry: ins });
+  (p?.cards ?? []).forEach((c, i) => { if (c.expiry) out.push({ key: `card${i}-${c.kind}`, label: `${CARD_KINDS.find(([k]) => k === c.kind)?.[1] ?? c.kind}${c.number ? ` ${c.number}` : ""}`, expiry: c.expiry }); });
+  return out;
+}

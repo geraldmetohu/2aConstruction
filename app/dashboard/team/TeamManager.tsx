@@ -7,7 +7,9 @@ import { checkInLinkAction, rateWorkerAction, saveWorkerAction } from "../jobs/a
 import { ConfirmDelete } from "@/app/componets/dashboard/ConfirmDelete";
 import { deleteWorkerAction } from "../delete-actions";
 import { BRAND } from "@/app/lib/brand";
-import { approveTraderAction, inviteTraderAction, joinLinkAction, traderDetailsAction } from "./actions";
+import { approveTraderAction, inviteTraderAction, joinLinkAction, saveTraderDetailsAction, traderDetailsAction } from "./actions";
+import { ProfileForm } from "@/app/(storefront)/trade/profile/ProfileForm";
+import { splitTrades } from "@/app/lib/takeoff/trader";
 import { CARD_KINDS, type TraderProfile } from "@/app/lib/takeoff/trader";
 
 type W = { id: string; name: string; kind: "EMPLOYEE" | "SUBCONTRACTOR"; trade: string; phone: string; email: string; payBasis: "DAY" | "JOB"; dayRate: number | null; notes: string; active: boolean; hasLink: boolean;
@@ -134,7 +136,7 @@ function Card({ w, email, link, busy, edit, makeLink, rate, invite, showDetails 
         <ConfirmDelete small word="DELETE" title={`Delete ${w.name}?`} run={t => deleteWorkerAction(w.id, "DELETE", t)}
           what={[`${w.name} and their check-in link`, "Their job assignments, check-ins and ratings", "Expenses, job costs and finance entries recorded against them"]} />
         {invite && <button disabled={busy || !w.email} title={w.email ? "" : "Add their email first"} onClick={() => invite(email)} className="inline-flex items-center gap-1 rounded-full border border-emerald-600 px-2.5 py-1 font-semibold text-emerald-800"><KeyRound className="h-3.5 w-3.5" />{w.app?.linked ? "Re-send app invite" : "Invite to app"}</button>}
-        {showDetails && w.app?.linked && <button disabled={busy} onClick={showDetails} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1">Details</button>}
+        {showDetails && w.app && <button disabled={busy} onClick={showDetails} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1">Details</button>}
         <button disabled={busy} onClick={() => makeLink(false)} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1"><LinkIcon className="h-3.5 w-3.5" />{w.hasLink ? "New check-in link" : "Check-in link"}</button>
         {email && w.email && <button disabled={busy} onClick={() => makeLink(true)} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1"><Mail className="h-3.5 w-3.5" />Email link</button>}
         <span className="ml-auto flex items-center gap-1"><Star className="h-3.5 w-3.5 text-amber-500" /><select className="rounded border px-1 py-0.5" value="" onChange={e => rate(Number(e.target.value))}><option value="">Rate</option>{Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></span>
@@ -147,13 +149,16 @@ function Card({ w, email, link, busy, edit, makeLink, rate, invite, showDetails 
 
 /** A trader's details for the office – bank, tax and insurance shown only here. */
 function Details({ d, close }: { d: { w: W; profile: TraderProfile | null; email: string }; close: () => void }) {
+  const [editing, setEditing] = useState(false);
   const p = d.profile, row = (k: string, v?: string | null) => v ? <div className="grid grid-cols-[9rem_1fr] gap-2"><dt className="text-neutral-500">{k}</dt><dd className="font-medium">{v}</dd></div> : null;
   const card = (k: string) => CARD_KINDS.find(([x]) => x === k)?.[1] ?? k;
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={close}>
-      <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-sm" onClick={e => e.stopPropagation()}>
+      <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 text-sm" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between"><h2 className="text-lg font-bold">{d.w.name}</h2><button onClick={close} aria-label="Close"><X className="h-5 w-5" /></button></div>
-        {!p ? <p className="mt-3 text-neutral-600">They haven't filled in their details yet.</p> : <dl className="mt-3 space-y-1">
+        {editing ? <ProfileForm office email={d.email} uploadUrl="/api/team/upload" onSave={raw => saveTraderDetailsAction(d.w.id, raw)} onDone={close}
+            initial={p ?? { name: d.w.name, phone: d.w.phone ?? "", trades: splitTrades(d.w.app?.trades || d.w.trade || ""), company: d.w.app?.company ?? "" }} />
+        : !p ? <p className="mt-3 text-neutral-600">No details yet – they can add them after signing in, or you can fill them in now.</p> : <dl className="mt-3 space-y-1">
           {row("Email", d.email)}{row("Phone", p.phone)}{row("Trades", p.trades.join(", "))}{row("Company", p.company)}{row("Company no.", p.companyNo)}{row("Address", p.address)}
           {row("Emergency contact", [p.emergencyName, p.emergencyPhone].filter(Boolean).join(" · "))}
           {row("CIS", p.cisStatus === "UNKNOWN" ? "" : p.cisStatus)}{row("UTR", p.utr)}{row("VAT number", p.vatNumber)}
@@ -162,7 +167,8 @@ function Details({ d, close }: { d: { w: W; profile: TraderProfile | null; email
           {row("Bank", [p.bankName, p.accountName, p.sortCode && `${p.sortCode.slice(0, 2)}-${p.sortCode.slice(2, 4)}-${p.sortCode.slice(4)}`, p.accountNumber].filter(Boolean).join(" · "))}
           {p.uploads.length > 0 && <div className="pt-2"><p className="text-neutral-500">Files</p><ul>{p.uploads.map((u, i) => <li key={i}><a className="text-blue-700 underline" href={u.url} target="_blank" rel="noreferrer">{u.fileName || u.kind}</a></li>)}</ul></div>}
         </dl>}
-        <p className="mt-3 text-xs text-neutral-500">Kept encrypted; shown here only to you.</p>
+        {!editing && <button onClick={() => setEditing(true)} className="mt-4 inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-semibold"><Pencil className="h-4 w-4" />{p ? "Edit details" : "Fill in their details"}</button>}
+        <p className="mt-3 text-xs text-neutral-500">Kept encrypted; shown here only to you{d.w.app?.linked ? " and them" : ""}.</p>
       </div>
     </div>
   );

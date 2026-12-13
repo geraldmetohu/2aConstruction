@@ -11,8 +11,8 @@ import { siteUrl } from "@/app/lib/takeoff/mail.server";
 import { accountByEmail, authReady, createAccount, createToken, recentTokens } from "@/app/lib/auth/store";
 import { normEmail, validEmail } from "@/app/lib/auth/password";
 import { sendInvite } from "@/app/lib/auth/emails.server";
-import { getProfile, linkAccount, newJoinCode, setTraderActive, stopJoinLink, traderById, traderReady } from "@/app/lib/takeoff/trader-store";
-import { traderCrypt } from "@/app/lib/takeoff/trader.server";
+import { getProfile, saveProfile, linkAccount, newJoinCode, setTraderActive, stopJoinLink, traderById, traderReady } from "@/app/lib/takeoff/trader-store";
+import { traderCrypt, traderCryptReady } from "@/app/lib/takeoff/trader.server";
 import type { TraderProfile } from "@/app/lib/takeoff/trader";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
@@ -73,5 +73,15 @@ export async function traderDetailsAction(workerId: string) {
     const id = uuid.parse(workerId), t = await traderById(db(), id);
     if (!t) throw new StoreError("Worker not found.");
     return { profile: await getProfile(db(), id, traderCrypt), joinedVia: t.joinedVia, email: t.email };
+  });
+}
+
+/** The office fills in (or corrects) someone's details for them – same encrypted record the trader sees and edits. */
+export async function saveTraderDetailsAction(workerId: string, raw: unknown) {
+  return run(async () => {
+    if (!traderCryptReady()) throw new StoreError("Details can't be stored securely – no data key is set (COMPANY_DATA_KEY).");
+    await saveProfile(db(), uuid.parse(workerId), raw, traderCrypt);
+    revalidatePath("/trade"); revalidatePath("/trade/profile");
+    return {};
   });
 }

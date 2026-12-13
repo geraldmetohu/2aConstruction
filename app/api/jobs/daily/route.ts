@@ -8,6 +8,7 @@ import { sendOfficeDigest } from "@/app/lib/takeoff/office-digest.server";
 import { getNotifications } from "@/app/lib/settings/app-settings";
 import { sendReviewRequests } from "@/app/lib/reviews/reviews.server";
 import { BRAND } from "@/app/lib/brand";
+import { sendExpiryReminders } from "@/app/lib/takeoff/trader-mail.server";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,9 @@ async function run(req: Request) {
   }
   // Reviews: a week after handover, ask the client (once).
   const reviews = notify.reviewRequests ? await sendReviewRequests(db()).catch(e => { console.error("[daily] reviews", e); return 0; }) : 0;
-  return NextResponse.json({ ok: true, notifications: notify, reviewRequests: reviews, portalDigest: portal.sent, todos: o.todos.length, orders: o.orders.length, emailed: sent, email: mailConfigured() });
+  // Team: insurance and cards running out (30 days, 7 days, expired – each once).
+  const expiry = await sendExpiryReminders(o.today).catch(e => { console.error("[daily] expiry reminders", e); return { traders: 0, office: 0 }; });
+  return NextResponse.json({ ok: true, notifications: notify, reviewRequests: reviews, expiryReminders: expiry, portalDigest: portal.sent, todos: o.todos.length, orders: o.orders.length, emailed: sent, email: mailConfigured() });
 }
 export const GET = run;
 export const POST = run;

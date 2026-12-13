@@ -26,9 +26,10 @@ const test = async (name, fn) => { await fn(); passed++; console.log('ok -', nam
 const rejects = async (p, re) => { await assert.rejects(p, e => re.test(String(e.message ?? e))); };
 
 const dir = new URL('../prisma/migrations/', import.meta.url);
-const all = readdirSync(dir).filter(n => /^\d{14}_/.test(n) && n >= '20261101' && !/project_details|more_suppliers|trader_accounts/.test(n)).sort();
+const all = readdirSync(dir).filter(n => /^\d{14}_/.test(n) && n >= '20261101' && !/project_details|more_suppliers|trader_accounts|trader_reminders/.test(n)).sort();
 for (const m of all) await pg.exec(readFileSync(new URL(`${m}/migration.sql`, dir), 'utf8'));
 const MIG = readFileSync(new URL('20261213200000_trader_accounts/migration.sql', dir), 'utf8');
+const MIG2 = readFileSync(new URL('20261213210000_trader_reminders/migration.sql', dir), 'utf8');
 
 // A fake key: reversible and clearly changes the text (the real one is AES-256-GCM).
 const crypt = { encrypt: s => 'enc:test:' + Buffer.from(s).toString('base64'), decrypt: s => Buffer.from(s.slice(9), 'base64').toString() };
@@ -113,6 +114,50 @@ await test('signed-in trader acts only on sites they are booked on, and only onc
   await rejects(srv.workerFromAuth('short', q.id), /no longer valid/);
   assert.equal(srv.sitePath(trader.TRADER_SESSION, q.id), `/trade/jobs/${q.id}`);
   assert.equal(srv.sitePath('x'.repeat(30)), `/crew/${'x'.repeat(30)}`);
+});
+
+await test('office can fill in details for someone with no app sign-in', async () => {
+  const w = await jobs.saveWorker(db, { name: 'Mo Bricks', kind: 'SUBCONTRACTOR', trade: '', phone: '', email: '', payBasis: 'DAY', dayRate: 180, active: true, notes: '' });
+  await ts.saveProfile(db, w.id, { name: 'Mo Bricks', phone: '07700900003', trades: ['Bricklayer'], insuranceExpiry: '2027-01-05' }, crypt);
+  const t = await ts.traderById(db, w.id);
+  assert.equal(t.accountId, null); assert.equal(t.trade, 'Bricklayer'); assert.equal(t.insuranceExpiry, '2027-01-05');
+  assert.equal((await ts.getProfile(db, w.id, crypt)).phone, '07700900003');
+});
+
+await test('booking summary picks their stages and dates', async () => {
+  const steps = [{ n: 1, label: 'Strip out', start: '2027-01-04', end: '2027-01-05', trades: ['LABOURER'] },
+    { n: 2, label: 'First fix electrics', start: '2027-01-10', end: '2027-01-12', trades: ['ELECTRICIAN'] },
+    { n: 3, label: 'Second fix electrics', start: '2027-02-01', end: '2027-02-02', trades: ['ELECTRICIAN'] }];
+  const b = trader.bookingSummary(steps, ['ELECTRICIAN']);
+  assert.equal(b.own, true); assert.equal(b.stages.length, 2); assert.equal(b.start, '2027-01-10'); assert.equal(b.end, '2027-02-02');
+  const all = trader.bookingSummary(steps, ['ROOFER']);
+  assert.equal(all.own, false); assert.equal(all.stages.length, 3); assert.equal(all.start, '2027-01-04');
+});
+
+await test('expiry reminders: 30 days, 7 days, expired – each once', async () => {
+  const items = trader.expiringItems({ insurer: 'Acme', insuranceExpiry: '2027-01-10', cards: [{ kind: 'CSCS', number: 'C1', expiry: '2026-12-01' }, { kind: 'IPAF', number: '', expiry: '' }] }, null);
+  assert.equal(items.length, 2);
+  let due = trader.expiryReminders(items, '2026-12-13', []);
+  assert.deepEqual(due.map(d => d.stage).sort(), ['30', 'EXPIRED']);
+  const sent = due.map(d => d.tag);
+  assert.equal(trader.expiryReminders(items, '2026-12-14', sent).length, 0);
+  due = trader.expiryReminders(items, '2027-01-04', sent);
+  assert.deepEqual(due.map(d => [d.key, d.stage, d.daysLeft]), [['insurance', '7', 6]]);
+  assert.equal(trader.expiryReminders(items, '2026-10-01', []).length, 0);
+  // A new expiry date (renewed) starts again.
+  assert.equal(trader.expiryReminders([{ key: 'insurance', label: 'x', expiry: '2027-12-20' }], '2027-12-01', sent).length, 1);
+});
+
+await test('reminder migration is additive and remembers what was sent', async () => {
+  assert.equal(await ts.remindersReady(db), false);
+  await pg.exec(MIG2); await pg.exec(MIG2);
+  assert.equal(await ts.remindersReady(db), true);
+  const c = await ts.reminderCandidates(db);
+  const dan = c.find(x => x.id === old.id);
+  assert.equal(dan.insuranceExpiry, '2027-03-01'); assert.equal(dan.remindersSent, '');
+  await ts.markReminders(db, old.id, '', ['insurance:2027-03-01:30']);
+  await ts.markReminders(db, old.id, 'insurance:2027-03-01:30', ['insurance:2027-03-01:7']);
+  assert.equal((await ts.reminderCandidates(db)).find(x => x.id === old.id).remindersSent, 'insurance:2027-03-01:30\ninsurance:2027-03-01:7');
 });
 
 console.log(`\n${passed} passed`);

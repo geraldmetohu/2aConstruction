@@ -8,7 +8,7 @@ import { addSnag, issueInvoice, listSnags, portalReady, setManager, setSnagStatu
 import { addDaysIso, invoiceAmounts, invoiceNumber, londonDay } from "@/app/lib/takeoff/jobs";
 import { dueDaysFor } from "@/app/lib/takeoff/documents";
 import {
-  addAction, addEvent, addExpense, addPhotos, assignWorker, checkIn, rateWorker, recordPayment, reviewPayment, saveClientInfo, saveWorker,
+  addAction, addEvent, addExpense, addPhotos, assignWorker, listAssignments, checkIn, rateWorker, recordPayment, reviewPayment, saveClientInfo, saveWorker,
   setActionStatus, setOrder, setStage, setSupply, setWorkerToken, updateJob, updatePhoto, voidExpense, getWorker, getJob, listStages, setTaskTick,
 } from "@/app/lib/takeoff/jobs-store";
 import { StoreError } from "@/app/lib/takeoff/store";
@@ -26,6 +26,7 @@ import { resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
 import { smallJobById } from "@/app/lib/takeoff/small-jobs";
 import { roleForTrade, upsertContact } from "@/app/lib/contacts/auto-contact";
 import { BRAND } from "@/app/lib/brand";
+import { notifyBooked } from "@/app/lib/takeoff/trader-mail.server";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const uuid = z.string().uuid();
@@ -160,7 +161,14 @@ export async function voidExpenseAction(quoteId: string | null, id: string) {
 export async function assignWorkerAction(quoteId: string, raw: unknown) {
   return run(quoteId, async actor => {
     const p = z.object({ workerId: uuid, trade: z.string().trim().max(80), payBasis: z.enum(["DAY", "JOB"]), dayRate: money.nullable(), agreedPrice: money.nullable(), active: z.boolean() }).parse(raw);
-    await assignWorker(db(), uuid.parse(quoteId), p.workerId, p, actor);
+    const id = uuid.parse(quoteId);
+    const was = (await listAssignments(db(), { workerId: p.workerId, activeOnly: true })).some(a => a.quoteId === id);
+    await assignWorker(db(), id, p.workerId, p, actor);
+    // Newly booked: tell them (site, their stages and dates, where to look). Never blocks the booking.
+    if (p.active && !was) {
+      const r = await notifyBooked(id, p.workerId).catch(e => { console.error("[booked email]", e); return { sent: false, reason: "Email failed." }; });
+      return { emailed: r.sent, emailNote: r.sent ? undefined : r.reason };
+    }
   });
 }
 

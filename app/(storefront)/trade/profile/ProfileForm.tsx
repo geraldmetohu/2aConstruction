@@ -10,7 +10,9 @@ const input = "mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-s
 
 /** Required: name, phone, trade (email is their sign-in). Everything else optional. No money is shown to them – bank
  *  details are only so the office can pay them. */
-export function ProfileForm({ email, initial }: { email: string; initial: P }) {
+type Save = (p: unknown) => Promise<{ ok: true } | { ok: false; message: string }>;
+/** `onSave` / `uploadUrl` let the office fill the same form in for someone (Team page). */
+export function ProfileForm({ email, initial, onSave = saveTraderProfileAction, uploadUrl = "/api/trade/upload", office = false, onDone }: { email: string; initial: P; onSave?: Save; uploadUrl?: string; office?: boolean; onDone?: () => void }) {
   const router = useRouter();
   const [p, setP] = useState<P>({ cisStatus: "UNKNOWN", cards: [], uploads: [], ...initial });
   const [busy, setBusy] = useState(false);
@@ -27,7 +29,7 @@ export function ProfileForm({ email, initial }: { email: string; initial: P }) {
     if (!f) return;
     setBusy(true); setMsg(null);
     const fd = new FormData(); fd.append("file", f);
-    const r = await fetch("/api/trade/upload", { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false, message: "No signal – try again." }));
+    const r = await fetch(uploadUrl, { method: "POST", body: fd }).then(x => x.json()).catch(() => ({ ok: false, message: "No signal – try again." }));
     setBusy(false);
     if (!r.ok) return setMsg({ ok: false, text: r.message });
     set("uploads", [...(p.uploads ?? []), { kind: upKind as TraderProfile["uploads"][number]["kind"], url: r.url, fileName: f.name.slice(0, 200), at: new Date().toISOString() }]);
@@ -35,17 +37,17 @@ export function ProfileForm({ email, initial }: { email: string; initial: P }) {
   };
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(null);
-    const r = await saveTraderProfileAction(p);
+    const r = await onSave(p);
     setBusy(false);
-    setMsg(r.ok ? { ok: true, text: "Saved. Thanks!" } : { ok: false, text: r.message });
-    if (r.ok) router.refresh();
+    setMsg(r.ok ? { ok: true, text: office ? "Saved." : "Saved. Thanks!" } : { ok: false, text: r.message });
+    if (r.ok) { router.refresh(); onDone?.(); }
   };
 
   return (
     <form onSubmit={save} className="mt-6 space-y-8">
       <Box title="About you">
         {text("name", "Full name", { req: true })}
-        <label className="block text-sm font-medium text-neutral-800">Email (your sign-in)<input className={`${input} bg-neutral-100`} value={email} readOnly /></label>
+        <label className="block text-sm font-medium text-neutral-800">{office ? "Email (change it with Edit on their card)" : "Email (your sign-in)"}<input className={`${input} bg-neutral-100`} value={email} readOnly /></label>
         {text("phone", "Mobile", { req: true, type: "tel", max: 30, mode: "tel" })}
         <div><p className="text-sm font-medium text-neutral-800">Your trades<span className="text-red-600"> *</span></p>
           <div className="mt-2 flex flex-wrap gap-2">{TRADER_TRADES.map(t => { const on = trades.includes(t); return (
@@ -86,12 +88,12 @@ export function ProfileForm({ email, initial }: { email: string; initial: P }) {
         </div>
       </Box>
 
-      <Box title="Bank details (optional)" note="Only so the office can pay you. Encrypted.">
+      <Box title="Bank details (optional)" note={office ? "Only for paying them. Encrypted." : "Only so the office can pay you. Encrypted."}>
         <div className="grid gap-3 sm:grid-cols-2">{text("bankName", "Bank", { max: 80 })}{text("accountName", "Name on the account")}{text("sortCode", "Sort code", { max: 10, mode: "numeric", hint: "6 digits" })}{text("accountNumber", "Account number", { max: 12, mode: "numeric", hint: "8 digits" })}</div>
       </Box>
 
       {msg && <p role="status" className={`rounded-lg px-4 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800"}`}>{msg.text}</p>}
-      <button disabled={busy} className="w-full rounded-xl bg-[#071a33] px-5 py-3 font-bold text-white disabled:opacity-50 sm:w-auto">{busy ? "Saving…" : "Save my details"}</button>
+      <button disabled={busy} className="w-full rounded-xl bg-[#071a33] px-5 py-3 font-bold text-white disabled:opacity-50 sm:w-auto">{busy ? "Saving…" : office ? "Save details" : "Save my details"}</button>
     </form>
   );
 }

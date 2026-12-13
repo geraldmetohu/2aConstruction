@@ -1181,6 +1181,7 @@ model TakeoffWorker {
   profileCompletedAt DateTime?       @db.Timestamptz(6)
   invitedAt          DateTime?       @db.Timestamptz(6)
   joinedVia          String          @default("OFFICE")
+  remindersSent      String          @default("") // migration 20261213210000_trader_reminders
   ratings     TakeoffWorkerRating[]
   assignments TakeoffJobAssignment[]
   checkIns    TakeoffCheckIn[]

@@ -82,9 +82,10 @@ export function JobWorkspace({ job: j, initialTab }: { job: JobView; initialTab?
   const [tab, setTab] = useState<Tab>((TABS.find(([k]) => k === initialTab)?.[0] ?? "manage") as Tab);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const act = async (fn: () => Promise<{ ok: boolean; message?: string }>, done?: string) => {
+  const act = async (fn: () => Promise<{ ok: boolean; message?: string; emailed?: boolean; emailNote?: string }>, done?: string) => {
     setBusy(true); const r = await fn(); setBusy(false);
-    setMsg(r.ok ? (done ? { ok: true, text: done } : null) : { ok: false, text: r.message ?? "Failed" });
+    const extra = r.ok && r.emailed ? " They've been emailed the site, dates and their stages." : r.ok && r.emailNote ? ` (No email sent: ${r.emailNote})` : "";
+    setMsg(r.ok ? (done ? { ok: true, text: done + extra } : null) : { ok: false, text: r.message ?? "Failed" });
     if (r.ok) router.refresh();
     return r.ok;
   };

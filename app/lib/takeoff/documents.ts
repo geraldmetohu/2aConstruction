@@ -6,6 +6,7 @@
 import type { CustomerTakeoff } from "./engine";
 import type { TakeoffInput } from "./schema";
 import { ageOptions, constructionOptions, houseTypeOptions, roomTypeOptions } from "./schema";
+import { houseWord } from "./types";
 import type { CompanyProfile, Signatory } from "./company";
 import { safetySigns, siteZones, type SafetySign, type SiteZone } from "./hs-zones";
 import { ACTIVITIES, COSHH, HAZARDS, ORDER, riskBand, riskScore, type ActivityId, type HazardId } from "./activities";
@@ -169,7 +170,7 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
   const p = input.property;
   const out: string[] = [];
   // One plain description: "semi-detached" (or end-of-terrace when the notes say so), "cavity walls" – never "a / b" or "wall walls".
-  const house = p.houseType === "SEMI_OR_END" ? (/end[- ]?(of[- ]?)?terrace/i.test(p.notes ?? "") ? "end-of-terrace" : "semi-detached") : label(houseTypeOptions, p.houseType).toLowerCase();
+  const house = houseWord(p);
   const walls = ({ SOLID_BRICK: " with solid brick walls", CAVITY: " with cavity walls", TIMBER_FRAME: " with a timber frame" } as Record<string, string>)[p.construction] ?? "";
   const built = /^\d{4}–\d{4}$/.test(label(ageOptions, p.age)) ? `between ${label(ageOptions, p.age).replace("–", " and ")}` : label(ageOptions, p.age).toLowerCase().replace("victorian", "Victorian").replace("edwardian", "Edwardian");
   out.push(`The property is a ${house} house of ${p.storeys} storeys with ${p.bedrooms} bedrooms, built ${built}${walls}${p.occupancy === "OCCUPIED" ? ", and will be occupied during the works" : ""}.${p.notes ? ` ${p.notes}` : ""}`);
@@ -273,7 +274,8 @@ function scopeByStage(c: CustomerTakeoff, rows: ProgrammeRow[]) {
     const at = (g: (typeof groups)[number]) => Math.min(...[...g.stages].map(st => stageAt.get(st) ?? 1e6));
     const areaAt = new Map<string, number>();
     for (const g of groups) areaAt.set(g.area, Math.min(areaAt.get(g.area) ?? 1e6, at(g)));
-    const rank = (g: (typeof groups)[number]) => g.area === ROOMS_SITE_AREA && g.phase !== "SITE_PREP" && g.phase !== "STRIP_OUT" ? at(g) : areaAt.get(g.area)!;
+    // Snagging & handover sits where the programme has it – after the rooms when they are done alongside a project.
+    const rank = (g: (typeof groups)[number]) => (g.area === ROOMS_SITE_AREA && g.phase !== "SITE_PREP" && g.phase !== "STRIP_OUT") || g.phase === "SNAGGING" ? at(g) : areaAt.get(g.area)!;
     groups.sort((x, y) => rank(x) - rank(y) || workPhaseOrder(x.phase) - workPhaseOrder(y.phase));
     const projects = new Set(groups.map(g => g.area)).size;
     const single = (area: string) => groups.filter(g => g.area === area).length === 1;
@@ -706,7 +708,7 @@ function cpp(d: Pick<QuoteDocs, "company" | "client" | "reference" | "start" | "
       `Project: ${d.title} (${d.reference})`, `Site: ${d.client.siteAddress || "as quotation"}`, `Client: ${d.client.name}`,
       `Principal contractor (and principal designer for a single-contractor domestic project, taking on the client's CDM duties): ${co.registeredName || co.name}`,
       `Programme: ${d.start ? `${longDate(d.start)} to ${longDate(d.finish!)}${d.startProvisional ? " (provisional – the final dates are agreed with you)" : ""}` : `${d.workingDays} working days, start date to be confirmed`}`,
-      `Property: ${label(houseTypeOptions, p.houseType)}, ${label(ageOptions, p.age).toLowerCase()}, ${label(constructionOptions, p.construction).toLowerCase()}; ${p.occupancy === "OCCUPIED" ? "occupied during works" : "empty during works"}; access: ${p.access === "EASY" ? "easy" : "restricted"}.`,
+      `Property: ${houseWord(p)}, ${label(ageOptions, p.age).toLowerCase()}, ${label(constructionOptions, p.construction).toLowerCase()}; ${p.occupancy === "OCCUPIED" ? "occupied during works" : "empty during works"}; access: ${p.access === "EASY" ? "easy" : "restricted"}.`,
     ] },
     { heading: "2. Management and contacts", items: [
       `Site manager: ${co.siteManager || "________________"}${co.siteManagerPhone ? ` – ${co.siteManagerPhone}` : ""}`,

@@ -1664,3 +1664,31 @@ test('a separate job next to a loft is paid in its own stages', () => {
   assert.ok(d.payments.filter(p => p.kind === 'STAGE' && !/Ground floor shower room/.test(p.label)).every(p => !(p.stages ?? []).some(s => /^Rooms/.test(s))));
   assert.equal(Math.round(d.payments.reduce((a, p) => a + p.amount, 0) * 100), Math.round(c.gross * 100));
 });
+
+test('a room done alongside a loft shares the loft site set-up; the loft handover closes the job', () => {
+  const input = takeoffInputSchema.parse({ ...base(), packages: { loft: { enabled: true, values: { loftType: 'REAR_DORMER' } } },
+    rooms: [room('BATHROOM', { bathroomRefit: true }, { name: 'Shower room', floor: 'GROUND' })] });
+  const r = calculateTakeoff(input, {});
+  const site = r.lines.filter(l => /^Rooms/.test(l.area) && !l.excluded).map(l => l.rateKey);
+  for (const k of ['site_supervision', 'van_travel', 'small_plant', 'welfare', 'site_protection', 'dust_control', 'ppe_first_aid', 'fire_safety', 'final_clean', 'final_clean_room', 'labour:snagging'])
+    assert.ok(!site.includes(k), `no second ${k}`);
+  assert.ok(r.lines.some(l => l.area === 'Loft conversion' && l.rateKey === 'labour:snagging'));
+  const order = r.lines.filter(l => !l.excluded).map(l => l.area + '|' + l.workPhase);
+  assert.ok(order.lastIndexOf('Shower room|SECOND_FIX') < order.indexOf('Loft conversion|SNAGGING'), 'loft snagging after the room');
+});
+
+test('short lintel opening: one day, beams side by side, no knock-through minimum', () => {
+  const input = takeoffInputSchema.parse({ ...base(), smallJobs: [{ id: 'l3', job: 'lintel_opening', area: 'Shower room', title: 'L3', values: { width: 1, beam: 'beam_152x89', steels: 2, fireProtect: true } }] });
+  const r = calculateTakeoff(input, {});
+  const beam = r.lines.find(l => l.rateKey === 'beam_152x89'), lab = r.lines.find(l => l.rateKey === 'labour:lintel_opening');
+  near(beam.quantity, 2.6, 'two beams of 1.3 m');
+  assert.equal(lab.quantity, 1); assert.ok(!r.lines.some(l => l.rateKey === 'labour:knock_through'));
+});
+
+test('scaffold cover sheets: no separate temporary roof, and the scaffold says so', () => {
+  const loft = v => takeoffInputSchema.parse({ ...base(), packages: { loft: { enabled: true, values: { loftType: 'REAR_DORMER', demolition: true } } }, prelims: { tempRoof: v } });
+  const sheets = calculateTakeoff(loft('SCAFFOLD_SHEETS'), {}), sep = calculateTakeoff(loft('SEPARATE'), {});
+  assert.ok(!sheets.lines.some(l => /temp_weatherproofing|edge_protection/.test(l.rateKey)));
+  assert.ok(sheets.scope.some(s => /cover sheets over the top/.test(s)));
+  assert.ok(sep.lines.some(l => l.rateKey === 'temp_weatherproofing'));
+});

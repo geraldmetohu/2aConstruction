@@ -1,7 +1,7 @@
 import type { Ctx } from "../engine";
 import { bool, num, str, type Field, type Values, type WorkPackage } from "../package";
 import { beamSizes, partitionSizes, timberSizes, type BeamSize, type PartitionSize, type TimberSize } from "../ratebook";
-import { houseTypeLabels } from "../types";
+import { houseTypeLabels, houseWord } from "../types";
 import { brickOptions } from "./extension-options";
 import { claddingOptions, cladNewWall, newRenderOptions, renderNewWall } from "./external";
 import { fmt, qty2 } from "../util";
@@ -148,7 +148,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
   const W = num(v, "loftWidth") || p.width, L = num(v, "loftLength") || p.length, H = num(v, "loftHeight");
   const g = loftGeometry(W, L, H);
   const parts = str(v, "pricing") !== "COMPANY";
-  const house = houseTypeLabels[p.houseType].toLowerCase();
+  const house = houseWord(p);
   const type = str(v, "loftType");
   const velux = type === "VELUX", lshape = type === "L_SHAPE", h2g = type === "HIP_TO_GABLE", mansard = type === "MANSARD";
   const oW = lshape ? num(v, "outriggerWidth") : 0, oL = lshape ? num(v, "outriggerLength") : 0, oWin = lshape ? num(v, "outriggerWindows") : 0;

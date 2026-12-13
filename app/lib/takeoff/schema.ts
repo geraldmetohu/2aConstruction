@@ -74,6 +74,10 @@ export const prelimsSchema = z.object({
   scaffoldWeeks: count(52).default(0),
   /** Chimney scaffold / roof access as well. */
   chimneyScaffold: z.boolean().default(false),
+  /** Keeping the house dry while the roof is open: the scaffold's own cover sheets, or a separate temporary roof cover. */
+  tempRoof: z.enum(["SCAFFOLD_SHEETS", "SEPARATE"]).default("SEPARATE"),
+  /** A second project done alongside a bigger one (a chimney breast with a loft…) shares its site set-up. */
+  shareSiteSetup: z.boolean().default(false),
   autoSkips: z.boolean().default(true),
   skips: count(30).default(3),
   welfare: z.boolean().default(true),

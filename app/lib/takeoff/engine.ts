@@ -295,7 +295,11 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     const def = smallJobById.get(sj.job);
     if (!def) { warnings.push(`A job on this quote is no longer in the job library ("${sj.job}").`); continue; }
     const area = toInternal(sj.area?.trim() || "Small works"), from = lines.length;
-    def.build(makeCtx(area, prefixes.get(sj.id) ?? def.label), readValues(def, sj.values));
+    // A job whose size is 0 (no length, area, count…) is not priced at all – no leftover skip, delivery or fixings.
+    const vals = readValues(def, sj.values);
+    const size = def.fields.filter(f => (f.type === "number" || f.type === "int") && Number(f.default) > 0 && /^(length|area|count|width|height|steps|items|by|panels|doors|windows|rooms|points|units|lengths|radiators|sockets|lights)$/.test(f.key));
+    if (size.some(f => !(Number(vals[f.key]) > 0))) { warnings.push(`${sj.title || def.label}: ${size.filter(f => !(Number(vals[f.key]) > 0)).map(f => f.label.toLowerCase()).join(", ")} is 0 – not priced.`); continue; }
+    def.build(makeCtx(area, prefixes.get(sj.id) ?? def.label), vals);
     if (lines.length === from) continue;
     if (sj.basis) for (let k = from; k < lines.length; k++) if (lines[k].kind === "LABOUR") lines[k].jobBasis = sj.basis;
     const f = smallAreas.get(area) ?? { dusty: false, outdoor: true, structural: false, count: 0 };
@@ -471,8 +475,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   // things done once for the whole house), then the rooms.
   const costOf = (areas: Set<string>) => lines.filter(l => areas.has(l.area)).reduce((s, l) => s + l.total, 0);
   const setOrder = (area: string) => { const i = input.projectOrder.indexOf(area); return i < 0 ? 1e6 : i; };
+  // A project with nothing chosen in it brings no site costs either.
   const groups: { area: string; prefix: string; active: typeof active; rooms: typeof input.rooms; areas: Set<string> }[] = [
-    ...active.map(a => ({ area: a.pkg.label, prefix: a.pkg.short, active: [a], rooms: [], areas: new Set([a.pkg.label]) }))
+    ...active.filter(a => lines.some(l => l.area === a.pkg.label)).map(a => ({ area: a.pkg.label, prefix: a.pkg.short, active: [a], rooms: [], areas: new Set([a.pkg.label]) }))
       .map(g => ({ g, k: setOrder(g.area), c: costOf(g.areas) })).sort((x, y) => x.k - y.k || y.c - x.c).map(x => x.g),
     ...(input.rooms.length ? [{ area: ROOMS_SITE_AREA, prefix: "Rooms", active: [], rooms: input.rooms, areas: roomNames }] : []),
   ];
@@ -481,9 +486,14 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   for (const [area, f] of smallAreas) if (!groups.some(g => g.areas.has(area))) { groups.push({ area, prefix: area, active: [], rooms: [], areas: new Set([area]) }); smallGroup.set(area, f); }
   if (input.projectOrder.length && (input.rooms.length || smallGroup.size)) groups.sort((x, y) => setOrder(x.area) - setOrder(y.area));
   if (!groups.length && lines.length) groups.push({ area: "Site set-up & safety", prefix: "Site", active: [], rooms: [], areas: new Set(lines.map(l => l.area)) });
+  // Rooms and library jobs done next to a bigger project (loft, extension, conversion, basement, re-roof) share that
+  // project's site set-up instead of adding a second one.
+  const BIG = new Set(["loft", "extension", "conversion", "basement", "roofing", "outbuilding"]);
+  const bigFirst = groups.some(g => g.active.some(a => BIG.has(a.pkg.id)));
   groups.forEach((g, i) => {
     const days = summariseStages(lines.filter(l => g.areas.has(l.area)), stageDaysFor).reduce((s, x) => s + x.days, 0);
-    buildPrelims(makeCtx(g.area, g.prefix), days, g.active, g.rooms, elec, { planDays: planDays(days), daysPerWeek }, i === 0, smallGroup.get(g.area));
+    const alongside = bigFirst && (!g.active.length || (input.prelims.shareSiteSetup && i > 0 && !g.active.some(a => BIG.has(a.pkg.id))));
+    buildPrelims(makeCtx(g.area, g.prefix), days, g.active, g.rooms, elec, { planDays: planDays(days), daysPerWeek }, i === 0, smallGroup.get(g.area), alongside);
   });
   tagTrades(lines);
 
@@ -504,7 +514,11 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   const roomPos = [...roomNames].map(a => areaOrder.get(a) ?? 0);
   if (areaOrder.has(ROOMS_SITE_AREA) && roomPos.length) areaOrder.set(ROOMS_SITE_AREA, Math.min(...roomPos) - 0.5);
   const roomsEnd = roomPos.length ? Math.max(...roomPos) + 0.5 : 0;
-  const roomsTail = (l: TakeoffLine) => l.area === ROOMS_SITE_AREA && roomPos.length && l.workPhase !== "SITE_PREP" && l.workPhase !== "STRIP_OUT" ? roomsEnd : areaOrder.get(l.area) ?? 0;
+  // With rooms or jobs done alongside a big project, that project's final clean, snagging and handover close the whole
+  // job, after the rooms.
+  const sharedTail = bigFirst && groups.some(g => !g.active.length) ? Math.max(roomsEnd, ...[...areaOrder.values()].filter(v => v < 1e5)) + 1 : 0;
+  const roomsTail = (l: TakeoffLine) => sharedTail && l.workPhase === "SNAGGING" && groups.some(g => g.active.length && g.areas.has(l.area)) ? sharedTail
+    : l.area === ROOMS_SITE_AREA && roomPos.length && l.workPhase !== "SITE_PREP" && l.workPhase !== "STRIP_OUT" ? roomsEnd : areaOrder.get(l.area) ?? 0;
   const pos = new Map(lines.map((l, i) => [l, i]));
   const first = new Map<string, number>();
   lines.forEach((l, i) => { const k = `${l.area}::${l.workPhase}::${l.process}`; if (!first.has(k)) first.set(k, i); });

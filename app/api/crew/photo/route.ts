@@ -2,14 +2,15 @@ import { NextResponse } from "next/server";
 import { UTApi, UTFile } from "uploadthing/server";
 import { z } from "zod";
 import { db, jobsAvailable } from "@/app/lib/takeoff/jobs.server";
-import { addPhotos, listAssignments, workerByToken } from "@/app/lib/takeoff/jobs-store";
-import { hashCrewToken } from "@/app/lib/takeoff/crew-token.server";
+import { addPhotos } from "@/app/lib/takeoff/jobs-store";
+import { workerFromAuth } from "@/app/lib/takeoff/trader.server";
+import { StoreError } from "@/app/lib/takeoff/store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * A photo from the site team's check-in link (no account). The phone shrinks it first (about 1600 px), so it
+ * A photo from the site team's check-in link or a signed-in trader. The phone shrinks it first (about 1600 px), so it
  * fits easily. It goes into the job's photos for the office – NOT shown to the client until the office shares it.
  */
 export async function POST(req: Request) {
@@ -24,10 +25,9 @@ export async function POST(req: Request) {
     if (!(file instanceof Blob) || !file.size) return NextResponse.json({ ok: false, message: "No photo." }, { status: 400 });
     if (file.size > 4_000_000 || !/^image\/(jpeg|png|webp)$/.test(file.type)) return NextResponse.json({ ok: false, message: "Photos only, up to 4 MB." }, { status: 400 });
     const d = db();
-    const w = await workerByToken(d, hashCrewToken(token));
-    if (!w) return NextResponse.json({ ok: false, message: "This link is no longer valid." }, { status: 403 });
-    const onJob = (await listAssignments(d, { workerId: w.id, activeOnly: true })).some(a => a.quoteId === quoteId);
-    if (!onJob) return NextResponse.json({ ok: false, message: "You're not booked on that site." }, { status: 403 });
+    // Their check-in link, or their signed-in trader account; only a site they are booked on.
+    const w = await workerFromAuth(token, quoteId).catch((e: unknown) => e instanceof StoreError ? e : null);
+    if (!w || w instanceof StoreError) return NextResponse.json({ ok: false, message: w instanceof StoreError ? w.message : "This link is no longer valid." }, { status: 403 });
     const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const name = `site-${quoteId.slice(0, 8)}-${new Date().toISOString().replace(/[:.]/g, "-")}.${ext}`;
     const up = await new UTApi().uploadFiles(new UTFile([await file.arrayBuffer()], name, { type: file.type }));

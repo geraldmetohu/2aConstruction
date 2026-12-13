@@ -128,6 +128,7 @@ export const defaultRateBook: RateBook = {
     flat_roof_covering: lp("Flat roof covering (loft)", "m2", 30, 20, g(["ROOFER", 2]), "Roofing"),
     blockwork: lp("Blockwork", "m2", 36, 20, g(["BRICKLAYER", 2], ["LABOURER", 1]), "Masonry & structure"),
     facing_brickwork: lp("Facing brickwork (≈350 bricks per bricklayer a day)", "m2", 62, 12, g(["BRICKLAYER", 2], ["LABOURER", 1]), "Masonry & structure"),
+    lintel_opening: lj("Form an opening up to 1.5 m in a load-bearing wall: props, cut out, steel lintel on padstones, dry-pack, make good both sides", "each", 480, 1, g(["GENERAL_BUILDER", 1], ["LABOURER", 1]), "Masonry & structure"),
     knock_through: lp("Form structural opening: props, needles, steel, dry pack, make good", "m", 560, 1.2, g(["GENERAL_BUILDER", 2], ["LABOURER", 1]), "Masonry & structure", 2),
 
     // Carpentry & joinery

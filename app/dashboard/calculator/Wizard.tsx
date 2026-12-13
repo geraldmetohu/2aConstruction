@@ -275,6 +275,11 @@ export function ScaffoldCard({ prelims, result, onChange }: { prelims: TakeoffIn
           <label className="block text-xs font-semibold text-neutral-700">Hire weeks (0 = from the programme)
             <input inputMode="numeric" className={field} value={prelims.scaffoldWeeks} onChange={e => { const n = Math.round(Number(e.target.value)); if (Number.isFinite(n) && n >= 0 && n <= 52) onChange({ scaffoldWeeks: n }); }} /></label>
           <label className="flex items-center gap-2 pt-5 text-sm"><input type="checkbox" className="h-4 w-4 accent-amber-600" checked={prelims.chimneyScaffold} onChange={e => onChange({ chimneyScaffold: e.target.checked })} />Chimney scaffold / roof access</label>
+          <label className="block text-xs font-semibold text-neutral-700 sm:col-span-2">While the roof is open
+            <select className={field} value={prelims.tempRoof} onChange={e => onChange({ tempRoof: e.target.value as "SCAFFOLD_SHEETS" | "SEPARATE" })}>
+              <option value="SCAFFOLD_SHEETS">Scaffold cover sheets keep it dry (no separate temporary roof)</option>
+              <option value="SEPARATE">Separate temporary roof cover and edge protection (priced)</option>
+            </select></label>
         </div>
       </>}
       <p className={`rounded-lg px-3 py-2 text-xs ${lines.length ? "bg-emerald-50 text-emerald-900" : "bg-neutral-50 text-neutral-600"}`}>

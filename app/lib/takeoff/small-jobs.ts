@@ -162,10 +162,10 @@ const J: SmallJob[] = [
   { id: "structural_opening", label: "Remove a load-bearing wall (steel beam)", group: "Walls & partitions", keywords: "knock through load bearing wall steel beam rsj opening open plan structural", dusty: true, structural: true,
     description: "Structural opening: props and needles, steel beam on padstones, dry-pack, fire protection and making good. To the engineer's design.",
     fields: [m("width", "Opening width", 3, 12), pick("beam", "Steel", [["beam_152x89", "152 × 89 UB"], ["beam_178x102", "178 × 102 UB"], ["ub_203x102x23", "203 × 102 × 23 UB"], ["beam_203x133", "203 × 133 × 25 UB"], ["ub_203x133x30", "203 × 133 × 30 UB"], ["beam_152x152", "152 × 152 × 23 UC"], ["uc_152x152x30", "152 × 152 × 30 UC"], ["beam_203x203", "203 × 203 × 46 UC"], ["beam_254x146", "254 × 146 × 31 UB"], ["ub_254x146x37", "254 × 146 × 37 UB"], ["ub_305x165x40", "305 × 165 × 40 UB"], ["ub_356x171x45", "356 × 171 × 45 UB"], ["ub_406x178x54", "406 × 178 × 54 UB"], ["pfc_150x75", "150 × 75 PFC (channel)"], ["glulam_115x270", "Glulam 115 × 270"], ["lvl_45x240", "LVL 45 × 240"]], "beam_203x133"),
-      pick("bearing", "Bearings", [["padstone", "Precast padstones"], ["padstone_cast_mix", "Cast-in padstones"]]), yes("fireProtect", "Fire-board the steel"), cnt("skips", "Skips", 1, 10)],
+      pick("bearing", "Bearings", [["padstone", "Precast padstones"], ["padstone_cast_mix", "Cast-in padstones"]]), cnt("steels", "Beams side by side", 1, 3, "e.g. 2 for “2 No. 152 × 89 UB” in the engineer's calcs"), yes("fireProtect", "Fire-board the steel"), cnt("skips", "Skips", 1, 10)],
     build(ctx, v) {
-      const W = n(v, "width"), beam = qty2(W + 0.3), S = "Structural", label = `${fmt(W)} m opening`;
-      ctx.material(S, s(v, "beam"), beam, `${fmt(W)} m + 2 × 150 mm bearings`);
+      const W = n(v, "width"), k = Math.max(1, n(v, "steels") || 1), beam = qty2((W + 0.3) * k), S = "Structural", label = `${fmt(W)} m opening`;
+      ctx.material(S, s(v, "beam"), beam, `${k > 1 ? `${k} × ` : ""}(${fmt(W)} m + 2 × 150 mm bearings)`);
       ctx.material(S, "beam_transport", 1, "delivery");
       ctx.material(S, s(v, "bearing"), 2, "2 ends");
       ctx.material(S, "dry_pack", 2, "2 ends");
@@ -173,6 +173,22 @@ const J: SmallJob[] = [
       ctx.labour(S, "knock_through", qty2(W), label);
       if (b(v, "fireProtect")) { ctx.labour("Making good", "steel_fire_protect", qty2(W), `${fmt(W)} m of steel`); ctx.material("Making good", "plasterboard_fire", ceil(W * 0.8 / SHEET * 2), "2 layers round the steel"); }
       spoil(ctx, S, W * 2.4 * 0.23, "masonry");
+      skipLine(ctx, "Waste", n(v, "skips"));
+      ctx.warn(`${label}: needs a structural engineer's design and Building Control approval before work starts.`);
+    } },
+  { id: "lintel_opening", label: "Form an opening with a steel lintel (up to 1.5 m)", group: "Walls & partitions", keywords: "lintel steel opening short span load bearing wall rsj ub engineer doorway widen", dusty: true, structural: true,
+    description: "A short opening in a load-bearing wall: props, cut out, steel lintel (one or more beams side by side) on padstones, dry-pack, fire protection and making good both sides. To the engineer's design.",
+    fields: [m("width", "Opening width", 1, 1.5), pick("beam", "Steel", [["beam_152x89", "152 × 89 UB"], ["beam_178x102", "178 × 102 UB"], ["ub_203x102x23", "203 × 102 × 23 UB"], ["beam_203x133", "203 × 133 × 25 UB"], ["ub_203x133x30", "203 × 133 × 30 UB"], ["beam_152x152", "152 × 152 × 23 UC"], ["uc_152x152x30", "152 × 152 × 30 UC"], ["beam_203x203", "203 × 203 × 46 UC"], ["beam_254x146", "254 × 146 × 31 UB"], ["ub_254x146x37", "254 × 146 × 37 UB"], ["ub_305x165x40", "305 × 165 × 40 UB"], ["ub_356x171x45", "356 × 171 × 45 UB"], ["ub_406x178x54", "406 × 178 × 54 UB"], ["pfc_150x75", "150 × 75 PFC (channel)"], ["glulam_115x270", "Glulam 115 × 270"], ["lvl_45x240", "LVL 45 × 240"]], "beam_152x89"),
+      pick("bearing", "Bearings", [["padstone", "Precast padstones"], ["padstone_cast_mix", "Cast-in padstones"]]), cnt("steels", "Beams side by side", 1, 3, "e.g. 2 for “2 No. 152 × 89 UB” in the engineer's calcs"), yes("fireProtect", "Fire-board the steel"), cnt("skips", "Skips", 0, 10)],
+    build(ctx, v) {
+      const W = n(v, "width"), k = Math.max(1, n(v, "steels") || 1), S = "Structural", label = `${fmt(W)} m opening`;
+      ctx.material(S, s(v, "beam"), qty2((W + 0.3) * k), `${k > 1 ? `${k} × ` : ""}(${fmt(W)} m + 2 × 150 mm bearings)`);
+      ctx.material(S, s(v, "bearing"), 2, "2 ends");
+      ctx.material(S, "dry_pack", 2, "2 ends");
+      ctx.material(S, "props_hire", 1, "1 week");
+      ctx.labour(S, "lintel_opening", 1, label);
+      if (b(v, "fireProtect")) { ctx.labour("Making good", "steel_fire_protect", qty2(W), `${fmt(W)} m of steel`); ctx.material("Making good", "plasterboard_fire", ceil(W * 0.8 / SHEET * 2), "2 layers round the steel"); }
+      spoil(ctx, S, W * 2.1 * 0.23, "masonry");
       skipLine(ctx, "Waste", n(v, "skips"));
       ctx.warn(`${label}: needs a structural engineer's design and Building Control approval before work starts.`);
     } },
@@ -1152,7 +1168,7 @@ const GROUP_CATEGORY: Record<string, string> = {
   Leadwork: "Roof", "Outside walls": "Outside walls & render", Plastering: "Plastering & ceilings", "Strip-out": "Strip-out & waste", "Waste & site": "Site, hire & labour",
 };
 const JOB_CATEGORY: Record<string, string> = {
-  structural_opening: "Structural", doorway_new: "Structural", doorway_block: "Structural", window_block: "Structural", lintel: "Structural", crack_stitch: "Structural",
+  structural_opening: "Structural", lintel_opening: "Structural", doorway_new: "Structural", doorway_block: "Structural", window_block: "Structural", lintel: "Structural", crack_stitch: "Structural",
   wall_ties: "Structural", joist_repair: "Structural", chimney_breast: "Structural",
   tanking: "Damp & waterproofing", damp_dpc: "Damp & waterproofing", air_brick: "Damp & waterproofing",
   ceiling_replace: "Plastering & ceilings", ceiling_overboard: "Plastering & ceilings", coving: "Plastering & ceilings",

@@ -1172,6 +1172,15 @@ model TakeoffWorker {
   utr                String          @default("")
   vatNumber          String          @default("")
   verificationNumber String          @default("")
+  // Trader accounts (migration 20261213200000_trader_accounts)
+  accountId          String?         @unique @db.Uuid
+  company            String          @default("")
+  trades             String          @default("")
+  profileEnc         String          @default("")
+  insuranceExpiry    DateTime?       @db.Date
+  profileCompletedAt DateTime?       @db.Timestamptz(6)
+  invitedAt          DateTime?       @db.Timestamptz(6)
+  joinedVia          String          @default("OFFICE")
   ratings     TakeoffWorkerRating[]
   assignments TakeoffJobAssignment[]
   checkIns    TakeoffCheckIn[]

@@ -10,6 +10,10 @@ export const houseTypeLabels: Record<HouseType, string> = {
   DETACHED: "Detached",
 };
 
+/** The house type in client wording: one word, never "semi-detached / end-terrace" (end-of-terrace when the notes say so). */
+export const houseWord = (p: { houseType: HouseType; notes?: string }) =>
+  p.houseType === "SEMI_OR_END" ? (/end[- ]?(of[- ]?)?terrace/i.test(p.notes ?? "") ? "end-of-terrace" : "semi-detached") : houseTypeLabels[p.houseType].toLowerCase();
+
 /** How a cost line is grouped in totals. */
 export type CostKind =
   | "MATERIAL"        // main materials (door, beam, joists, sheets, bricks)

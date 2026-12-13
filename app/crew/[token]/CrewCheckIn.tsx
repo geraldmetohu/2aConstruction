@@ -12,7 +12,8 @@ type Res = { ok: true } | { ok: false; message: string };
 const field = "w-full rounded-lg bg-white/10 px-3 py-2 text-sm placeholder:text-neutral-500";
 const ukDay = (iso?: string | null) => iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }) : "";
 
-export function CrewCheckIn({ token, name, sites }: { token: string; name: string; sites: CrewSite[] }) {
+/** `embedded`: inside a signed-in trader's job page (no page header, install hint or link warning). */
+export function CrewCheckIn({ token, name, sites, embedded = false }: { token: string; name: string; sites: CrewSite[]; embedded?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -25,18 +26,20 @@ export function CrewCheckIn({ token, name, sites }: { token: string; name: strin
     return r.ok;
   };
   return (
-    <main className="mx-auto min-h-screen max-w-md bg-neutral-950 p-5 text-white">
+    <main className={embedded ? "rounded-2xl bg-neutral-950 p-4 text-white" : "mx-auto min-h-screen max-w-md bg-neutral-950 p-5 text-white"}>
+      {!embedded && <>
       <p className="text-xs font-bold uppercase tracking-widest text-amber-400">{BRAND}</p>
       <h1 className="mt-1 text-2xl font-black">Hi {name.split(" ")[0]}</h1>
       <p className="text-sm text-neutral-400">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
+      </>}
       {msg && <p role="status" className={`sticky top-2 z-10 mt-4 rounded-xl px-4 py-3 text-sm ${msg.ok ? "bg-emerald-600" : "bg-red-600"}`}>{msg.text}</p>}
-      <div className="mt-5 space-y-5">
+      <div className={embedded ? "space-y-5" : "mt-5 space-y-5"}>
         {sites.map(s => <Site key={s.quoteId} s={s} token={token} busy={busy} act={act} />)}
         {!sites.length && <p className="rounded-2xl bg-white/10 p-4 text-sm">You are not booked on a site right now. Call the office if this is wrong.</p>}
       </div>
       <PhotoQueue token={token} sites={sites.map(s => ({ quoteId: s.quoteId, name: s.name, stages: s.steps.map(x => ({ stage: x.stage, label: x.label })), current: s.steps[s.current]?.stage ?? "" }))} />
-      <InstallHint />
-      <p className="mt-6 text-xs text-neutral-500">Your location is saved with each check-in to confirm you are on site. Keep this link private.</p>
+      {!embedded && <InstallHint />}
+      <p className="mt-6 text-xs text-neutral-500">Your location is saved with each check-in to confirm you are on site.{embedded ? "" : " Keep this link private."}</p>
     </main>
   );
 }

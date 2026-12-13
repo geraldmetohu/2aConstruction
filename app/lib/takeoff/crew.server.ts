@@ -7,8 +7,18 @@ import { hasSigned, listMaterialRequests } from "./site-store";
 import { siteRams, type SiteRams } from "./site-rams";
 import { workPlan } from "./work-plan";
 import { londonDay } from "./jobs";
+import { listDocuments } from "./job-documents";
+import { TRADER_DOC_CATEGORIES } from "./trader";
 
-export interface CrewStep { n: number; stage: string; label: string; start?: string; end?: string; status: "DONE" | "IN_PROGRESS" | "NOT_STARTED"; percent: number; tasks: string[]; done: string[]; before: string[] }
+export interface CrewStep { n: number; stage: string; label: string; start?: string; end?: string; status: "DONE" | "IN_PROGRESS" | "NOT_STARTED"; percent: number; tasks: string[]; done: string[]; before: string[]; trades?: string[] }
+/** More for a signed-in trader: what the work is, the drawings and the materials for their steps. Never prices. */
+export interface TraderDetail {
+  accessNotes: string; start: string | null; end: string | null;
+  scope: { stage: string; label: string; text: string }[];
+  drawings: { id: string; title: string; category: string; url: string; fileName: string }[];
+  materials: { stage: string; label: string; neededBy: string | null; items: { description: string; quantity: number; unit: string; status: string; supplier: string; byClient: boolean }[] }[];
+  clientSupplies: { item: string; neededBy: string | null; status: string }[];
+}
 export interface CrewSite {
   quoteId: string; name: string; reference: string; status: string; inside: boolean; times: string[];
   rams: SiteRams; signed: boolean;
@@ -20,7 +30,7 @@ export interface CrewSite {
 }
 
 /** Load one site for a worker (null when the job can't be read). */
-export async function crewSite(quoteId: string, worker: { id: string; name: string }, now = new Date()): Promise<CrewSite | null> {
+export async function crewSite(quoteId: string, worker: { id: string; name: string }, now = new Date(), opts: { detail?: boolean } = {}): Promise<(CrewSite & { detail?: TraderDetail }) | null> {
   const job = await loadJob(quoteId);
   if (!job?.admin) return null;
   const d = db(), today = londonDay(now), a = job.admin;
@@ -34,11 +44,27 @@ export async function crewSite(quoteId: string, worker: { id: string; name: stri
   ]);
   const mine = checkIns.filter(c => londonDay(c.at) === today);
   const last = mine[mine.length - 1];
-  const steps: CrewStep[] = plan.steps.map(s => ({ n: s.n, stage: s.stage, label: s.label, start: s.start, end: s.end, status: s.status, percent: s.percent, tasks: s.tasks, done: s.done, before: s.before }));
+  const steps: CrewStep[] = plan.steps.map(s => ({ n: s.n, stage: s.stage, label: s.label, start: s.start, end: s.end, status: s.status, percent: s.percent, tasks: s.tasks, done: s.done, before: s.before, trades: s.trades.map(t => t.trade) }));
   // The stage to show first: the first one under way, else the first not finished.
   const current = Math.max(0, steps.findIndex(s => s.status === "IN_PROGRESS") >= 0 ? steps.findIndex(s => s.status === "IN_PROGRESS") : steps.findIndex(s => s.status !== "DONE"));
   const actor = `crew:${worker.name}`;
+  let detail: TraderDetail | undefined;
+  if (opts.detail) {
+    const docs = await listDocuments(d, quoteId).catch(() => []);
+    const label = new Map(steps.map(x => [x.stage, x.label]));
+    detail = {
+      accessNotes: job.job.accessNotes,
+      start: steps.find(x => x.start)?.start ?? job.job.startDate ?? null, end: [...steps].reverse().find(x => x.end)?.end ?? null,
+      scope: (job.customer.scopeItems ?? []).filter(x => label.has(x.stage)).map(x => ({ stage: x.stage, label: label.get(x.stage)!, text: x.text })),
+      drawings: docs.filter(x => (TRADER_DOC_CATEGORIES as readonly string[]).includes(x.category)).map(x => ({ id: x.id, title: x.title, category: x.category, url: x.url, fileName: x.fileName })),
+      materials: (a.materials ?? []).map(m => ({ stage: m.stage, label: m.label, neededBy: m.start ?? null,
+        items: m.items.filter(i => i.status !== "NOT_NEEDED").map(i => ({ description: i.description, quantity: i.quantity, unit: i.unit, status: i.status, supplier: i.clientSupplied ? "" : i.supplier, byClient: i.clientSupplied })) }))
+        .filter(m => m.items.length),
+      clientSupplies: job.supplies.map(x => ({ item: `${x.item}${x.quantity ? ` – ${x.quantity} ${x.unit}` : ""}`, neededBy: x.neededBy ?? null, status: x.status })),
+    };
+  }
   return {
+    detail,
     quoteId, name: job.quote.siteAddress || job.quote.reference, reference: job.quote.reference, status: job.job.status,
     inside: last?.kind === "IN",
     times: mine.map(c => `${c.kind === "IN" ? "In" : "Out"} ${new Date(c.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}`),

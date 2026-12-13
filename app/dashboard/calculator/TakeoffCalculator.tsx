@@ -57,14 +57,30 @@ export type SavedQuote = {
 /** A new quote started from a site visit (everything recorded on the visit already filled in). */
 export type VisitPrefill = { visitId: string; reference: string; input: TakeoffInput; client: Client; quoteId: string | null; quoteReference: string | null; summary?: string[] };
 
+/** An input the calculator can't use, in plain words: which field and what is wrong (not the raw validation dump). */
+function readableError(e: unknown): string {
+  const issues = (e as { issues?: { path: (string | number)[]; message: string; code?: string; maximum?: number; minimum?: number }[] })?.issues;
+  if (!Array.isArray(issues) || !issues.length) return e instanceof Error ? e.message.slice(0, 300) : "Check the inputs.";
+  const names: Record<string, string> = { notes: "Notes for the client", intro: "Covering letter", exclusions: "Not included", title: "Title", description: "Description", text: "Text" };
+  return issues.slice(0, 3).map(x => {
+    const key = String(x.path[x.path.length - 1] ?? "");
+    const where = names[key] ?? x.path.join(" › ");
+    if (x.code === "too_big" && x.maximum != null) return `${where} is too long – at most ${x.maximum.toLocaleString("en-GB")} ${typeof x.maximum === "number" && x.maximum > 50 ? "characters" : ""}`.trim() + ".";
+    if (x.code === "too_small" && x.minimum != null) return `${where} needs at least ${x.minimum}.`;
+    return `${where}: ${x.message}`;
+  }).join(" ");
+}
+
 export function TakeoffCalculator({ rates, prices, notes, commercial, storage, saved, company = defaultCompany, savedJobs = [], clientFormats = {}, prefill = null }: {
   prefill?: VisitPrefill | null;
   rates: RateBook; prices: PriceTable; notes: string[]; commercial: Commercial; storage: boolean; saved: SavedQuote | null; company?: CompanyProfile;
   savedJobs?: CustomItem[]; clientFormats?: Record<string, { format: string; groupBy: string }>;
 }) {
   const router = useRouter();
+  // A new quote starts empty: no project ticked, nothing priced (£0) until you choose the work.
   const fresh = () => {
-    const d = defaultTakeoffInput();
+    const d0 = defaultTakeoffInput();
+    const d = { ...d0, packages: {}, prelims: { ...d0.prelims, tempRoof: "SCAFFOLD_SHEETS" as const, shareSiteSetup: true } };
     const terms = { ...d.terms, format: company.quoteFormat ?? d.terms.format, groupBy: company.quoteGroupBy ?? d.terms.groupBy };
     return { ...d, terms, ...(commercial ? { commercial: { ...d.commercial, ...commercial } } : {}) };
   };
@@ -103,7 +119,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
 
   const computed = useMemo(() => {
     try { return { result: calculateTakeoff(input, prices, rates), error: "" }; }
-    catch (e) { return { result: null, error: e instanceof Error ? e.message.slice(0, 300) : "Check the inputs." }; }
+    catch (e) { return { result: null, error: readableError(e) }; }
   }, [input, prices, rates]);
   useEffect(() => { if (computed.result) setLast(computed.result); }, [computed.result]);
   const result = computed.result ?? last;
@@ -312,7 +328,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
                 <Select label="Access" value={input.property.access} options={accessOptions} onChange={v => setProp({ access: v as TakeoffInput["property"]["access"] })} />
               </div>
               <label className="block text-xs font-semibold text-neutral-700">General description / notes
-                <textarea className={`${field} min-h-24`} value={input.property.notes} onChange={e => setProp({ notes: e.target.value })} placeholder="e.g. Victorian mid-terrace, original lath & plaster ceilings, damp in rear reception, access via side return…" />
+                <textarea className={`${field} min-h-24`} value={input.property.notes} maxLength={2000} onChange={e => setProp({ notes: e.target.value })} placeholder="e.g. Victorian mid-terrace, original lath & plaster ceilings, damp in rear reception, access via side return…" />
               </label>
             </Card>
             {mode !== "TRADE" && <TradeFilter value={input.trades} rates={rates} onChange={trades => update(i => ({ ...i, trades }))} />}
@@ -445,7 +461,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
               <Text label="Client address (if different from the site)" value={input.terms.clientAddress} onChange={v => setTerms({ clientAddress: v })} />
               <Text label="Nearest A&E hospital (name & address – for the RAMS and emergency plan)" value={input.terms.nearestHospital} onChange={v => setTerms({ nearestHospital: v })} />
               <label className="block text-xs font-semibold text-neutral-700">Extra exclusions (one per line)
-                <textarea rows={3} className={field} value={input.terms.exclusions} onChange={e => setTerms({ exclusions: e.target.value })} /></label>
+                <textarea rows={3} className={field} value={input.terms.exclusions} maxLength={3000} onChange={e => setTerms({ exclusions: e.target.value })} /></label>
               <p className="text-xs text-neutral-500">The Documents tab builds the quotation, payment schedule, contract, 10-year warranty, construction phase plan, a RAMS for every activity on this job, toolbox talks, induction, permits, registers, Building Regulations checklist, client letters and the completion set from these.</p>
             </Card>
             <Card title="Who buys the finishes">

@@ -17,9 +17,15 @@ export function inCongestionZone(postcode: string) {
  * Things done once for the whole house (fuse board & certificate, water main, party wall, a fixed number of skips,
  * scaffold asked for by hand) go in the first project only (`first`).
  */
+/** Site costs paid once per house in one calculation (engineer, Building Control), shared between its projects. */
+const ONCE = new WeakMap<object, Set<string>>();
+
 export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPackage; values: Values }[], rooms: RoomInput[] = [], elec: { any: boolean; sockets: number; cookers: number; certified?: boolean } = { any: false, sockets: 0, cookers: 0 }, plan?: { planDays: number; daysPerWeek: number }, first = true,
   /** Small works from the job library: what they are like (dusty inside work, outside only, structural) and how many. */
-  small?: { dusty: boolean; outdoor: boolean; structural: boolean; count: number }) {
+  small?: { dusty: boolean; outdoor: boolean; structural: boolean; count: number },
+  /** Rooms or library jobs done alongside a bigger project (loft, extension…): that project's site set-up – supervision,
+   *  welfare, van, plant, protection, dust control, PPE, fire safety, final clean and snagging – already covers them. */
+  alongside = false) {
   const pr = ctx.input.prelims;
   const has = (id: string) => active.find(a => a.pkg.id === id);
   const loft = has("loft"), ext = has("extension"), anyRoof = has("roofing");
@@ -58,8 +64,8 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   const roomCount = Math.max(1, rooms.length || (internal ? 2 : small ? Math.min(small.count, 4) : 1));
   const siteDays = Math.max(1, Math.ceil(workDays));
 
-  if (pr.siteProtection && !outdoorOnly) {
-    if (size === "PROJECT") ctx.material(S, "site_protection", 1, "Project: floors, stairs, doors and furniture protected, dust screens");
+  if (pr.siteProtection && !outdoorOnly && !alongside) {
+    if (size === "PROJECT" && !alongside) ctx.material(S, "site_protection", 1, "Project: floors, stairs, doors and furniture protected, dust screens");
     else ctx.material(S, "site_protection_room", Math.min(roomCount, 8), `${Math.min(roomCount, 8)} room${roomCount > 1 ? "s" : ""} worked in (small job: dust sheets and floor covering per room)`);
   }
   const wantScaffold = (pr.scaffoldMode === "YES" && first) || (pr.scaffoldMode === "AUTO" && pr.scaffold && active.some(a => a.pkg.needsScaffold?.(a.values)));
@@ -86,7 +92,7 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     ctx.material(SC, "scaffold_area", area, `${names}: ${elevations.map(e => `${(run(e)).toFixed(1)} m`).join(" + ")} × ${height.toFixed(1)} m high (${p.storeys} storeys + top lift) = ${area} m², first 3 months hire included`);
     if (extraWeeks > 0) ctx.material(SC, "scaffold_area_hire", extraWeeks, `${scaffWeeks} weeks on site − 13 free weeks = ${extraWeeks} extra week${extraWeeks > 1 ? "s" : ""}`);
     if (pr.chimneyScaffold || (demo && Number(demo.values.stacks) > 0) || (roof && Number(roof.values.chimneyRemove) > 0) || (loft && Number(loft.values.chimneyStacks) > 0)) ctx.material(SC, "chimney_scaffold", 1, "Chimney scaffold / roof access");
-    ctx.scope(`Erect, maintain and dismantle scaffolding to the ${names} elevation${elevations.length > 1 ? "s" : ""} (${area} m², ${scaffWeeks} weeks) for the duration of the ${roof || loft ? "roof" : "external"} works, with handrails, toe boards and a debris chute where needed.`, SC);
+    ctx.scope(`Erect, maintain and dismantle scaffolding to the ${names} elevation${elevations.length > 1 ? "s" : ""} (${area} m², ${scaffWeeks} weeks) for the duration of the ${roof || loft ? "roof" : "external"} works, with handrails, toe boards and a debris chute where needed.${roofOpen && pr.tempRoof === "SCAFFOLD_SHEETS" ? " The scaffold has cover sheets over the top, so the house is kept dry while the roof is open – no separate temporary roof cover is needed." : ""}`, SC);
     // A scaffold on the pavement needs a council licence (per 4 weeks); front scaffolds stand on the pavement unless there is a driveway / front garden.
     const onPavement = pr.scaffoldOnPavement === "YES" || (pr.scaffoldOnPavement === "AUTO" && elevations.includes("FRONT") && p.houseType === "TERRACED" && p.parking !== "DRIVEWAY");
     if (pr.permits && onPavement) {
@@ -113,10 +119,14 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     ctx.scope(`Remove all construction waste from site (${skips} skip${skips > 1 ? "s" : ""} allowed${ext ? " plus grab lorries for spoil" : ""}).`, W);
   }
   // Welfare: a site toilet for projects (and for longer jobs in an empty house); a small job in a lived-in home uses the house's WC by agreement.
-  if (pr.welfare && !cleaningOnly && (size === "PROJECT" || (size === "MEDIUM" && p0.occupancy === "EMPTY"))) ctx.material(S, "welfare", weeks, `${weeks} weeks`);
+  if (pr.welfare && !cleaningOnly && !alongside && (size === "PROJECT" || (size === "MEDIUM" && p0.occupancy === "EMPTY"))) ctx.material(S, "welfare", weeks, `${weeks} weeks`);
   else if (pr.welfare && !cleaningOnly && !outdoorOnly) ctx.assume("Welfare: our team use a WC in the house by agreement (no site toilet on a job of this size).");
-  if (pr.structuralEngineer && structural) ctx.material(F, "structural_engineer", 1, "Calculations and drawings");
-  if (pr.buildingControl && (loft || ext || demoStructural || has("conversion") || !!basement || internalBC || (has("outbuilding") && has("outbuilding")!.values.habitable === true))) { ctx.material(F, "building_control", 1, "Provisional sum"); ctx.assume("Building control fee is a provisional sum and will be adjusted to the actual invoice."); }
+  // One engineer and one Building Control application cover the whole house: a project or room done alongside
+  // another does not pay them twice.
+  const once = ONCE.get(ctx.input) ?? ONCE.set(ctx.input, new Set()).get(ctx.input)!;
+  const again = (k: string) => alongside && once.has(k);
+  if (pr.structuralEngineer && structural && !again("engineer")) { ctx.material(F, "structural_engineer", 1, "Calculations and drawings"); once.add("engineer"); }
+  if (pr.buildingControl && !again("bc") && (loft || ext || demoStructural || has("conversion") || !!basement || internalBC || (has("outbuilding") && has("outbuilding")!.values.habitable === true))) { ctx.material(F, "building_control", 1, "Provisional sum"); once.add("bc"); ctx.assume("Building control fee is a provisional sum and will be adjusted to the actual invoice."); }
   if (first && pr.partyWallNeighbours > 0) {
     ctx.material(F, "party_wall", pr.partyWallNeighbours, `${pr.partyWallNeighbours} neighbour${pr.partyWallNeighbours > 1 ? "s" : ""}`);
     if (pr.partyWallSurveyors === "OWN") ctx.material(F, "party_wall_neighbour", pr.partyWallNeighbours, `${pr.partyWallNeighbours} neighbour${pr.partyWallNeighbours > 1 ? "s" : ""} appointing their own surveyor`);
@@ -130,7 +140,9 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   } else if (first && loft) ctx.assume("Planning: the loft is taken to be permitted development. A lawful development certificate (council fee £274) is recommended before you sell – not included.");
   // Asbestos: a refurbishment survey before work that disturbs the fabric of a house built before 2000 (Control of Asbestos Regulations 2012).
   const oldHouse = p0.age !== "POST_2000";
-  const demoSurvey = !!demo && demo.values.asbestosSurvey === true;
+  // The demolition project's own survey (wherever it is in the quote) covers the house.
+  const demoPkg = ctx.input.packages.demolition;
+  const demoSurvey = (!!demo && demo.values.asbestosSurvey === true) || (!!demoPkg?.enabled && demoPkg.values?.asbestosSurvey !== false && ctx.input.prelims.shareSiteSetup);
   const disturbs = dusty || roofOpen || !!ext;
   if (first && oldHouse && disturbs && !demoSurvey) {
     if (pr.asbestosSurvey === "YES" || (pr.asbestosSurvey === "AUTO" && size !== "SMALL")) {
@@ -146,14 +158,19 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   }
   // Builders' clean: a project gets a full clean; smaller dusty jobs a clean of the rooms worked in; tidy jobs clean as they go.
   if (pr.finalClean && !outdoorOnly && !serviceOnly) {
-    if (size === "PROJECT") ctx.material(SN, "final_clean", 1, "On completion");
-    else if (dustyRooms || insideDemo0 || (!rooms.length && dusty)) { const nR = Math.max(1, dustyRooms || roomCount); ctx.material(SN, "final_clean_room", nR, `${nR} dusty room${nR > 1 ? "s" : ""} cleaned on completion`); }
+    if (size === "PROJECT" && !alongside) ctx.material(SN, "final_clean", 1, "On completion");
+    else if (!alongside && (dustyRooms || insideDemo0 || (!rooms.length && dusty))) { const nR = Math.max(1, dustyRooms || roomCount); ctx.material(SN, "final_clean_room", nR, `${nR} dusty room${nR > 1 ? "s" : ""} cleaned on completion`); }
   }
 
   // Running the job: supervision, the company van, small plant and deliveries – sized from the job.
   const O = "Running the job";
   if (pr.overheads && !cleaningOnly) {
-    if (size === "PROJECT") {
+    if (alongside) {
+      // Only its own deliveries: the project's site management, van and plant cover the rest.
+      const del = size === "PROJECT" ? Math.ceil(weeks / 2) + 1 : size === "MEDIUM" ? 1 : 0;
+      if (del && !ctx.input.labourOnly) ctx.material(O, "delivery_charge", del, `deliveries for this part of the work: ${del}`);
+    }
+    else if (size === "PROJECT") {
       const sup = Math.max(1, Math.round((plan?.planDays ?? workDays) / (plan?.daysPerWeek ?? 5) * 2) / 2);
       ctx.material(O, "site_supervision", sup, `1 day a week of site management: ${weeks} week${weeks > 1 ? "s" : ""} on site`);
       ctx.material(O, "van_travel", siteDays, `${siteDays} days on site`);
@@ -211,20 +228,20 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   if (pr.healthSafety) {
     const H = "Health & safety";
     // A small job's trades carry their own PPE and first aid kit; projects get a site provision and fire safety.
-    if (size !== "SMALL") ctx.material(H, "ppe_first_aid", 1, "Fixed allowance");
-    if (size === "PROJECT") ctx.material(H, "fire_safety", 1, "Fixed allowance");
-    if (roofOpen) {
+    if (size !== "SMALL" && !alongside) ctx.material(H, "ppe_first_aid", 1, "Fixed allowance");
+    if (size === "PROJECT" && !alongside) ctx.material(H, "fire_safety", 1, "Fixed allowance");
+    if (roofOpen && (pr.tempRoof !== "SCAFFOLD_SHEETS" || !pr.scaffold)) {
       ctx.material("Temporary roof cover", "edge_protection", 1, "While roof is open");
       ctx.material("Temporary roof cover", "temp_weatherproofing", 1, "Temporary roof sheeting");
     }
     if (ext) ctx.material(H, "excavation_safety", 1, "Excavations open");
     // Inside work in a lived-in home: dust screens, extraction and a daily clean (rooms, or a chimney / wall taken out).
-    if (dusty && size !== "SMALL" && ctx.input.property.occupancy === "OCCUPIED") ctx.material(H, "dust_control", 1, "Occupied home: dust screens, extraction, daily clean");
-    ctx.scope("Health & safety site set-up: PPE, first aid and fire safety on site for the whole job. All the health & safety documents (risk assessments, method statements, CDM 2015 construction phase plan, site zone plan) and the contract, guarantee and handover documents are included at no charge.", H);
+    if (dusty && size !== "SMALL" && !alongside && ctx.input.property.occupancy === "OCCUPIED") ctx.material(H, "dust_control", 1, "Occupied home: dust screens, extraction, daily clean");
+    if (!alongside) ctx.scope("Health & safety site set-up: PPE, first aid and fire safety on site for the whole job. All the health & safety documents (risk assessments, method statements, CDM 2015 construction phase plan, site zone plan) and the contract, guarantee and handover documents are included at no charge.", H);
   }
 
   // Snagging & handover: we walk round with the client, make one list, put it all right; then the job is finished.
-  if (size === "PROJECT" && !outdoorOnly && !serviceOnly && !cleaningOnly && !ctx.input.trades.length) {
+  if (size === "PROJECT" && !alongside && !outdoorOnly && !serviceOnly && !cleaningOnly && !ctx.input.trades.length) {
     ctx.labour(SN, "snagging", 1, "one walk-round with you, one list, every item put right");
     ctx.scope("Snagging: when the work is finished we walk round with you and make one snagging list; once every item on it is put right, the job is complete and handed over with its certificates.", SN);
   }

@@ -1,5 +1,7 @@
 import { bool, num, str, type Field, type WorkPackage } from "../package";
 import { beamForSpan, beamSizes } from "../ratebook";
+import { chimneyFloorMakeGood, chimneySupport, chimneySupportFields, chimneySupportOptions } from "./structure";
+const STEEL_TYPES = ["STEEL_COLUMN", "STEEL_TWO_COLUMNS", "STEEL_PIERS", "TWO_STEELS", "LOFT_STEEL"];
 import { fmt, qty2 } from "../util";
 import { bearingFields, bearingOptions, bearings, boardAndSkim } from "./common";
 
@@ -43,11 +45,13 @@ export const demolitionPackage: WorkPackage = {
 
     cnt("chimneyBreasts", "Chimney breasts to remove (per floor)", "Chimneys", 8, { public: true }),
     { key: "breastSupport", label: "What holds up the chimney above", type: "select", default: "STEEL", group: "Chimneys", when: [{ key: "chimneyBreasts", gt: 0 }], options: [
-      ["STEEL", "Steel beam on padstones (engineer's design)"], ["GALLOWS", "Gallows brackets (only where Building Control accepts)"], ["NONE", "Nothing – whole breast and stack removed"]] },
-    { key: "breastSteelLength", label: "Steel length under each chimney", type: "number", unit: "m", default: 1.6, min: 0.8, max: 6, group: "Chimneys", hint: "From the engineer's drawing", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", is: "STEEL" }] },
-    { key: "breastSteelSize", label: "Steel size under the chimney", type: "select", default: "AUTO", group: "Chimneys", hint: "As the engineer's calculations say", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", is: "STEEL" }],
+      ["STEEL", "Steel beam on padstones (engineer's design)"], ...chimneySupportOptions.filter(([k]) => k !== "STEEL")] },
+    { key: "breastSteelLength", label: "Steel length under each chimney", type: "number", unit: "m", default: 1.6, min: 0.8, max: 6, group: "Chimneys", hint: "From the engineer's drawing", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", in: ["STEEL", ...STEEL_TYPES] }] },
+    { key: "breastSteelSize", label: "Steel size under the chimney", type: "select", default: "AUTO", group: "Chimneys", hint: "As the engineer's calculations say", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", in: ["STEEL", ...STEEL_TYPES] }],
       options: [["AUTO", "Sized from the span (until the engineer's calcs)"], ...Object.entries(beamSizes).map(([k, b]): [string, string] => [k, b.label])] },
-    { key: "breastBearing", label: "Chimney steels sit on", type: "select", default: "PADSTONE", options: bearingOptions, group: "Chimneys", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", is: "STEEL" }] },
+    { key: "breastBearing", label: "Chimney steels sit on", type: "select", default: "PADSTONE", options: bearingOptions, group: "Chimneys", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", in: ["STEEL", "STEEL_COLUMN", "TWO_STEELS", "LOFT_STEEL"] }] },
+    ...chimneySupportFields("breast", "breastSupport", "Chimneys", [{ key: "chimneyBreasts", gt: 0 }]),
+    { key: "breastHearth", label: "Fill in the floor where the hearth was", type: "boolean", default: false, group: "Chimneys", when: [{ key: "chimneyBreasts", gt: 0 }], hint: "Concrete infill on the ground floor; trimmed joists and boards upstairs" },
     cnt("stacks", "Chimney stacks to take down", "Chimneys", 4),
 
     m2("concrete", "Concrete / patio to break out", "Outside"),
@@ -115,7 +119,12 @@ export const demolitionPackage: WorkPackage = {
     const cb = num(v, "chimneyBreasts"), sup = str(v, "breastSupport");
     if (cb) {
       ctx.labour(S2, "chimney_breast_remove", cb, n(cb, "breast"));
-      if (sup === "GALLOWS") ctx.material(S2, "gallows_brackets", cb, n(cb, "pair"));
+      // Every support other than the plain steel on padstones (priced below, unchanged) – gallows brackets, a steel on a
+      // column or piers where one side is a partition, two steels, or steels in the loft.
+      const how = sup === "STEEL" || sup === "NONE" ? "" : chimneySupport(ctx, S2, { count: cb, method: sup, length: num(v, "breastSteelLength") || 1.6, size: str(v, "breastSteelSize"), bearing: str(v, "breastBearing"),
+        floor: str(v, "breastFloor"), length2: num(v, "breastLength2"), column: str(v, "breastColumn"), storeyH: num(v, "breastStoreyH"), loftSpan: num(v, "breastLoftSpan"), floors: num(v, "breastFloors") });
+      const hearth = bool(v, "breastHearth") ? chimneyFloorMakeGood(ctx, S2, cb, str(v, "breastFloor") || "GROUND") : "";
+      if (how) boardAndSkim(ctx, S2, qty2(cb * 1.2 * 2.4), "wall where the breast was", { fixing: "dab" });
       if (sup === "STEEL") {
         // Engineer's steel under the chimney that stays: needled and propped, built into pockets at both ends, fire protected.
         const sl = num(v, "breastSteelLength") || 1.6, size = str(v, "breastSteelSize"), bm = beamSizes[(size in beamSizes ? size : beamForSpan(sl)) as keyof typeof beamSizes];
@@ -133,7 +142,7 @@ export const demolitionPackage: WorkPackage = {
         ctx.labour(S2, "beam_fix", cb, `${n(cb, "steel")} ${bm.label}, ${fmt(sl)} m`);
       }
       add(cb * WASTE.breast);
-      did.push(`remove ${n(cb, "chimney breast")}${sup === "STEEL" ? " with a steel beam supporting the chimney above" : sup === "GALLOWS" ? " on gallows brackets" : " (whole breast and stack)"}, making good floor, wall and ceiling`);
+      did.push(`remove ${n(cb, "chimney breast")}${sup === "STEEL" ? " with a steel beam supporting the chimney above" : how ? ` with ${how}` : " (whole breast and stack)"}, making good floor, wall and ceiling${hearth ? ` (${hearth})` : ""}`);
       ctx.assume("Chimney breast removal needs Building Control approval and, on a shared breast, a party wall notice; the flue of any neighbour must stay working.");
     }
     const stacks = num(v, "stacks");

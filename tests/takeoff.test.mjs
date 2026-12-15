@@ -1692,3 +1692,69 @@ test('scaffold cover sheets: no separate temporary roof, and the scaffold says s
   assert.ok(sheets.scope.some(s => /cover sheets over the top/.test(s)));
   assert.ok(sep.lines.some(l => l.rateKey === 'temp_weatherproofing'));
 });
+
+// ---- Chimney supports, bays, porches and soakers (15 Dec)
+const job = (jobId, values, extra = {}) => calculateTakeoff(takeoffInputSchema.parse({ ...base(), ...extra, smallJobs: [{ id: 'j1', job: jobId, area: 'Lounge', title: jobId, values }] }), {});
+const has = (r, k) => r.lines.some(l => l.rateKey === k && !l.excluded);
+test('chimney breast: every way of holding up the chimney is priced', () => {
+  const g = job('chimney_breast', { count: 1, support: 'GALLOWS' });
+  assert.ok(has(g, 'gallows_brackets') && has(g, 'labour:gallows_fit') && has(g, 'resin_stud_m12'), 'gallows: brackets, fixings, fitting');
+  const col = job('chimney_breast', { count: 1, support: 'STEEL_COLUMN', length: 1.8, floor: 'FIRST' });
+  assert.ok(has(col, 'shs_100x100x5') && has(col, 'labour:pad_foundation') && has(col, 'labour:column_fit') && has(col, 'padstone'), 'column side + padstone side');
+  near(key(col, 'shs_100x100x5').quantity, 5.1, 'first floor: column runs down two storeys');
+  const two = job('chimney_breast', { count: 1, support: 'STEEL_TWO_COLUMNS' });
+  assert.equal(key(two, 'labour:column_fit').quantity, 2);
+  const piers = job('chimney_breast', { count: 1, support: 'STEEL_PIERS' });
+  assert.ok(has(piers, 'labour:brick_pier') && has(piers, 'facing_brick'));
+  const ts = job('chimney_breast', { count: 1, support: 'TWO_STEELS', length: 1.6, length2: 1.2 });
+  assert.ok(has(ts, 'labour:steel_connection'));
+  const loft = job('chimney_breast', { count: 1, support: 'LOFT_STEEL', loftSpan: 3.5, floors: 2 });
+  assert.equal(key(loft, 'labour:chimney_breast_remove').quantity + (loft.lines.filter(l => l.rateKey === 'labour:chimney_breast_remove').length > 1 ? 1 : 0), 2, 'breast out on both floors');
+  const hearth = job('chimney_breast', { count: 1, support: 'GALLOWS', hearth: true, floor: 'GROUND' });
+  assert.ok(hearth.lines.some(l => /^(concrete_c25|ballast_bulk|dpm)$/.test(l.rateKey) && /hearth|1.5/.test((l.formula ?? '') + (l.description ?? '') + l.quantity)) || hearth.totals.gross > job('chimney_breast', { count: 1, support: 'GALLOWS', floor: 'GROUND' }).totals.gross, 'hearth infill');
+});
+test('roof soakers: plain tiles and slates get them, interlocking tiles don\'t', () => {
+  const porch = c => job('porch', { type: 'BRICK', roof: 'GABLE', covering: c, width: 2, depth: 1.2 });
+  const slate = porch('SLATE'), conc = porch('CONCRETE');
+  const soak = r => r.lines.some(l => l.rateKey === 'lead_c4_150' && /lead soakers/i.test(l.description ?? ''));
+  assert.ok(soak(slate), 'slate porch has soakers');
+  assert.ok(!soak(conc), 'interlocking porch has none');
+  assert.ok(has(slate, 'labour:lead_step_flashing') && has(conc, 'labour:lead_step_flashing'), 'both get step flashings up the slopes');
+  const roof = c => calculateTakeoff(takeoffInputSchema.parse({ ...base(), packages: { roofing: { enabled: true, values: { covering: c, abutRaking: 4 } } } }), {});
+  assert.ok(soak(roof('CLAY'))); assert.ok(!soak(roof('CONCRETE')));
+});
+test('bay window and porch: every type builds a sensible price', () => {
+  const before = calculateTakeoff(takeoffInputSchema.parse(base()), {}).totals.gross;
+  for (const shape of ['CANTED', 'SQUARE', 'BOW']) for (const walls of ['CAVITY', 'SOLID', 'BRICK_TIMBER', 'TIMBER']) for (const roof of ['LEAD', 'TILED', 'GRP']) for (const work of ['NEW', 'REBUILD']) {
+    const r = job('bay_window', { shape, walls, roof, work, storeys: '2', head: 'STEEL_FRAME', covering: 'SLATE' });
+    const add = r.totals.gross - before;
+    assert.ok(add > 8000 && add < 90000, `${shape}/${walls}/${roof}/${work}: £${add}`);
+    assert.ok(has(r, work === 'NEW' ? 'labour:knock_through' : 'labour:bay_take_down'));
+  }
+  for (const type of ['BRICK', 'GLAZED', 'TIMBER', 'OPEN']) for (const roof of ['LEANTO', 'GABLE', 'HIP', 'GRP', 'LEAD', 'POLY']) {
+    const r = job('porch', { type, roof, covering: 'CLAY' });
+    const add = r.totals.gross - before;
+    assert.ok(add > 2500 && add < 40000, `${type}/${roof}: £${add}`);
+  }
+});
+test('consumer unit: size, protection, extra boards and moving it', () => {
+  const r = job('consumer_unit', { ways: '10', protection: 'DUAL_RCD', circuits: 8, move: 2, subBoards: 1, subWays: '4', subCircuits: 3, subRoute: 'BURIED', subFeed: 15 });
+  assert.ok(has(r, 'cu_board_10') && has(r, 'cu_board_4'), 'main 10-way and a 4-way extra board');
+  assert.equal(key(r, 'cu_rcd').quantity, 3, '2 RCDs split load + 1 RCD incomer on the outbuilding board');
+  assert.equal(key(r, 'mcb_b').quantity, 11, '8 + 3 MCBs');
+  assert.equal(key(r, 'labour:circuit_extend').quantity, 8, 'every circuit extended');
+  assert.ok(has(r, 'meter_isolator'), 'tails over 3 m get an isolator');
+  assert.ok(has(r, 'swa_cable') && has(r, 'labour:swa_trench') && has(r, 'earth_rod_kit'));
+  const std = job('consumer_unit', {});
+  assert.ok(has(std, 'consumer_unit') && key(std, 'rcbo').quantity === 12 && has(std, 'cu_spd') && has(std, 'cu_main_switch'), 'default: 16-way, 12 RCBOs, SPD, main switch');
+  // The standard board from a loft tick isn't priced again when the detailed job is on the quote.
+  const both = calculateTakeoff(takeoffInputSchema.parse({ ...base(), prelims: { ...base().prelims, consumerUnit: true }, smallJobs: [{ id: 'cu', job: 'consumer_unit', area: 'Lounge', title: 'CU', values: {} }] }), {});
+  assert.equal(both.lines.filter(l => l.rateKey === 'consumer_unit' && !l.excluded).length, 1);
+});
+test('boiler move: new boiler in the loft, vertical flue, condensate pump', () => {
+  const r = job('boiler_move', { boiler: 'boiler_combi_std', where: 'LOFT', distance: 6, flue: 'VERTICAL', condensate: 'PUMP', condensateRun: 4 });
+  assert.ok(has(r, 'boiler_combi_std') && has(r, 'labour:boiler_remove_old') && has(r, 'flue_vertical_kit') && has(r, 'condensate_pump') && has(r, 'frost_stat'));
+  near(key(r, 'labour:boiler_move_extra').quantity, 3, '6 m − 3 m included');
+  const ext = job('boiler_swap', { flue: 'EXTENDED', flueLength: 3.5 });
+  assert.equal(key(ext, 'flue_extension').quantity, 3);
+});

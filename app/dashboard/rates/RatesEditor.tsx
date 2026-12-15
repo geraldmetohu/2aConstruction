@@ -14,6 +14,7 @@ export function RatesEditor({ rates, defaults, version, overrides, storage }: { 
   const initial: Edits = { materials: { ...(overrides.materials as Edits["materials"]) }, labour: { ...(overrides.labour as Edits["labour"]) }, trades: { ...(overrides.trades as Edits["trades"]) } };
   const [edits, setEdits] = useState<Edits>(initial);
   const [tab, setTab] = useState<"labour" | "trades" | "materials">("labour");
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const dayRate = (t: string) => edits.trades[t]?.dayRate ?? defaults.trades[t as keyof RateBook["trades"]].dayRate;
   const setTrade = (t: string, v: number) => setEdits(e => { const trades = { ...e.trades }; if (v === defaults.trades[t as keyof RateBook["trades"]].dayRate) delete trades[t]; else trades[t] = { dayRate: v }; return { ...e, trades }; });
   const [q, setQ] = useState("");
@@ -142,9 +143,10 @@ export function RatesEditor({ rates, defaults, version, overrides, storage }: { 
 
       {tab === "materials" && materialGroups.map(([group, keys]) => (
         <section key={group} className="overflow-x-auto rounded-xl border bg-white">
-          <h2 className="bg-neutral-50 px-4 py-2 font-bold">{group}</h2>
+          <h2 className="flex items-center justify-between bg-neutral-50 px-4 py-2 font-bold">{group}<span className="text-xs font-normal text-neutral-500">{keys.length} materials</span></h2>
           <table className="w-full text-sm"><tbody>
-            {keys.map(k => {
+            {/* Long groups (the full catalogue) show the edited ones and the first 40; search or "Show all" for the rest. */}
+            {(q || openGroups.has(group) ? keys : [...keys.filter(k => edits.materials[k]), ...keys.filter(k => !edits.materials[k])].slice(0, 40)).map(k => {
               const base = defaults.materials[k], changed = !!edits.materials[k];
               return (
                 <tr key={k} className={`border-t ${changed ? "bg-violet-50" : ""}`}>
@@ -155,6 +157,7 @@ export function RatesEditor({ rates, defaults, version, overrides, storage }: { 
               );
             })}
           </tbody></table>
+          {!q && !openGroups.has(group) && keys.length > 40 && <button onClick={() => setOpenGroups(g => new Set(g).add(group))} className="w-full border-t px-4 py-2 text-left text-sm font-semibold text-violet-700">Show all {keys.length} {group.toLowerCase()} materials</button>}
         </section>
       ))}
       <p className="text-xs text-neutral-500">Material prices here are your fallback. Where a Selco or Builder Depot product is linked on the Supplier prices page, the daily supplier price is used instead.</p>

@@ -9,9 +9,12 @@ import { readValues, type Field, type Values } from "./package";
 import type { Trade } from "./types";
 import { fmt, qty2 } from "./util";
 import {
-  boardAndSkim, bondAndSkim, electricsItems, flooring, flooringOptions, makeGood, newDoors, paint, paintSystemOptions,
+  boardAndSkim, bondAndSkim, electricsItems, fitWindows, flooring, flooringOptions, makeGood, newDoors, paint, paintSystemOptions,
   leadwork, radiators, skim, skirting, stripOut, tileOptions, tiles,
 } from "./modules/common";
+import { beamSizes } from "./ratebook";
+import { boilerPosition, boilerWhereOptions, condensateOptions, flueOptions } from "./modules/heating";
+import { brickPiers, chimneyFloorMakeGood, chimneySupport, chimneySupportFields, chimneySupportOptions, covering, roofAbutments, roofCoveringOptions, smallPitchedRoof, steelColumns } from "./modules/structure";
 
 export interface SmallJob {
   id: string;
@@ -407,10 +410,71 @@ const J: SmallJob[] = [
       electricsItems(ctx, S, spec, { label: "new points", fittingsByClient: b(v, "fittingsByClient") });
       const chases = Object.values(spec).reduce((a, x) => a + x, 0); if (chases) { ctx.labour("Making good", "make_good_chases", chases, `${chases} points`); ctx.material("Making good", "bonding_plaster", Math.max(1, ceil(chases / 15)), "1 bag per 15 chases"); }
     } },
-  { id: "consumer_unit", label: "Replace the fuse board (consumer unit)", group: "Electrics", keywords: "consumer unit fuse box fuse board rcbo upgrade",
-    description: "New 18th edition 16-way consumer unit with an RCBO on every circuit, circuits changed over, tested and certified.",
-    fields: [],
-    build(ctx) { const S = "Fuse board & electrical testing"; ctx.material(S, "consumer_unit", 1, "1"); ctx.material(S, "cu_main_switch", 1, "1"); ctx.material(S, "cu_spd", 1, "1"); ctx.material(S, "rcbo", 12, "an RCBO on every circuit (12)"); ctx.labour(S, "consumer_unit_fit", 1, "1"); ctx.labour(S, "elec_certificate", 1, "EIC"); } },
+  { id: "consumer_unit", label: "Consumer unit (fuse board): new, replaced, moved or extra boards", group: "Electrics", keywords: "consumer unit fuse box fuse board rcbo rcd mcb spd afdd main switch split load sub board move fuse box tails earthing outbuilding garage",
+    description: "A consumer unit of the size you need (2 to 24 ways) filled with RCBOs, or RCDs and MCBs, a main switch, surge protection and arc-fault devices as chosen; extra boards for each floor, a loft or an outbuilding; moving the board with every circuit extended; tails, isolator, bonding and earthing. Tested and certified.",
+    fields: [pick("work", "Work", [["REPLACE", "Replace the existing board"], ["NEW", "A new board (new supply / new build)"]]),
+      pick("ways", "Board size", [["2", "2-way"], ["4", "4-way"], ["6", "6-way"], ["8", "8-way"], ["10", "10-way"], ["12", "12-way"], ["14", "14-way"], ["16", "16-way"], ["18", "18-way"], ["20", "20-way"], ["22", "22-way"], ["24", "24-way (dual row)"]], "16"),
+      pick("protection", "How the circuits are protected", [["RCBO", "An RCBO on every circuit (best – a fault only trips that circuit)"], ["DUAL_RCD", "Split load: 2 RCDs + MCBs"], ["HIGH_INTEGRITY", "High integrity: 3 RCDs + MCBs"], ["MAIN_RCD", "One RCD incomer + MCBs (garage / outbuilding)"], ["MCB_ONLY", "MCBs only (fed from an RCBO at the main board)"]]),
+      cnt("circuits", "Circuits", 12, 24, "Lights, sockets, cooker, shower, immersion, boiler, smoke alarms, EV…"),
+      cnt("afdd", "Arc fault devices (AFDD) instead of RCBOs", 0, 24, "Recommended for bedrooms and HMOs"),
+      yes("spd", "Surge protection (SPD Type 2)", true), yes("mainSwitch", "100 A main switch", true),
+      yes("isolator", "Meter isolator switch & new tails", false), m("tails", "Meter tails (meter to board)", 1.5, 10),
+      yes("bonding", "Main earth bonding to gas & water", true), yes("earthRod", "Earth rod (TT system / outbuilding)", false),
+      m("move", "Move the board – distance", 0, 20, "Every circuit is extended to the new position"),
+      cnt("subBoards", "Extra boards (per floor, loft, garage, outbuilding)", 0, 4),
+      { ...pick("subWays", "Extra board size", [["2", "2-way"], ["4", "4-way"], ["6", "6-way"], ["8", "8-way"], ["10", "10-way"], ["12", "12-way"]], "6"), when: [{ key: "subBoards", gt: 0 }] },
+      { ...cnt("subCircuits", "Circuits on each extra board", 4, 12), when: [{ key: "subBoards", gt: 0 }] },
+      { ...m("subFeed", "Cable run to each extra board", 10, 60), when: [{ key: "subBoards", gt: 0 }] },
+      { ...pick("subRoute", "Run to the extra boards", [["INSIDE", "Inside the house (clipped / through floors)"], ["BURIED", "Buried armoured cable (garden / outbuilding)"]]), when: [{ key: "subBoards", gt: 0 }] },
+      yes("oldFuses", "The old board has rewireable fuses (asbestos check)", false)],
+    build(ctx, v) {
+      const S = "Fuse board & electrical testing", ways = Number(s(v, "ways")) || 16, circ = Math.min(ways, Math.max(1, n(v, "circuits") || 12)), afdd = Math.min(circ, n(v, "afdd")), prot = s(v, "protection") || "RCBO";
+      const board = (w: number) => (w === 16 ? "consumer_unit" : `cu_board_${w}`);
+      // Fill a board: RCBOs, or RCDs + MCBs; a main switch unless an RCD is the incomer; blanks for the spare ways.
+      const fill = (w: number, c: number, kind: string, label: string, af = 0) => {
+        ctx.material(S, board(w), 1, `${w}-way`, `${ctx.rates.materials[board(w)].name} – ${label}`);
+        if (af) ctx.material(S, "cu_afdd", af, `${af} AFDD`);
+        if (kind === "RCBO") ctx.material(S, "rcbo", c - af, `${label}: an RCBO on each of ${c - af} circuit${c - af === 1 ? "" : "s"}`);
+        else {
+          const rcds = kind === "HIGH_INTEGRITY" ? 3 : kind === "DUAL_RCD" ? 2 : kind === "MAIN_RCD" ? 1 : 0;
+          if (rcds) ctx.material(S, kind === "MAIN_RCD" ? "cu_rcd" : "cu_rcd", rcds, `${label}: ${rcds} RCD${rcds > 1 ? "s" : ""}`);
+          ctx.material(S, "mcb_b", c - af, `${label}: ${c - af} MCBs`);
+        }
+        if (c < w) ctx.material(S, "cu_blank", 1, `${w - c} spare way${w - c > 1 ? "s" : ""}`);
+      };
+      fill(ways, circ, prot, "main board", afdd);
+      if (b(v, "mainSwitch") && prot !== "MAIN_RCD") ctx.material(S, "cu_main_switch", 1, "1");
+      if (b(v, "spd")) ctx.material(S, "cu_spd", 1, "1");
+      if (ways <= 8) ctx.labour(S, "cu_small_fit", 1, `${ways}-way board`); else ctx.labour(S, "consumer_unit_fit", 1, `${ways}-way board`);
+      if (ways > 16) ctx.labour(S, "cu_extra_ways", ways - 16, `${ways - 16} ways over 16`);
+      // Moving it: every circuit extended with a maintenance-free joint, the tails lengthened.
+      const mv = n(v, "move"); let tails = n(v, "tails") || 1.5, isolator = b(v, "isolator");
+      if (mv > 0) {
+        ctx.labour(S, "board_move", 1, `${fmt(mv)} m`); ctx.labour(S, "circuit_extend", circ, `${circ} circuits`);
+        ctx.material(S, "mf_junction_box", circ, `${circ} joints`); ctx.material(S, "cable_25", ceil(circ * (mv + 1) * 1.1), `${circ} circuits × (${fmt(mv)} m + 1 m) + 10%`, "Cable to extend the circuits");
+        tails += mv;
+        if (tails > 3) isolator = true;
+      }
+      if (isolator) { ctx.material(S, "meter_isolator", 1, "1"); ctx.labour(S, "meter_isolator_fit", 1, "1"); }
+      if (isolator || mv > 0 || s(v, "work") === "NEW") ctx.material(S, "meter_tails_25", qty2(tails), `${fmt(tails)} m`);
+      if (b(v, "bonding")) ctx.material(S, "main_bonding", 1, "gas & water");
+      if (b(v, "earthRod")) { ctx.material(S, "earth_rod_kit", 1, "1"); ctx.labour(S, "earth_rod_fit", 1, "1"); }
+      // Extra boards: each fed from the main board by its own RCBO / MCB and a sub-main.
+      const sb = n(v, "subBoards");
+      if (sb) {
+        const sw = Number(s(v, "subWays")) || 6, sc = Math.min(sw, Math.max(1, n(v, "subCircuits") || 4)), feed = n(v, "subFeed") || 10, buried = s(v, "subRoute") === "BURIED";
+        for (let i = 0; i < sb; i++) fill(sw, sc, buried ? "MAIN_RCD" : "MCB_ONLY", `extra board ${i + 1}`);
+        ctx.material(S, "rcbo", sb, `${sb} feed${sb > 1 ? "s" : ""} at the main board`);
+        ctx.labour(S, "sub_board_fit", sb, `${sb} board${sb > 1 ? "s" : ""}`);
+        if (buried) { ctx.material(S, "swa_cable", ceil(sb * feed * 1.1), `${sb} × ${fmt(feed)} m + 10%`); ctx.material(S, "swa_gland_kit", sb, `${sb}`); ctx.labour(S, "swa_trench", qty2(sb * feed), `${sb} × ${fmt(feed)} m`); ctx.labour(S, "swa_connect", sb, `${sb}`); if (!b(v, "earthRod")) { ctx.material(S, "earth_rod_kit", sb, `${sb}`); ctx.labour(S, "earth_rod_fit", sb, `${sb}`); } }
+        else { ctx.material(S, "cable_10", ceil(sb * feed * 1.1), `${sb} × ${fmt(feed)} m + 10%`, "Sub-main cable"); ctx.labour(S, "sub_main_run", qty2(sb * feed), `${sb} × ${fmt(feed)} m`); }
+      }
+      ctx.labour(S, "elec_certificate", 1, "EIC");
+      ctx.scope(`Fuse board: ${s(v, "work") === "NEW" ? "a new" : "replace the old board with a new"} ${ways}-way consumer unit${mv > 0 ? `, moved ${fmt(mv)} m with every circuit extended` : ""}, ${prot === "RCBO" ? "an RCBO on every circuit" : prot === "DUAL_RCD" ? "split load with two RCDs" : prot === "HIGH_INTEGRITY" ? "high integrity with three RCDs" : prot === "MAIN_RCD" ? "an RCD incomer" : "MCB circuits"}${afdd ? `, ${afdd} arc fault device${afdd > 1 ? "s" : ""}` : ""}${b(v, "spd") ? ", surge protection" : ""}${sb ? `, and ${sb} extra board${sb > 1 ? "s" : ""}` : ""}; ${b(v, "bonding") ? "main earth bonding checked / renewed; " : ""}labelled, tested and certified (EIC).`, S);
+      if (b(v, "oldFuses")) ctx.warn("Old rewireable fuse board: may contain asbestos – test before removal (licensed removal is extra if found).");
+      if (tails > 3) ctx.warn("Board more than 3 m from the meter: a switch-fuse / isolator is fitted at the meter; the energy supplier may need to move the meter or service head (their charge).");
+      if (n(v, "circuits") > ways) ctx.warn(`Consumer unit: ${n(v, "circuits")} circuits won't fit a ${ways}-way board – priced as ${ways}; pick a bigger board or add an extra board.`);
+    } },
   { id: "extractor_fan", label: "Fit an extractor fan", group: "Electrics", keywords: "extractor fan bathroom fan kitchen extract ventilation",
     description: "Core drill, duct, isolator, wire and fit an extractor fan.",
     fields: [cnt("count", "Fans", 1, 10)],
@@ -461,8 +525,11 @@ const J: SmallJob[] = [
     build(ctx, v) { const c = n(v, "count"); ctx.material("Plumbing", "outside_tap_kit", c, `${c}`); ctx.labour("Plumbing", "outside_tap_fit", c, `${c}`); } },
   { id: "boiler_swap", label: "Replace a combi boiler", group: "Plumbing & heating", keywords: "boiler replace combi new boiler gas safe",
     description: "Like-for-like combi boiler swap with flue, commissioning and Gas Safe notification.",
-    fields: [pick("boiler", "Boiler", [["boiler_combi_std", "Combi 30 kW (10-year warranty)"], ["boiler_combi_prem", "Premium combi 35 kW (12-year)"]]), yes("flush", "Power flush first", true), yes("thermostat", "Smart thermostat", false)],
-    build(ctx, v) { const S = "Plumbing & heating second fix"; ctx.material(S, s(v, "boiler"), 1, "1"); ctx.labour(S, "boiler_combi_swap", 1, "1"); if (b(v, "flush")) ctx.labour(S, "powerflush", 1, "1"); if (b(v, "thermostat")) { ctx.material(S, "smart_thermostat", 1, "1"); ctx.labour(S, "heating_controls_fit", 1, "1"); } } },
+    fields: [pick("boiler", "Boiler", [["boiler_combi_std", "Combi 30 kW (10-year warranty)"], ["boiler_combi_prem", "Premium combi 35 kW (12-year)"]]), yes("flush", "Power flush first", true), yes("thermostat", "Smart thermostat", false),
+      pick("flue", "Flue", flueOptions), { ...m("flueLength", "Flue length", 2, 12), when: [{ key: "flue", is: "EXTENDED" }] },
+      pick("condensate", "Condensate", condensateOptions), { ...m("condensateRun", "Condensate run", 3, 20), when: [{ key: "condensate", in: ["RUN", "PUMP"] }] }],
+    build(ctx, v) { const S = "Plumbing & heating second fix"; ctx.material(S, s(v, "boiler"), 1, "1"); ctx.labour(S, "boiler_combi_swap", 1, "1");
+      boilerPosition(ctx, S, { where: "SAME", flue: s(v, "flue") || "STANDARD", flueLength: n(v, "flueLength"), condensate: s(v, "condensate") || "NEAR", condensateRun: n(v, "condensateRun"), spur: false }); if (b(v, "flush")) ctx.labour(S, "powerflush", 1, "1"); if (b(v, "thermostat")) { ctx.material(S, "smart_thermostat", 1, "1"); ctx.labour(S, "heating_controls_fit", 1, "1"); } } },
   { id: "powerflush", label: "Power flush the heating", group: "Plumbing & heating", keywords: "power flush sludge radiators cold heating",
     description: "Power flush the system and add inhibitor.",
     fields: [],
@@ -615,16 +682,24 @@ const J: SmallJob[] = [
     build(ctx, v) { const c = n(v, "count"); ctx.material("Masonry", "air_brick", c, `${c}`); ctx.labour("Masonry", "air_brick_fit", c, `${c}`); } },
 
   // ======== Fireplaces & chimneys
-  { id: "chimney_breast", label: "Remove a chimney breast", group: "Fireplaces & chimneys", keywords: "chimney breast removal remove fireplace knock out chimney", dusty: true, structural: true,
-    description: "Take out a chimney breast; the stack above is supported on steel or gallows brackets to the engineer's design; made good.",
-    fields: [cnt("count", "Breasts", 1, 4), pick("support", "Support above", [["STEEL", "Steel beam"], ["GALLOWS", "Gallows brackets (where allowed)"], ["NONE", "Removed full height (no support needed)"]]), cnt("skips", "Skips", 1, 5)],
+  { id: "chimney_breast", label: "Remove a chimney breast", group: "Fireplaces & chimneys", keywords: "chimney breast removal remove fireplace knock out chimney gallows brackets steel beam column pier padstone partition loft", dusty: true, structural: true,
+    description: "Take out a chimney breast and hold up what stays above to the engineer's design: steel on padstones, gallows brackets, a steel on a column or brick piers where one side is only a partition, two steels, or steels in the loft carrying the stack. Made good.",
+    fields: [cnt("count", "Breasts", 1, 4), pick("support", "Support above", [["STEEL", "Steel beam on padstones (both walls)"], ...chimneySupportOptions.filter(([k]) => k !== "STEEL").map(([k, l]): [string, string] => [k, k === "NONE" ? "Removed full height (no support needed)" : l])]),
+      { ...m("length", "Steel length", 1.6, 6, "From the engineer's drawing"), when: [{ key: "support", in: ["STEEL", "STEEL_COLUMN", "STEEL_TWO_COLUMNS", "STEEL_PIERS", "TWO_STEELS"] }] },
+      { ...pick("size", "Steel size", [["AUTO", "Sized from the span (until the engineer's calcs)"], ...Object.entries(beamSizes).map(([k, bm]): [string, string] => [k, bm.label])], "AUTO"), when: [{ key: "support", in: ["STEEL", "STEEL_COLUMN", "STEEL_TWO_COLUMNS", "STEEL_PIERS", "TWO_STEELS", "LOFT_STEEL"] }] },
+      ...chimneySupportFields("", "support", "").map(f => ({ ...f, key: f.key.charAt(0).toLowerCase() + f.key.slice(1), group: undefined })),
+      { ...yes("hearth", "Fill in the floor where the hearth was", false, "Concrete infill on the ground floor; trimmed joists and boards upstairs") },
+      cnt("skips", "Skips", 1, 5)],
     build(ctx, v) {
-      const c = n(v, "count"), S = "Chimney breast removal";
+      const c = n(v, "count"), S = "Chimney breast removal", sup = s(v, "support");
       ctx.labour(S, "chimney_breast_remove", c, `${c}`); spoil(ctx, S, c * 2.5, "brick & rubble");
-      if (v.support === "STEEL") { ctx.material(S, "beam_152x152", qty2(c * 1.6), `${c} × 1.6 m`); ctx.material(S, "padstone", c * 2, `${c} × 2`); ctx.material(S, "dry_pack", c, `${c}`); ctx.material(S, "props_hire", 1, "1 week"); ctx.labour(S, "beam_fix", c, `${c}`); ctx.labour(S, "beam_bearing_set", c * 2, `${c} × 2`); }
+      // Steel on padstones defaults to a 152 × 152 UC, as this job always has, unless a size is picked.
+      if (sup !== "NONE") chimneySupport(ctx, S, { count: c, method: sup, length: n(v, "length") || 1.6, size: sup === "STEEL" && (!s(v, "size") || s(v, "size") === "AUTO") ? "152x152" : s(v, "size"), floor: s(v, "floor"), length2: n(v, "length2"), column: s(v, "column"), storeyH: n(v, "storeyH"), loftSpan: n(v, "loftSpan"), floors: n(v, "floors") });
+      if (b(v, "hearth")) chimneyFloorMakeGood(ctx, S, c, s(v, "floor") || "GROUND");
       boardAndSkim(ctx, "Making good", c * 3.5, "where the breast was", { fixing: "dab" });
       skipLine(ctx, "Waste", n(v, "skips"));
-      if (v.support !== "NONE") ctx.warn("Chimney breast removal: the chimney above needs the engineer's support design, Building Control and usually a party wall notice.");
+      if (sup !== "NONE") ctx.warn("Chimney breast removal: the chimney above needs the engineer's support design, Building Control and usually a party wall notice.");
+      else ctx.warn("Chimney breast removed full height: the stack comes down too – add “Take down a chimney stack” for the roof work.");
     } },
   { id: "fireplace_open", label: "Open up a fireplace", group: "Fireplaces & chimneys", keywords: "open fireplace log burner opening",
     description: "Break out, new lintel, render inside and make good.",
@@ -768,10 +843,28 @@ const J: SmallJob[] = [
     description: "New unvented cylinder with G3 discharge, commissioned and notified.",
     fields: [],
     build(ctx) { const S = "Plumbing & heating second fix"; ctx.material(S, "cylinder_unvented", 1, "1"); ctx.labour(S, "cylinder_unvented_fit", 1, "1"); } },
-  { id: "boiler_move", label: "Move a boiler", group: "Plumbing & heating", keywords: "boiler move relocate flue gas",
-    description: "Move the boiler: pipework, flue and controls (Gas Safe); extra runs beyond 3 m priced by the metre.",
-    fields: [m("distance", "Distance", 3, 15)],
-    build(ctx, v) { const S = "Plumbing & heating second fix", d = n(v, "distance"); ctx.material(S, "heating_pipework", 2, "flow & return"); ctx.material(S, "gas_pipe", qty2(d), `${fmt(d)} m`); ctx.labour(S, "boiler_move", 1, "1"); if (d > 3) ctx.labour(S, "boiler_move_extra", qty2(d - 3), `${fmt(d - 3)} m over 3 m`); } },
+  { id: "boiler_move", label: "Move a boiler (existing or new)", group: "Plumbing & heating", keywords: "boiler move relocate flue gas loft cupboard utility garage condensate pump new boiler position",
+    description: "Move the boiler – the one there now, or a new one fitted in the new place: gas, flow & return and water pipework by the metre, the flue (through the wall, extended, through the roof or with a plume kit), condensate, the electrical supply, the old position made good. Gas Safe.",
+    fields: [pick("boiler", "Boiler", [["EXISTING", "Move the existing boiler"], ["boiler_combi_std", "Fit a new combi 30 kW there"], ["boiler_combi_prem", "Fit a new premium combi 35 kW there"], ["boiler_system_std", "Fit a new system boiler there"]]),
+      pick("where", "New position", boilerWhereOptions.filter(([k]) => k !== "SAME"), "CUPBOARD"),
+      m("distance", "Pipe run to the new position", 3, 25, "Up to 3 m is in the move price; each metre after is extra"),
+      { ...m("gas", "Gas pipe run (if different)", 0, 30, "Leave 0 to use the pipe run above"), },
+      pick("flue", "Flue", flueOptions), { ...m("flueLength", "Flue length", 2, 12), when: [{ key: "flue", is: "EXTENDED" }] },
+      pick("condensate", "Condensate", condensateOptions), { ...m("condensateRun", "Condensate run", 3, 20), when: [{ key: "condensate", in: ["RUN", "PUMP"] }] },
+      yes("spur", "Move the electrical supply (fused spur)", true), yes("filter", "Magnetic filter & inhibitor", true), yes("makeGood", "Make good the old position (wall, flue hole, pipes capped)", true)],
+    build(ctx, v) {
+      const S = "Plumbing & heating second fix", d = n(v, "distance"), gas = n(v, "gas") || d, nb = s(v, "boiler") || "EXISTING";
+      ctx.material(S, "heating_pipework", 2, "flow & return"); ctx.material(S, "gas_pipe", qty2(gas), `${fmt(gas)} m`);
+      ctx.labour(S, "boiler_move", 1, "1"); if (d > 3) ctx.labour(S, "boiler_move_extra", qty2(d - 3), `${fmt(d - 3)} m over 3 m`);
+      if (gas > d) ctx.labour(S, "gas_pipe_run", qty2(gas - d), `${fmt(gas - d)} m more gas pipe`);
+      if (nb !== "EXISTING") { ctx.material(S, nb, 1, "1 new boiler"); ctx.labour(S, "boiler_remove_old", 1, "old boiler out"); }
+      if (b(v, "filter")) { ctx.material(S, "magnetic_filter", 1, "1"); ctx.material(S, "inhibitor", 1, "1"); }
+      const extra = boilerPosition(ctx, S, { where: s(v, "where"), flue: s(v, "flue") || "STANDARD", flueLength: n(v, "flueLength"), condensate: s(v, "condensate") || "NEAR", condensateRun: n(v, "condensateRun"), spur: b(v, "spur") });
+      if (b(v, "makeGood")) makeGood(ctx, S, 1.5, "old boiler position");
+      const where = boilerWhereOptions.find(([k]) => k === s(v, "where"))?.[1].toLowerCase() ?? "new position";
+      ctx.scope(`Boiler: ${nb === "EXISTING" ? "move the existing boiler" : "take out the old boiler and fit a new one"} in the ${where}, ${fmt(d)} m of new gas, heating and water pipework${extra.length ? `, ${extra.join(", ")}` : ""}${b(v, "makeGood") ? "; the old position made good" : ""}. Commissioned and registered (Gas Safe).`, S);
+      if (s(v, "where") === "LOFT") ctx.warn("Boiler in the loft: needs a fixed loft ladder, boarded walkway and light for servicing (add the loft ladder job if there isn't one).");
+    } },
   { id: "gas_run", label: "New gas supply run (hob / fire)", group: "Plumbing & heating", keywords: "gas pipe hob gas fire cooker gas supply",
     description: "New gas pipe from the meter or existing supply, tested and certified.",
     fields: [m("length", "Length", 6, 40)],
@@ -828,6 +921,208 @@ const J: SmallJob[] = [
     description: "GRP / timber canopy over the front door, fixed and flashed.",
     fields: [yes("lead", "Lead cover flashing to the wall", true)],
     build(ctx, v) { const S = "Doors & carpentry"; ctx.material(S, "door_canopy", 1, "1"); ctx.labour(S, "door_canopy_fit", 1, "1"); if (b(v, "lead")) leadwork(ctx, "Leadwork", { label: "canopy", cover: 1.6 }); } },
+  // ======== Bays & porches
+  { id: "bay_window", label: "Build or rebuild a bay window", group: "Doors & windows", keywords: "bay window bay rebuild new bay canted square box bow two storey brick cavity timber frame foundation lintel bay roof lead tiled",
+    description: "A bay built or rebuilt to the engineer's / architect's details: foundations, brick, cavity or timber-framed walls, bay lintel or steel frame, floor, roof (lead, tiled or flat), windows, roofline and making good inside.",
+    structural: true,
+    fields: [pick("work", "Work", [["NEW", "New bay in a flat wall (opening formed with a steel)"], ["REBUILD", "Take down and rebuild an existing bay"]]),
+      pick("shape", "Shape", [["CANTED", "Canted – 3 sides at 45°"], ["SQUARE", "Square / box"], ["BOW", "Bow – curved"]]),
+      m("width", "Width along the house", 2.4, 6), m("projection", "Projection out from the wall", 0.8, 2),
+      pick("storeys", "Height", [["1", "Single storey"], ["2", "Two storeys"]]), m("height", "Height per storey", 2.5, 3.5),
+      pick("walls", "Walls", [["CAVITY", "Cavity wall: facing brick, insulated cavity, block inner leaf"], ["SOLID", "Solid brick (215 mm, to match an old house)"], ["BRICK_TIMBER", "Brick up to the sill, timber-framed above"], ["TIMBER", "Timber-framed on a brick plinth"]]),
+      { ...pick("clad", "Timber parts clad in", [["TILE", "Tile hanging"], ["RENDER", "Render on board"], ["TIMBER", "Timber cladding"]]), when: [{ key: "walls", in: ["BRICK_TIMBER", "TIMBER"] }] },
+      pick("foundation", "Foundations", [["NEW", "New trench-fill foundation"], ["EXISTING", "Re-use the existing (checked sound)"], ["UNDERPIN", "Underpin the existing"]]),
+      { ...m("depth", "Foundation depth", 1, 3), when: [{ key: "foundation", in: ["NEW", "UNDERPIN"] }] },
+      pick("floor", "Floor", [["SUSPENDED", "Timber joists, insulated & boarded"], ["SLAB", "Insulated concrete slab"]]),
+      pick("head", "Over the windows", [["BAY_LINTEL", "Galvanised bay lintel"], ["STEEL_FRAME", "Steel frame: beams round the bay on corner columns"]]),
+      pick("roof", "Bay roof", [["LEAD", "Flat lead roof"], ["TILED", "Pitched hipped roof, tiled / slated"], ["GRP", "Flat GRP"], ["FELT", "Flat torch-on felt"]]),
+      { ...pick("covering", "Roof covering", roofCoveringOptions), when: [{ key: "roof", is: "TILED" }] },
+      pick("windows", "Windows", [["window_upvc", "uPVC"], ["window_upvc_sash", "uPVC sash"], ["window_timber", "Timber casement"], ["window_sash", "Timber sliding sash"], ["window_alu", "Aluminium"]]),
+      cnt("panes", "Windows per storey", 3, 7, "Canted and square usually 3, bow 4–5"),
+      yes("roofline", "Fascia, soffit & guttering", true), yes("inside", "Plaster inside, window board & ceiling", true), cnt("skips", "Skips", 1, 6)],
+    build(ctx, v) {
+      const S = "Bay window", W = n(v, "width"), P = n(v, "projection"), shape = s(v, "shape"), st = s(v, "storeys") === "2" ? 2 : 1, H = n(v, "height") || 2.5;
+      const front = shape === "CANTED" ? Math.max(0.6, W - 2 * P) : W;
+      const run = qty2(shape === "BOW" ? Math.sqrt(W * W + (16 / 3) * P * P) : shape === "CANTED" ? front + 2 * Math.SQRT2 * P : W + 2 * P);
+      const area = qty2(shape === "BOW" ? (2 / 3) * W * P : shape === "CANTED" ? (W + front) / 2 * P : W * P);
+      const corners = shape === "BOW" ? 0 : 2, label = `${shape === "BOW" ? "bow" : shape === "SQUARE" ? "square" : "canted"} bay ${fmt(W)} × ${fmt(P)} m`;
+      const walls = s(v, "walls"), panes = Math.max(1, n(v, "panes") || 3);
+      const parts: string[] = [];
+      // Take down / open up
+      if (s(v, "work") === "REBUILD") { ctx.labour(S, "bay_take_down", 1, label); ctx.material(S, "props_hire", st, `${st} week${st > 1 ? "s" : ""}`); parts.push(`prop the wall above and take down the old bay to its foundations`); }
+      else {
+        const bm = beamSizes[W <= 2.5 ? "152x89" : W <= 3.5 ? "178x102" : "203x133"];
+        ctx.material(S, bm.key, qty2(st * (W + 0.3)), `${st} × (${fmt(W)} m + 2 × 150 mm)`, `Steel over the new opening (${bm.label})`);
+        ctx.material(S, "padstone", st * 2, `${st} × 2 ends`); ctx.material(S, "dry_pack", st, `${st}`); ctx.material(S, "props_hire", st, `${st} week${st > 1 ? "s" : ""}`); ctx.material(S, "beam_transport", 1, "1 delivery");
+        ctx.labour(S, "knock_through", qty2(st * W), `${st} opening${st > 1 ? "s" : ""} × ${fmt(W)} m in the house wall`);
+        parts.push(`form ${st > 1 ? "an opening on each floor" : "the opening"} in the house wall on a ${bm.label} steel and padstones`);
+      }
+      ctx.labour(S, "bay_set_out", 1, "tie the new bay into the house");
+      // Foundations
+      const depth = n(v, "depth") || 1, f = s(v, "foundation");
+      if (f === "NEW") {
+        const vol = qty2((run + 0.6) * 0.6 * depth);
+        ctx.labour(S, "excavate_foundations", vol, `(${fmt(run)} m + corners) × 0.6 × ${fmt(depth)} m`); ctx.material(S, "concrete_c25", vol, `${fmt(vol)} m³ trench fill`); ctx.material(S, "concrete_part_load", 1, "small load"); ctx.labour(S, "pour_concrete", vol, `${fmt(vol)} m³`);
+        spoil(ctx, S, vol * 1.3, "foundation dig");
+        parts.push(`new trench-fill foundations ${fmt(depth)} m deep`);
+      } else if (f === "UNDERPIN") { ctx.labour(S, "underpin", run, `${fmt(run)} m`); ctx.material(S, "concrete_c25", qty2(run * 0.6 * depth), `${fmt(run)} × 0.6 × ${fmt(depth)} m`); parts.push("underpin the existing bay foundations"); }
+      // Walls: below ground to DPC, then each storey (masonry where it's masonry, timber frame for the rest, glass for the windows)
+      const sub = qty2(run * 0.75);
+      ctx.material(S, "dense_block", ceil(sub * 2 * 10 * 1.05), `${fmt(sub)} m² × 2 leaves × 10 + 5%`, "Blocks below ground"); ctx.labour(S, "blockwork", qty2(sub * 2), "below ground, 2 leaves"); ctx.material(S, "dpc", qty2(run * 2.2), `${fmt(run)} m × 2 + laps`);
+      let brick = 0, frame = 0, glass = 0;
+      for (let i = 0; i < st; i++) {
+        const face = run * H, gl = Math.min(face - run * 0.9, run * 1.35);
+        glass += gl;
+        if (walls === "CAVITY" || walls === "SOLID") brick += face - gl;
+        else { const plinth = run * (walls === "BRICK_TIMBER" ? 0.8 : 0.45); brick += plinth; frame += Math.max(0, face - gl - plinth); }
+      }
+      brick = qty2(brick); frame = qty2(frame); glass = qty2(glass);
+      if (brick > 0) {
+        if (walls === "SOLID") { ctx.material(S, "facing_brick", ceil(brick * 120 * 1.05), `${fmt(brick)} m² × 120 (one brick thick) + 5%`); ctx.labour(S, "facing_brickwork", qty2(brick * 2), `${fmt(brick)} m² solid 215 mm`); }
+        else {
+          ctx.material(S, "facing_brick", ceil(brick * 60 * 1.05), `${fmt(brick)} m² × 60 + 5%`); ctx.material(S, "thermal_block", ceil(brick * 10 * 1.05), `${fmt(brick)} m² × 10 + 5%`);
+          ctx.material(S, "wall_ties", ceil(brick * 2.5), `${fmt(brick)} m² × 2.5`); ctx.material(S, "cavity_insulation", ceil(brick), `${fmt(brick)} m²`); ctx.material(S, "cavity_closer", qty2(st * 2 * H * panes / 2), "window reveals");
+          ctx.labour(S, "facing_brickwork", brick, `${fmt(brick)} m² outer leaf`); ctx.labour(S, "blockwork", brick, `${fmt(brick)} m² inner leaf`);
+        }
+        ctx.material(S, "mortar_cement", ceil(brick * (walls === "SOLID" ? 1 : 0.6)), `${fmt(brick)} m²`); ctx.material(S, "mortar_sand", qty2(brick * 0.08), `${fmt(brick)} m²`);
+      }
+      if (frame > 0) {
+        ctx.labour(S, "timber_frame_wall", frame, `${fmt(frame)} m² timber-framed`); ctx.material(S, "timber_47x100", qty2(frame * 3.2), `${fmt(frame)} m² × 3.2 m studs & plates`); ctx.material(S, "osb_12", ceil(frame / 2.88 * 1.1), `${fmt(frame)} m² sheathing`); ctx.material(S, "pir_100", ceil(frame / 2.88 * 1.05), `${fmt(frame)} m² insulation`);
+        const cl = s(v, "clad");
+        if (cl === "TILE") { ctx.material(S, "clad_tile_hanging", ceil(frame * 1.05), `${fmt(frame)} m² + 5%`); ctx.labour(S, "tile_hanging", frame, `${fmt(frame)} m²`); }
+        else if (cl === "RENDER") { ctx.material(S, "render_carrier", ceil(frame), `${fmt(frame)} m²`); ctx.material(S, "render_krend", ceil(frame), `${fmt(frame)} m²`); ctx.labour(S, "render_apply", frame, `${fmt(frame)} m²`); }
+        else { ctx.material(S, "clad_timber", ceil(frame * 1.1), `${fmt(frame)} m² + 10%`); ctx.material(S, "clad_battens", ceil(frame), `${fmt(frame)} m²`); ctx.labour(S, "cladding_fit", frame, `${fmt(frame)} m²`); }
+      }
+      parts.push(`build the ${st > 1 ? "two-storey " : ""}bay walls in ${walls === "SOLID" ? "solid brick" : walls === "CAVITY" ? "insulated cavity wall with a facing brick outer leaf" : walls === "BRICK_TIMBER" ? "brick to the sill with insulated timber framing above" : "insulated timber framing on a brick plinth"}`);
+      // Over the windows
+      if (s(v, "head") === "STEEL_FRAME") {
+        ctx.material(S, "beam_152x89", qty2(st * (run + 0.3)), `${st} × (${fmt(run)} m round the bay + bearings)`, "Steel frame round the bay – 152 × 89 UB");
+        ctx.material(S, "steel_cleat", st * (corners + 2), "corner and end connections"); ctx.labour(S, "beam_fix", st * (corners + 1), "bay frame steels"); ctx.material(S, "padstone", st * 2, "ends on the house wall");
+        if (corners) steelColumns(ctx, S, { count: corners, height: st * H, section: "shs_100x100x5", label: "bay corner", pad: f !== "EXISTING" });
+        parts.push(`a steel frame round the bay${corners ? " on corner columns" : ""} to carry the wall above`);
+      } else { ctx.material(S, "bay_lintel", qty2(st * (run + 0.3)), `${st} × (${fmt(run)} m + 2 × 150 mm)`); parts.push("galvanised bay lintels over the windows"); }
+      // Floor
+      if (s(v, "floor") === "SLAB") { ctx.labour(S, "small_slab", area, `${fmt(area)} m²`); ctx.material(S, "concrete_c25", qty2(area * 0.1), `${fmt(area)} m² × 100 mm`); ctx.material(S, "hardcore_mot", qty2(area * 0.3), `${fmt(area)} m² × 150 mm`); ctx.material(S, "dpm", qty2(area * 1.3), `${fmt(area)} m² + laps`); ctx.material(S, "pir_100", ceil(area / 2.88 * 1.1), `${fmt(area)} m²`); }
+      else { ctx.labour(S, "floor_joists_new", area, `${fmt(area)} m²`); ctx.material(S, "timber_47x150", qty2((ceil(W / 0.4) + 1) * P), `${ceil(W / 0.4) + 1} joists × ${fmt(P)} m`); ctx.material(S, "floorboard_18", ceil(area / 0.72 * 1.1), `${fmt(area)} m² ÷ 0.72 + 10%`); ctx.material(S, "pir_100", ceil(area / 2.88 * 1.1), `${fmt(area)} m²`); ctx.material(S, "air_brick", 2, "under-floor ventilation"); }
+      if (st > 1) { ctx.labour(S, "floor_joists_new", area, `first floor ${fmt(area)} m²`); ctx.material(S, "timber_47x150", qty2((ceil(W / 0.4) + 1) * P), "first floor joists"); ctx.material(S, "floorboard_18", ceil(area / 0.72 * 1.1), "first floor boards"); }
+      // Roof
+      const roof = s(v, "roof"), ra = qty2(area * 1.15 + run * 0.15);
+      if (roof === "TILED") {
+        const pa = qty2(ra / Math.cos(40 * Math.PI / 180));
+        ctx.labour(S, "small_roof_frame", pa, `${fmt(pa)} m² hipped bay roof`); ctx.material(S, "timber_47x150", qty2(pa * 2.2), `${fmt(pa)} m² × 2.2 m rafters, hips & plates`, "Bay roof timbers");
+        smallPitchedRoof(ctx, S, { area: pa, covering: s(v, "covering"), hips: corners ? qty2(2 * P * 1.5) : 0, label: "bay roof" });
+        const ab = roofAbutments(ctx, S, { covering: s(v, "covering"), raking: shape === "BOW" ? 0 : qty2(2 * P / Math.cos(40 * Math.PI / 180)), top: qty2(Math.max(0.3, front)), label: "bay roof" });
+        parts.push(`a hipped bay roof in ${covering(s(v, "covering")).label}${ab ? `, with ${ab}` : ""} and a lead cover flashing into the wall`);
+      } else {
+        ctx.labour(S, "small_roof_frame", ra, `${fmt(ra)} m² bay roof deck`);
+        if (roof === "LEAD") leadwork(ctx, S, { label: "bay roof", bays: ra, cover: qty2(W + 0.2) });
+        else { ctx.material(S, roof === "GRP" ? "grp_system" : "felt_system", qty2(ra * 1.2), `${fmt(ra)} m² + upstands`); ctx.labour(S, roof === "GRP" ? "grp_roof" : "felt_roof", ra, `${fmt(ra)} m²`); leadwork(ctx, S, { label: "bay roof", cover: qty2(W + 0.2) }); }
+        parts.push(`a ${roof === "LEAD" ? "code 5 lead" : roof === "GRP" ? "GRP" : "torch-on felt"} bay roof on an insulated deck, flashed into the wall`);
+      }
+      ctx.material(S, "cavity_tray", qty2(W + 0.3), `${fmt(W)} m + ends`, "Cavity trays where the roof meets the house"); ctx.labour(S, "cavity_tray_fit", qty2(W + 0.3), `${fmt(W)} m`);
+      if (b(v, "roofline")) { ctx.material(S, "fascia_soffit", qty2(run + 0.3), `${fmt(run)} m`); ctx.material(S, "gutter", qty2(run + 0.3), `${fmt(run)} m`); ctx.labour(S, "fascia_gutter", qty2(run + 0.3), `${fmt(run)} m`); }
+      // Windows & inside
+      fitWindows(ctx, S, panes * st, s(v, "windows"), `bay window${panes * st > 1 ? "s" : ""}`);
+      if (b(v, "inside")) { bondAndSkim(ctx, S, qty2(Math.max(0, st * run * H - glass) + st * run * 0.3), "inside the bay walls & reveals"); boardAndSkim(ctx, S, qty2(area * st), "bay ceiling", { fixing: "screw" }); }
+      if (st > 1) ctx.material("Scaffolding", "scaffold_area", ceil((run + 2) * (st * H + 1)), `(${fmt(run)} + 2 m) × ${fmt(st * H + 1)} m elevation`);
+      skipLine(ctx, "Waste", n(v, "skips"));
+      ctx.scope(`Bay window (${label}${st > 1 ? ", two storeys" : ""}): ${parts.join("; ")}; ${panes * st} new windows, ${b(v, "inside") ? "plastered inside with a window board, " : ""}made good to the house.`, S);
+      ctx.warn("Bay window: structure to the engineer's details and Building Control; a new or larger bay at the front usually needs planning permission.");
+    } },
+  { id: "bay_lintel_replace", label: "Replace a failed bay lintel", group: "Damp & structure", keywords: "bay lintel cracked sagging bay window head replace timber bressummer",
+    description: "Prop the bay, take out the old timber / failed lintel and the windows' head, fit a galvanised bay lintel (or steels to the engineer's design), rebuild the brickwork over and make good.",
+    structural: true,
+    fields: [m("run", "Lintel length round the bay", 3.5, 8), yes("windows", "Take out & refit the bay windows", true), yes("steel", "Steel instead of a bay lintel (engineer's design)", false)],
+    build(ctx, v) {
+      const S = "Bay window", L = n(v, "run");
+      ctx.material(S, "props_hire", 1, "1 week"); ctx.labour(S, "lintel_replace", Math.max(1, ceil(L / 1.5)), `${fmt(L)} m in ${Math.max(1, ceil(L / 1.5))} sections`);
+      if (b(v, "steel")) { ctx.material(S, "beam_152x89", qty2(L + 0.3), `${fmt(L)} m + bearings`); ctx.material(S, "steel_cleat", 2, "corner joints"); ctx.labour(S, "beam_fix", 1, "bay steels"); }
+      else ctx.material(S, "bay_lintel", qty2(L + 0.3), `${fmt(L)} m + 2 × 150 mm`);
+      ctx.material(S, "facing_brick", ceil(L * 0.45 * 60 * 1.1), `${fmt(L)} m × 0.45 m rebuilt over`); ctx.material(S, "mortar_cement", 2, "rebuilding");
+      if (b(v, "windows")) ctx.labour(S, "window_fit", 3, "bay windows out & refitted");
+      ctx.warn("Bay lintel: the cause (rot, movement) and the new lintel to the engineer's / Building Control's satisfaction.");
+    } },
+  { id: "porch", label: "Build a porch", group: "Doors & windows", keywords: "porch entrance lobby front porch brick porch glazed porch timber porch open porch canopy oak posts lean to",
+    description: "A new porch: foundations and slab, brick, glazed-on-a-dwarf-wall or timber-framed walls (or an open porch on posts), a tiled, slated or flat roof flashed into the house, door, windows, lighting and finishes.",
+    fields: [pick("type", "Porch", [["BRICK", "Brick-built (cavity walls)"], ["GLAZED", "Glazed frames on a brick dwarf wall"], ["TIMBER", "Timber-framed & clad on a brick plinth"], ["OPEN", "Open porch: roof on posts"]]),
+      m("width", "Width (along the house)", 2, 5), m("depth", "Depth (out from the house)", 1.2, 3), m("height", "Wall height to the eaves", 2.3, 3),
+      { ...pick("sides", "Walls to build", [["3", "Front and both sides"], ["2", "Front and one side (built into a corner)"]]), when: [{ key: "type", not: "OPEN" }] },
+      { ...pick("clad", "Timber walls clad in", [["TIMBER", "Timber cladding"], ["TILE", "Tile hanging"], ["RENDER", "Render on board"]]), when: [{ key: "type", is: "TIMBER" }] },
+      pick("roof", "Roof", [["LEANTO", "Lean-to, tiled / slated"], ["GABLE", "Pitched with a gable front, tiled / slated"], ["HIP", "Hipped, tiled / slated"], ["GRP", "Flat GRP"], ["LEAD", "Flat lead"], ["POLY", "Polycarbonate (glazed porch)"]]),
+      { ...pick("covering", "Roof covering", roofCoveringOptions), when: [{ key: "roof", in: ["LEANTO", "GABLE", "HIP"] }] },
+      { ...pick("door", "Front door", [["door_composite", "Composite door"], ["door_timber_front", "Hardwood door"], ["door_alu_front", "Aluminium door"], ["NONE", "No door (open)"]]), when: [{ key: "type", not: "OPEN" }] },
+      { ...cnt("windows", "Windows", 2, 6), when: [{ key: "type", in: ["BRICK", "TIMBER"] }] },
+      { ...pick("floor", "Floor finish", [["TILE", "Porcelain tiles"], ["SCREED", "Screed only"]]), when: [{ key: "type", not: "OPEN" }] },
+      yes("light", "Light (inside or over the door)", true), yes("socket", "Double socket", false), yes("remove", "Take down an old porch first", false), cnt("skips", "Skips", 1, 4)],
+    build(ctx, v) {
+      const S = "Porch", W = n(v, "width"), D = n(v, "depth"), H = n(v, "height") || 2.3, type = s(v, "type"), open = type === "OPEN";
+      const sides = open ? 0 : s(v, "sides") === "2" ? 1 : 2, run = qty2(W + sides * D), area = qty2(W * D), parts: string[] = [];
+      if (b(v, "remove")) { ctx.labour(S, "demolish_conservatory", area, `old porch ${fmt(area)} m²`); parts.push("take down the old porch"); }
+      ctx.labour(S, "bay_set_out", 1, "tie the porch into the house");
+      if (open) {
+        ctx.material(S, "concrete_c25", 0.3, "2 post pads"); ctx.labour(S, "pad_foundation", 2, "2 post pads");
+        ctx.material(S, "oak_post_150", 2, "2 posts"); ctx.material(S, "oak_beam_150x200", qty2(W + 0.3), `${fmt(W)} m front beam`); ctx.labour(S, "porch_post_fit", 2, "2 posts & beam");
+        ctx.material(S, "timber_47x150", qty2(D * 2), "wall plate & side beams"); ctx.material(S, "resin_anchors", 2, "wall plate fixings");
+        parts.push("an open porch on two oak posts on concrete pads with an oak beam");
+      } else {
+        const vol = qty2((run + 0.6) * 0.6 * 1);
+        ctx.labour(S, "excavate_foundations", vol, `(${fmt(run)} m + corners) × 0.6 × 1 m`); ctx.material(S, "concrete_c25", vol, `${fmt(vol)} m³ trench fill`); ctx.material(S, "concrete_part_load", 1, "small load"); ctx.labour(S, "pour_concrete", vol, `${fmt(vol)} m³`); spoil(ctx, S, vol * 1.3, "foundation dig");
+        const sub = qty2(run * 0.75); ctx.material(S, "dense_block", ceil(sub * 2 * 10 * 1.05), `${fmt(sub)} m² × 2 leaves`, "Blocks below ground"); ctx.labour(S, "blockwork", qty2(sub * 2), "below ground"); ctx.material(S, "dpc", qty2(run * 2.2), `${fmt(run)} m × 2`);
+        ctx.labour(S, "small_slab", area, `${fmt(area)} m²`); ctx.material(S, "concrete_c25", qty2(area * 0.1), `${fmt(area)} m² × 100 mm`); ctx.material(S, "hardcore_mot", qty2(area * 0.3), `${fmt(area)} m²`); ctx.material(S, "dpm", qty2(area * 1.3), `${fmt(area)} m²`); ctx.material(S, "pir_100", ceil(area / 2.88 * 1.1), `${fmt(area)} m²`);
+        const doorW = s(v, "door") === "NONE" ? 0 : 1.0, face = qty2(run * H - doorW * 2.1);
+        let brick = 0, frame = 0, glazed = 0;
+        if (type === "BRICK") brick = qty2(Math.max(0, face - n(v, "windows") * 1.0));
+        if (type === "GLAZED") { brick = qty2((run - doorW) * 0.6); glazed = qty2(Math.max(0, face - brick)); }
+        if (type === "TIMBER") { brick = qty2((run - doorW) * 0.45); frame = qty2(Math.max(0, face - brick - n(v, "windows") * 1.0)); }
+        if (brick) {
+          ctx.material(S, "facing_brick", ceil(brick * 60 * 1.05), `${fmt(brick)} m² × 60 + 5%`); ctx.material(S, "thermal_block", ceil(brick * 10 * 1.05), `${fmt(brick)} m² × 10 + 5%`); ctx.material(S, "wall_ties", ceil(brick * 2.5), `${fmt(brick)} m² × 2.5`); ctx.material(S, "cavity_insulation", ceil(brick), `${fmt(brick)} m²`);
+          ctx.material(S, "mortar_cement", ceil(brick * 0.6), `${fmt(brick)} m²`); ctx.material(S, "mortar_sand", qty2(brick * 0.08), `${fmt(brick)} m²`);
+          ctx.labour(S, "facing_brickwork", brick, `${fmt(brick)} m² outer leaf`); ctx.labour(S, "blockwork", brick, `${fmt(brick)} m² inner leaf`);
+          ctx.material(S, "lintel", qty2((doorW ? 1.3 : 0) + n(v, "windows") * 1.2 * (type === "BRICK" ? 1 : 0)), "over the door & windows");
+        }
+        if (frame) {
+          ctx.labour(S, "timber_frame_wall", frame, `${fmt(frame)} m²`); ctx.material(S, "timber_47x100", qty2(frame * 3.2), `${fmt(frame)} m² × 3.2 m`); ctx.material(S, "osb_12", ceil(frame / 2.88 * 1.1), `${fmt(frame)} m²`); ctx.material(S, "pir_100", ceil(frame / 2.88 * 1.05), `${fmt(frame)} m²`);
+          const cl = s(v, "clad");
+          if (cl === "TILE") { ctx.material(S, "clad_tile_hanging", ceil(frame * 1.05), `${fmt(frame)} m²`); ctx.labour(S, "tile_hanging", frame, `${fmt(frame)} m²`); }
+          else if (cl === "RENDER") { ctx.material(S, "render_carrier", ceil(frame), `${fmt(frame)} m²`); ctx.material(S, "render_krend", ceil(frame), `${fmt(frame)} m²`); ctx.labour(S, "render_apply", frame, `${fmt(frame)} m²`); }
+          else { ctx.material(S, "clad_timber", ceil(frame * 1.1), `${fmt(frame)} m²`); ctx.material(S, "clad_battens", ceil(frame), `${fmt(frame)} m²`); ctx.labour(S, "cladding_fit", frame, `${fmt(frame)} m²`); }
+        }
+        if (glazed) fitWindows(ctx, S, ceil(glazed / 1.44), "window_upvc", "glazed porch frames (≈ 1.2 × 1.2 m each)");
+        else fitWindows(ctx, S, n(v, "windows"), "window_upvc", "porch windows");
+        if (s(v, "door") !== "NONE") { ctx.material(S, s(v, "door"), 1, "1 door"); ctx.labour(S, "front_door_replace", 1, "porch door"); }
+        if (s(v, "floor") === "TILE") { ctx.material(S, "floor_tile", ceil(area * 1.1), `${fmt(area)} m² + 10%`); ctx.material(S, "tile_adhesive", Math.max(1, ceil(area / 4)), `${fmt(area)} m²`); ctx.labour(S, "floor_tiling", area, `${fmt(area)} m²`); }
+        if (brick || frame) bondAndSkim(ctx, S, qty2(brick + frame), "inside the porch walls");
+        parts.push(`${type === "BRICK" ? "insulated cavity walls in facing brick" : type === "GLAZED" ? "a brick dwarf wall with glazed frames above" : "an insulated timber frame on a brick plinth, clad"} on new trench-fill foundations, with an insulated slab floor${s(v, "floor") === "TILE" ? " finished in porcelain tiles" : ""}`);
+      }
+      // Roof: tiled ones flashed into the house (soakers for plain tiles and slates up any raking edge), flat ones with a cover flashing.
+      const roof = s(v, "roof"), over = qty2((W + 0.3) * (D + 0.3)), pitch = 35 * Math.PI / 180;
+      if (roof === "LEANTO" || roof === "GABLE" || roof === "HIP") {
+        const pa = qty2(over / Math.cos(pitch));
+        ctx.labour(S, "small_roof_frame", pa, `${fmt(pa)} m² porch roof`); ctx.material(S, "timber_47x150", qty2(pa * 2.2), `${fmt(pa)} m² × 2.2 m`, "Porch roof timbers");
+        smallPitchedRoof(ctx, S, { area: pa, covering: s(v, "covering"), ridge: roof === "LEANTO" ? 0 : D + 0.3, hips: roof === "HIP" ? qty2(2 * (W / 2) * 1.5) : 0, label: "porch roof" });
+        // Lean-to: the top edge meets the wall (plus a raking edge where it's built into a corner). Gable / hip: both slopes run up the wall.
+        const raking = roof === "LEANTO" ? (sides === 1 ? qty2((D + 0.3) / Math.cos(pitch)) : 0) : qty2(2 * (roof === "GABLE" ? (W / 2 + 0.15) : (W / 2)) / Math.cos(pitch));
+        const ab = roofAbutments(ctx, S, { covering: s(v, "covering"), raking, top: roof === "LEANTO" ? qty2(W + 0.3) : 0, label: "porch roof" });
+        if (roof === "GABLE") { ctx.material(S, "dry_ridge", qty2(2 * (W / 2 + 0.15) / Math.cos(pitch)), "front gable verges"); }
+        parts.push(`a ${roof === "LEANTO" ? "lean-to" : roof === "GABLE" ? "pitched, gable-fronted" : "hipped"} roof in ${covering(s(v, "covering")).label}${ab ? `, with ${ab}` : ""}${roof === "LEANTO" ? " and a lead cover flashing along the top" : ""}`);
+      } else if (roof === "POLY") { ctx.material(S, "polycarb_roof", ceil(over), `${fmt(over)} m²`); ctx.labour(S, "small_roof_frame", over, `${fmt(over)} m² roof frame`); leadwork(ctx, S, { label: "porch roof", cover: qty2(W + 0.3) }); parts.push("a polycarbonate roof with a lead flashing to the wall"); }
+      else {
+        ctx.labour(S, "small_roof_frame", over, `${fmt(over)} m² insulated deck`);
+        if (roof === "LEAD") leadwork(ctx, S, { label: "porch roof", bays: over, cover: qty2(W + 0.3) });
+        else { ctx.material(S, "grp_system", qty2(over * 1.2), `${fmt(over)} m² + upstands`); ctx.labour(S, "grp_roof", over, `${fmt(over)} m²`); leadwork(ctx, S, { label: "porch roof", cover: qty2(W + 0.3) }); }
+        parts.push(`a flat ${roof === "LEAD" ? "lead" : "GRP"} roof on an insulated deck, flashed into the wall`);
+      }
+      ctx.material(S, "cavity_tray", qty2(W + 0.3), `${fmt(W)} m + ends`, "Cavity trays where the roof meets the house"); ctx.labour(S, "cavity_tray_fit", qty2(W + 0.3), `${fmt(W)} m`);
+      ctx.material(S, "fascia_soffit", qty2(W + 2 * D), "front & sides"); ctx.material(S, "gutter", qty2(W + 0.3), `${fmt(W)} m`); ctx.labour(S, "fascia_gutter", qty2(W + 2 * D), `${fmt(W + 2 * D)} m`);
+      if (!open) boardAndSkim(ctx, S, area, "porch ceiling", { fixing: "screw" });
+      if (b(v, "light")) { ctx.material(S, "outside_light_fitting", 1, "1 light"); ctx.material(S, "outside_light_point", 1, "1"); ctx.labour(S, "elec_outside", 1, "porch light"); }
+      if (b(v, "socket")) { ctx.material(S, "elec_point", 1, "1 socket"); ctx.labour(S, "elec_socket", 1, "porch socket"); }
+      if (b(v, "light") || b(v, "socket")) ctx.labour(S, "elec_certificate", 1, "test & certify");
+      skipLine(ctx, "Waste", n(v, "skips"));
+      ctx.scope(`Porch ${fmt(W)} × ${fmt(D)} m: ${parts.join("; ")}${b(v, "light") ? "; a light" : ""}${b(v, "socket") ? " and a double socket" : ""}; made good to the house.`, S);
+      if (area > 3 || H > 3) ctx.warn("Porch: over 3 m² of floor or 3 m high it needs planning permission (and it must be 2 m from a boundary facing a road to be permitted development).");
+      ctx.warn("Porch: Building Regulations apply if the front door between house and porch is taken out, or the porch is heated.");
+    } },
   // ======== Roof & outside walls
   { id: "ridge_rebed", label: "Re-bed ridge / hip tiles", group: "Roof", keywords: "ridge tiles re bed repoint ridge hip loose ridge dry ridge", outdoor: true,
     description: "Lift and re-bed ridge or hip tiles in mortar, or convert to a dry-fix ridge system.",
@@ -1172,7 +1467,7 @@ const JOB_CATEGORY: Record<string, string> = {
   wall_ties: "Structural", joist_repair: "Structural", chimney_breast: "Structural",
   tanking: "Damp & waterproofing", damp_dpc: "Damp & waterproofing", air_brick: "Damp & waterproofing",
   ceiling_replace: "Plastering & ceilings", ceiling_overboard: "Plastering & ceilings", coving: "Plastering & ceilings",
-  window_replace: "Windows & outside doors", front_door: "Windows & outside doors", patio_door: "Windows & outside doors", bifold: "Windows & outside doors", door_canopy: "Windows & outside doors",
+  window_replace: "Windows & outside doors", front_door: "Windows & outside doors", patio_door: "Windows & outside doors", bifold: "Windows & outside doors", door_canopy: "Windows & outside doors", bay_window: "Windows & outside doors", porch: "Windows & outside doors", bay_lintel_replace: "Structural",
   roof_window: "Roof", gutter_clean: "Roof",
   drain_run: "Groundworks & drains", concrete_break: "Groundworks & drains", soakaway: "Groundworks & drains", manhole: "Groundworks & drains",
   silicone: "Kitchens & bathrooms", sanitary: "Kitchens & bathrooms", kitchen_plumbing: "Kitchens & bathrooms",

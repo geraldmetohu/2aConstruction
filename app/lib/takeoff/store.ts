@@ -146,6 +146,18 @@ export async function listQuotes(db: Sql, limit = 100) {
     ORDER BY q."updatedAt" DESC LIMIT $1::int`, [limit]);
 }
 
+/** Quotes sent and waiting for the client: the price and date of the version the client has, and whether the office
+ *  has changed it since (a draft newer than what was sent). */
+export async function listSentQuotes(db: Sql) {
+  return db.query<{ id: string; reference: string; clientName: string; clientEmail: string; siteAddress: string; sentAt: Date | null; publishedVersion: number; currentVersion: number; gross: number | null; viewed: boolean }>(`
+    SELECT q."id"::text AS "id", q."reference", q."clientName", q."clientEmail", q."siteAddress", q."sentAt", q."publishedVersion", q."currentVersion",
+      (v."result" -> 'totals' ->> 'gross')::float8 AS "gross",
+      EXISTS (SELECT 1 FROM "TakeoffQuoteEvent" e WHERE e."quoteId" = q."id" AND e."actorKind" = 'CLIENT') AS "viewed"
+    FROM "TakeoffQuote" q JOIN "TakeoffQuoteVersion" v ON v."quoteId" = q."id" AND v."version" = q."publishedVersion"
+    WHERE q."status" = 'SENT' AND q."publishedVersion" IS NOT NULL
+    ORDER BY q."sentAt" DESC NULLS LAST LIMIT 200`);
+}
+
 export async function getQuote(db: Sql, quoteId: string) {
   const [quote] = await db.query<QuoteRow>(`SELECT ${QUOTE_COLS} FROM "TakeoffQuote" WHERE "id" = $1::uuid`, [quoteId]);
   if (!quote) return null;

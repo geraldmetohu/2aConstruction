@@ -1,19 +1,10 @@
 import { bool, num, str, type WorkPackage } from "../package";
 import { fmt, qty2 } from "../util";
 import { leadwork, fasciaSoffit, rainwater, rooflineFields } from "./common";
+import { ROOF_COVERINGS, roofAbutments, roofCoveringOptions } from "./structure";
 
-const coverings = {
-  CONCRETE: { tile: "tile_concrete", perM2: 10, battenM: 3, task: "roof_tiling_concrete", label: "concrete interlocking tiles" },
-  CONCRETE_PLAIN: { tile: "tile_concrete_plain", perM2: 60, battenM: 10, task: "roof_tiling_concrete_plain", label: "concrete plain tiles" },
-  SLATE: { tile: "slate_natural", perM2: 20, battenM: 5, task: "roof_tiling_slate", label: "natural slate" },
-  FIBRE_SLATE: { tile: "slate_fibre_cement", perM2: 13, battenM: 4, task: "roof_tiling_fibre_slate", label: "fibre cement (artificial) slate" },
-  CLAY: { tile: "tile_clay_plain", perM2: 60, battenM: 10, task: "roof_tiling_clay", label: "clay plain tiles" },
-  PANTILE: { tile: "tile_clay_pantile", perM2: 16, battenM: 3, task: "roof_tiling_pantile", label: "clay pantiles" },
-} as const;
-export const coveringOptions: [string, string][] = [
-  ["CONCRETE", "Concrete interlocking tiles"], ["CONCRETE_PLAIN", "Concrete plain tiles"], ["SLATE", "Natural slate"],
-  ["FIBRE_SLATE", "Fibre cement (artificial) slate"], ["CLAY", "Clay plain tiles"], ["PANTILE", "Clay pantiles"],
-];
+const coverings = ROOF_COVERINGS;
+export const coveringOptions = roofCoveringOptions;
 
 export const roofingPackage: WorkPackage = {
   id: "roofing", label: "Re-roof (pitched)", short: "Roof",
@@ -37,6 +28,8 @@ export const roofingPackage: WorkPackage = {
     { key: "strip", label: "Strip existing covering", type: "boolean", default: true, group: "Covering" },
     { key: "valleys", label: "Valleys", type: "number", unit: "m", default: 0, min: 0, max: 80, group: "Covering" },
     { key: "valleyType", label: "Valley type", type: "select", default: "GRP", group: "Covering", options: [["GRP", "GRP valley trough (V-shaped)"], ["LEAD", "Lead-lined valley"], ["DRY", "Dry valley system"]], when: [{ key: "valleys", gt: 0 }] },
+    { key: "abutRaking", label: "Where the roof runs up a wall (side abutments)", type: "number", unit: "m", default: 0, min: 0, max: 60, group: "Covering", hint: "Against the house, a party wall or a dormer cheek: step flashings, with soakers for plain tiles and slates" },
+    { key: "abutTop", label: "Where the top of the roof meets a wall", type: "number", unit: "m", default: 0, min: 0, max: 60, group: "Covering", hint: "Cover flashing (not needed for a mono-pitch – that's priced already)" },
     { key: "ventTiles", label: "Ventilation tiles / soil vent terminals", type: "int", default: 2, min: 0, max: 20, group: "Covering" },
     { key: "structure", label: "Rafters", type: "select", default: "REPAIR", group: "Structure", options: [
       ["SOUND", "Sound – no work"], ["REPAIR", "Repair some rafters (enter metres)"], ["SISTER", "Strengthen all rafters (sister)"], ["RENEW", "Renew the roof structure (rafters, purlins, bracing)"]] },
@@ -81,6 +74,9 @@ export const roofingPackage: WorkPackage = {
     if (ridgeLen > 0) ctx.material(S, "ridge_tile", Math.ceil(ridgeLen / 0.45 * (reuse ? 0.3 : 1)), `${hip ? "ridge + 4 hips" : complex ? "ridges + hips" : "ridge"} ${fmt(ridgeLen)} m ÷ 0.45 m${reuse ? " × 30% replacements" : ""}`);
     if (ridgeLen + verges > 0) ctx.material(S, "dry_ridge", qty2(ridgeLen * (part < 1 ? 0.5 : 1) + verges), `${fmt(ridgeLen)} m ridge${hip || complex ? " & hips" : ""} + ${fmt(verges)} m verges`);
     if (mono) { ctx.material(S, "lead_c4_240", qty2((L + 0.3) * 1.1), `${fmt(L)} m + 0.3 m + laps`, "Code 4 lead – mono-pitch top abutment"); ctx.material(S, "lead_sundries", 1, "clips, wedges & patination"); ctx.labour(S, "mono_abutment", L, `${fmt(L)} m top edge`); }
+    const abut = roofAbutments(ctx, S, { covering: str(v, "covering"), raking: num(v, "abutRaking"), top: num(v, "abutTop"), label: "wall abutment" });
+    const abutParts = [abut, num(v, "abutTop") ? `a code 4 cover flashing where the top of the roof meets the wall (${fmt(num(v, "abutTop"))} m)` : ""].filter(Boolean);
+    if (abutParts.length) ctx.scope(`Abutments: ${abutParts.join(", and ")}, chased in, wedged and pointed.`, S);
     const vents = num(v, "ventTiles");
     if (vents) { ctx.material(S, "vent_tile", vents, `${vents} vents`); ctx.labour(S, "vent_tile_fit", vents, `${vents} vents`); }
     ctx.labour(S, c.task, A, `${fmt(A)} m²${which}`);

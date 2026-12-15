@@ -95,7 +95,7 @@ export const extensionPackage: WorkPackage = {
     { key: "ufh", label: "Underfloor heating (else radiators)", type: "boolean", default: false, public: true, clientChoice: true, group: "Heating" },
     { key: "ufhType", label: "Underfloor heating type", type: "select", default: "WET", group: "Heating", options: [["WET", "Wet (pipes in the screed, from the boiler / heat pump)"], ["ELECTRIC", "Electric mat"]], when: [{ key: "ufh", is: true }] },
     { key: "radiators", label: "Radiators", type: "int", default: 1, min: 0, max: 6, group: "Heating", when: [{ key: "ufh", is: false }] },
-    { key: "consumerUnit", label: "New consumer unit (fuse board)", type: "boolean", default: false, group: "Electrics", hint: "Priced once for the whole job, even with a loft or other projects" },
+    { key: "consumerUnit", label: "New consumer unit (fuse board)", type: "boolean", default: false, group: "Electrics", hint: "A standard 16-way RCBO board, priced once for the whole job. For another size, RCDs, AFDDs, extra boards or moving it, add the “Consumer unit” job instead" },
     { key: "extSpots", label: "Recessed spotlights (0 = 1 per 2.5 m²)", type: "int", default: 0, min: 0, max: 60, group: "Electrics" },
     { key: "extSockets", label: "Double sockets (0 = 1 per 5 m², min 4)", type: "int", default: 0, min: 0, max: 40, group: "Electrics" },
     { key: "extPendants", label: "Pendant light points", type: "int", default: 0, min: 0, max: 10, group: "Electrics" },

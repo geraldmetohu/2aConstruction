@@ -31,7 +31,8 @@ function autoProjectName(pkg: WorkPackage, v: Values): string | undefined {
   const breasts = Number(v.chimneyBreasts) > 0, stacks = Number(v.stacks) > 0;
   if (!breasts && !stacks) return undefined;
   const SETTINGS = new Set(["chimneyBreasts", "stacks", "breastSteelLength", "loadBearingWidth", "concreteThickness", "dustScreens", "hoarding", "asbestosArea", "asbestosSum"]);
-  if (pkg.fields.some(f => (f.type === "int" || f.type === "number") && !SETTINGS.has(f.key) && Number(v[f.key]) > 0)) return undefined;
+  // Sizes of the chimney work itself (steel lengths, column heights…) don't make it a wider demolition.
+  if (pkg.fields.some(f => (f.type === "int" || f.type === "number") && !SETTINGS.has(f.key) && !f.key.startsWith("breast") && Number(v[f.key]) > 0)) return undefined;
   return breasts && stacks ? "Chimney removal" : breasts ? "Chimney breast removal" : "Chimney stack removal";
 }
 

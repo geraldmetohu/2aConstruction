@@ -520,7 +520,7 @@ export function bearings(ctx: Ctx, S: string, ends: string[], label: string) {
  * Leadwork details, each with the right code / width of lead and skilled labour (leadwork is charged as hard work).
  * Laps: +150 mm a joint ≈ +10 % on runs. One lot of clips, wedges, sealant & patination oil per 15 m.
  */
-export function leadwork(ctx: Ctx, S: string, o: { cover?: number; steps?: number; apron?: number; heads?: number; backGutters?: number; valleys?: number; cheeks?: number; bays?: number; chimneys?: number; label: string }) {
+export function leadwork(ctx: Ctx, S: string, o: { cover?: number; steps?: number; apron?: number; heads?: number; backGutters?: number; valleys?: number; cheeks?: number; bays?: number; chimneys?: number; label: string; soakers?: boolean }) {
   const lap = (m: number) => qty2(m * 1.1);
   let run = 0;
   const add = (len: number | undefined, key: string, labour: string, what: string) => {
@@ -530,7 +530,8 @@ export function leadwork(ctx: Ctx, S: string, o: { cover?: number; steps?: numbe
     run += len;
   };
   add(o.cover, "lead_c4_150", "lead_flashing_fit", "cover / abutment flashing");
-  if (o.steps && o.steps > 0) { ctx.material(S, "lead_c4_150", lap(o.steps * 1.3), `${fmt(o.steps)} m soakers (≈ 1.3 m of strip a metre)`, `Code 4 lead soakers – ${o.label}`); }
+  // Soakers: one under every course of a double-lap covering (plain tiles, slates). Interlocking tiles don't take them.
+  if (o.steps && o.steps > 0 && o.soakers !== false) { ctx.material(S, "lead_c4_150", lap(o.steps * 1.3), `${fmt(o.steps)} m soakers (≈ 1.3 m of strip a metre)`, `Code 4 lead soakers – ${o.label}`); }
   add(o.steps, "lead_c4_240", "lead_step_flashing", "step & cover flashing");
   add(o.apron, "lead_c4_390", "lead_apron", "apron");
   add(o.heads, "lead_c4_240", "lead_window_head", "window head flashing");

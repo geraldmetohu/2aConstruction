@@ -7,6 +7,7 @@ import { claddingOptions, cladNewWall, newRenderOptions, renderNewWall } from ".
 import { fmt, qty2 } from "../util";
 import type { ElecSpec } from "./common";
 import { buildBathroom } from "./bathroom";
+import { chimneySupport, chimneySupportFields, chimneySupportOptions, covering, roofCoveringOptions } from "./structure";
 import { bearingFields, bearings, boardAndSkim, leadwork, elecSummary, electricsItems, fasciaSoffit, fitWindows, makeGood, flooring, flooringOptions, newDoors, paint, paintSystemOptions, radiators, rainwater, rooflineFields, skirting, studWall } from "./common";
 
 /** Geometry shared by the formulas (exported for tests and the UI). */
@@ -76,6 +77,7 @@ export const loftPackage: WorkPackage = {
     { key: "trimmerLength", label: "Average trimmer length", type: "number", unit: "m", default: 2.6, min: 0.5, max: 6, group: "Extra structure", when: [{ key: "trimmers", gt: 0 }] },
     { key: "flitchBeams", label: "…of which flitch beams (steel plate bolted between)", type: "int", default: 0, min: 0, max: 10, group: "Extra structure", when: [{ key: "trimmers", gt: 0 }] },
     { key: "crownRoof", label: "Rear roof turned into a flat crown roof", type: "number", unit: "m²", default: 0, min: 0, max: 60, group: "Roof alterations", hint: "e.g. the rear projection's hipped roof" },
+    { key: "roofCovering", label: "Existing roof covering", type: "select", default: "CONCRETE", options: roofCoveringOptions, group: "Roof alterations", hint: "New and matching tiles are priced in this; plain tiles and slates also get lead soakers where the roof meets the dormer" },
     { key: "frontRetile", label: "Strip & re-tile the front slope and hips", type: "boolean", default: false, public: true, group: "Roof alterations", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "retileNewTiles", label: "…new tiles needed", type: "int", unit: "%", default: 30, min: 0, max: 100, group: "Roof alterations", when: [{ key: "frontRetile", is: true }], hint: "100% = the whole slope re-tiled with all new tiles (none re-used)" },
     { key: "cutRetile", label: "Existing roof cut back, adjusted & re-tiled", type: "number", unit: "m²", default: 0, min: 0, max: 80, group: "Roof alterations" },
@@ -83,7 +85,9 @@ export const loftPackage: WorkPackage = {
     { key: "supalux", label: "Fire board to dormer cheek within 1 m of boundary (Supalux)", type: "number", unit: "m²", default: 0, min: 0, max: 40, group: "Roof alterations" },
     { key: "chimneyBreasts", label: "Chimney breasts to remove in the loft", type: "int", default: 0, min: 0, max: 6, public: true, group: "Chimneys" },
     { key: "breastSupport", label: "What holds up the chimney above", type: "select", default: "NONE", group: "Chimneys", when: [{ key: "chimneyBreasts", gt: 0 }], options: [
-      ["NONE", "Nothing – whole breast and stack removed"], ["GALLOWS", "Gallows brackets (where Building Control accepts)"], ["STEEL", "Steel on padstones (engineer's design)"]] },
+      ["NONE", "Nothing – whole breast and stack removed"], ...chimneySupportOptions.filter(([k]) => k !== "NONE" && k !== "LOFT_STEEL")] },
+    { key: "breastSteelLength", label: "Steel length under each chimney", type: "number", unit: "m", default: 1.6, min: 0.8, max: 6, group: "Chimneys", hint: "From the engineer's drawing", when: [{ key: "chimneyBreasts", gt: 0 }, { key: "breastSupport", in: ["STEEL", "STEEL_COLUMN", "STEEL_TWO_COLUMNS", "STEEL_PIERS", "TWO_STEELS"] }] },
+    ...chimneySupportFields("breast", "breastSupport", "Chimneys", [{ key: "chimneyBreasts", gt: 0 }]).filter(f => f.key !== "breastFloor" && f.key !== "breastLoftSpan" && f.key !== "breastFloors"),
     { key: "chimneyStacks", label: "Chimney stacks to take down", type: "int", default: 0, min: 0, max: 4, group: "Chimneys", hint: "Below the roof line, capped and tiled over" },
     { key: "floor", label: "Floor joists & boarding", type: "boolean", default: true, group: "Structure" },
     { key: "joistSize", label: "Floor joists", type: "select", default: "47x175", options: timberOptions, group: "Structure", when: [{ key: "floor", is: true }] },
@@ -118,7 +122,7 @@ export const loftPackage: WorkPackage = {
     { key: "stairType", label: "Staircase", type: "select", default: "STANDARD", clientChoice: true, group: "Stairs & access", when: [{ key: "fitOut", is: true }, { key: "staircase", is: true }],
       options: [["STANDARD", "Straight / winder staircase with balustrade"], ["SPACE_SAVER", "Space-saver (alternating tread) – where Building Control allows"]] },
     { key: "hatch", label: "Loft hatch with folding ladder instead", type: "boolean", default: false, group: "Stairs & access", hint: "Storage only – a habitable loft room needs a fixed staircase", when: [{ key: "fitOut", is: true }, { key: "staircase", is: false }] },
-    { key: "consumerUnit", label: "New consumer unit (fuse board)", type: "boolean", default: false, group: "Fit-out", hint: "Priced once for the whole job, even with other projects", when: [{ key: "fitOut", is: true }] },
+    { key: "consumerUnit", label: "New consumer unit (fuse board)", type: "boolean", default: false, group: "Fit-out", hint: "A standard 16-way RCBO board, priced once for the whole job. For another size, RCDs, AFDDs, extra boards or moving it, add the “Consumer unit” job instead", when: [{ key: "fitOut", is: true }] },
     { key: "ensuite", label: "En-suite shower room", type: "boolean", default: true, public: true, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
     { key: "ensuiteGrade", label: "En-suite grade", type: "select", default: "MID", clientChoice: true, options: [["STANDARD", "Standard"], ["MID", "Mid range"], ["PREMIUM", "Premium"]], group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }, { key: "ensuite", is: true }] },
     { key: "doorsAuto", label: "Doors: one for each loft room and bathroom", type: "boolean", default: true, group: "Fit-out", hint: "e.g. 2 bedrooms + an en-suite = 3 doors (fire doors onto the stairs). Untick to set the number yourself", when: [{ key: "fitOut", is: true }] },
@@ -198,9 +202,11 @@ export function buildLoft(ctx: Ctx, v: Values) {
     const S = "Chimneys", sup = str(v, "breastSupport"), p: string[] = [];
     if (cb) {
       ctx.labour(S, "chimney_breast_remove", cb, `${cb} breast${cb > 1 ? "s" : ""} in the loft`);
-      if (sup === "GALLOWS") ctx.material(S, "gallows_brackets", cb, `${cb} pair${cb > 1 ? "s" : ""}`);
-      if (sup === "STEEL") { const bm = beamSizes["203x133"]; ctx.material(S, bm.key, qty2(cb * 1.6), `${cb} × 1.6 m`, `Steel under the chimney – ${bm.label}`); ctx.material(S, "padstone", cb * 2, `${cb} × 2 ends`); }
-      p.push(`remove ${cb} chimney breast${cb > 1 ? "s" : ""} in the loft${sup === "STEEL" ? " with a steel beam carrying the chimney above" : sup === "GALLOWS" ? " on gallows brackets" : " (whole breast and stack)"}`);
+      // The stack above sits on the support the engineer chose: steel on padstones (203 × 133 unless the calcs say
+      // otherwise), gallows brackets, a steel on a column or brick piers where a wall can't take it, or two steels.
+      const how = sup === "NONE" ? "" : chimneySupport(ctx, S, { count: cb, method: sup, length: num(v, "breastSteelLength") || 1.6, size: sup === "STEEL" ? "203x133" : undefined, floor: "LOFT",
+        length2: num(v, "breastLength2"), column: str(v, "breastColumn"), storeyH: num(v, "breastStoreyH") || 2.4 });
+      p.push(`remove ${cb} chimney breast${cb > 1 ? "s" : ""} in the loft${how ? ` with ${how}` : " (whole breast and stack)"}`);
       ctx.assume("Chimney breast removal needs Building Control approval and, on a shared breast, a party wall notice; any neighbour's flue must stay working.");
     }
     if (stacks) { ctx.labour(S, "chimney_stack_remove", stacks, `${stacks} stack${stacks > 1 ? "s" : ""}`); ctx.material(S, "batten_25x50", stacks * 6, "patch battens"); p.push(`take down ${stacks} chimney stack${stacks > 1 ? "s" : ""} below the roof line, cap and tile over`); }
@@ -443,11 +449,12 @@ export function buildLoft(ctx: Ctx, v: Values) {
       ctx.material(S, "timber_47x225", qty2(n * L / 2), `ridge extension ${n} × ${fmt(L / 2)} m`, "Ridge board extension");
       const infill = qty2(n * (L / 2) * g.rafterLength);
       ctx.material(S, "breather_membrane", Math.ceil(infill * 1.1), `extended slopes ${fmt(infill)} m² + 10%`);
-      ctx.material(S, "batten_25x50", Math.ceil(infill * 3), `${fmt(infill)} m² × 3 m/m²`);
-      ctx.material(S, "tile_concrete", Math.ceil(infill * 10 * 1.05), `${fmt(infill)} m² × 10 + 5% (match existing)`, "Roof tiles – extended slopes");
+      ctx.material(S, "batten_25x50", Math.ceil(infill * covering(str(v, "roofCovering")).battenM), `${fmt(infill)} m² × ${covering(str(v, "roofCovering")).battenM} m/m²`);
+      const cv = covering(str(v, "roofCovering"));
+      ctx.material(S, cv.tile, Math.ceil(infill * cv.perM2 * 1.05), `${fmt(infill)} m² × ${cv.perM2} + 5% (match existing)`, "Roof tiles – extended slopes");
       ctx.material(S, "ridge_tile", Math.ceil(n * (L / 2) / 0.45), `${fmt(n * L / 2)} m ridge`);
       ctx.material(S, "dry_ridge", qty2(n * 2 * g.rafterLength), `${n} gable × 2 verges`, "Dry verge – gable");
-      ctx.labour(S, "roof_tiling_concrete", infill, `extended slopes ${fmt(infill)} m²`);
+      ctx.labour(S, cv.task, infill, `extended slopes ${fmt(infill)} m²`);
       ctx.scope(`Hip to gable: remove ${n} hip${n > 1 ? "s" : ""}, build ${n} ${timberGable ? "timber-framed, insulated" : "cavity"} gable wall${n > 1 ? "s" : ""} (${fmt(total)} m², ${brick ? "facing brick" : tileHung ? "tile hung to match" : "rendered"}), extend the ridge and re-tile the new slopes (${fmt(infill)} m²).`);
     }
     ctx.assume(`Partitions framed with studs at ${Math.round(c * 1000)} mm centres, top and bottom plates and one noggin row. ${parts ? "Dormer walls are priced per m² of framing." : "Partition labour is included in the roof structure days."}`);
@@ -496,9 +503,13 @@ export function buildLoft(ctx: Ctx, v: Values) {
     // the width), the side abutments along each cheek (cover flashings), and – in a tile / slate hung face – a head
     // flashing over and an apron under every dormer window.
     const hung = cladding === "TILE" || cladding === "SLATE", dormerWindows = rearWindows + oWin;
-    leadwork(ctx, S, { label: "dormer", apron: qty2(W), cover: qty2(2 * Math.max(0, g.flatRoofLength)) });
+    // Plain tiles and slates: where an exposed cheek runs down the main roof it needs soakers under every course and a
+    // stepped flashing (√(depth² + height²) a cheek); interlocking tiles keep the cover flashing.
+    const soak = covering(str(v, "roofCovering")).soakers ? exposedCheeks : 0, cheekRun = qty2(Math.sqrt(Math.max(0, g.flatRoofLength) ** 2 + H ** 2));
+    leadwork(ctx, S, { label: "dormer", apron: qty2(W), cover: qty2((2 - soak) * Math.max(0, g.flatRoofLength)) });
+    if (soak) leadwork(ctx, S, { label: "dormer cheeks", steps: qty2(soak * cheekRun), soakers: true });
     if (hung && dormerWindows) leadwork(ctx, S, { label: "dormer windows", heads: qty2(dormerWindows * 1.4), apron: qty2(dormerWindows * 1.4) });
-    ctx.scope(`Leadwork round the dormer in Code 4 lead, dressed and clipped: an apron where the main roof meets the dormer (${fmt(W)} m) and cover flashings along the dormer cheeks (${fmt(2 * Math.max(0, g.flatRoofLength))} m)${hung && dormerWindows ? `, with a lead head flashing and apron over and under each of the ${dormerWindows} dormer window${dormerWindows === 1 ? "" : "s"} in the tile-hung face` : ""}.`, S);
+    ctx.scope(`Leadwork round the dormer in Code 4 lead, dressed and clipped: an apron where the main roof meets the dormer (${fmt(W)} m) and ${soak ? `soakers under every course with stepped flashings down ${soak === 1 ? "the exposed cheek" : "both cheeks"} (${fmt(soak * cheekRun)} m)${soak < 2 ? ` and a cover flashing along the other cheek (${fmt(Math.max(0, g.flatRoofLength))} m)` : ""}` : `cover flashings along the dormer cheeks (${fmt(2 * Math.max(0, g.flatRoofLength))} m)`}${hung && dormerWindows ? `, with a lead head flashing and apron over and under each of the ${dormerWindows} dormer window${dormerWindows === 1 ? "" : "s"} in the tile-hung face` : ""}.`, S);
     ctx.scope(windowsScope(ctx, frontWindows + flatWindows, rearWindows, windowKey, str(v, "windowType") === "ALU" ? "aluminium" : "uPVC", bool(v, "juliet")), S);
     ctx.scope(`Clad the dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? "; new fascia, soffit and guttering" : ""}.`, S);
   }
@@ -697,9 +708,10 @@ function frontRetile(ctx: Ctx, v: Values, o: { W: number; L: number; frontSlope:
   const area = qty2(Math.max(0, o.W * o.frontSlope - newFront)), ridge = qty2(Math.max(0, o.W - newRidge)), pct = Math.min(100, Math.max(0, num(v, "retileNewTiles"))) / 100;
   ctx.labour(S, "strip_roof_cover", area, `front slope ${fmt(o.W)} × ${fmt(o.frontSlope)} m${newFront ? ` − new slope at the gable ${fmt(newFront)} m² (priced with the roof structure)` : ""} – tiles set aside for re-use`);
   ctx.material(S, "breather_membrane", Math.ceil(area * 1.1), `${fmt(area)} m² + 10%`);
-  ctx.material(S, "batten_25x50", Math.ceil(area * 3.3), `${fmt(area)} m² × 3.3 m`);
+  const cv = covering(str(v, "roofCovering")), battenM = cv.soakers ? cv.battenM : 3.3;
+  ctx.material(S, "batten_25x50", Math.ceil(area * battenM), `${fmt(area)} m² × ${battenM} m`);
   const allNew = pct >= 1;
-  ctx.material(S, "tile_concrete", Math.ceil(area * 10 * Math.max(0.05, pct) * 1.05), `${fmt(area)} m² × 10 × ${Math.round(pct * 100)}% new + 5%`, allNew ? "New roof tiles – the whole slope" : "Roof tiles to match (sound tiles re-used)");
+  ctx.material(S, cv.tile, Math.ceil(area * cv.perM2 * Math.max(0.05, pct) * 1.05), `${fmt(area)} m² × ${cv.perM2} × ${Math.round(pct * 100)}% new + 5%`, allNew ? "New roof tiles – the whole slope" : "Roof tiles to match (sound tiles re-used)");
   ctx.material(S, "slate_nails", area, `${fmt(area)} m² – nails & tile clips`);
   if (ridge > 0) ctx.material(S, "ridge_tile", Math.ceil(ridge / 0.45), `${fmt(ridge)} m existing ridge re-bedded / renewed${newRidge ? ` (ridge tiles for the ${fmt(newRidge)} m extension are with the roof structure)` : ""}`);
   ctx.material(S, "dry_ridge", qty2(o.W), `${fmt(o.W)} m dry ridge – the whole ridge`);
@@ -760,7 +772,8 @@ function roofAlterations(ctx: Ctx, v: Values, frontRetiled = false) {
   }
   if (retile) {
     ctx.labour(S, "roof_cut_retile", retile, `${fmt(retile)} m²`);
-    ctx.material(S, "tile_concrete", Math.ceil(retile * 10 * 0.3), `${fmt(retile)} m² × 10 × 30% new`, "Replacement tiles (rest re-used)");
+    const cv = covering(str(v, "roofCovering"));
+    ctx.material(S, cv.tile, Math.ceil(retile * cv.perM2 * 0.3), `${fmt(retile)} m² × ${cv.perM2} × 30% new`, "Replacement tiles (rest re-used)");
     ctx.material(S, "batten_25x50", qty2(retile * 3.3), `${fmt(retile)} m² × 3.3 m`);
     ctx.material(S, "breather_membrane", qty2(retile * 1.1), `${fmt(retile)} m² + 10%`);
     p.push(`cut back, adjust and re-tile ${fmt(retile)} m² of the existing roof where it meets the new work, re-using sound tiles`);

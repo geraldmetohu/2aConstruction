@@ -167,7 +167,7 @@ export async function findProduct(db: Db, material: { key: string; name: string;
 }
 
 /** Rate keys for structural steel sections and plates (bought from a steel stockholder). */
-export const isSteelKey = (k: string) => /^(ub_|uc_|pfc_|shs_|rhs_|chs_|angle_|flat_bar_|plate_\d|beam_|column_weld|holding_down|flitch_plate|steel_)/.test(k);
+export const isSteelKey = (k: string) => /^(ub_|uc_|pfc_|shs_|rhs_|chs_|angle_|flat_bar_|flatbar_|plate_\d|beam_|column_weld|holding_down|flitch_plate|steel_)/.test(k);
 
 /**
  * The weekly run (every Monday, and Tuesday to finish): re-check every linked product not checked in the last 6 days,

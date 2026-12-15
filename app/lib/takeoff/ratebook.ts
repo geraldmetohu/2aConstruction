@@ -1,4 +1,5 @@
 import type { GangMember, LabourItem, MaterialRate, RateBook, Trade, TradeRate } from "./types";
+import { catalogueMaterials } from "./catalogue";
 
 // Company standard rates, GBP excluding VAT, London / South East 2026.
 //
@@ -304,6 +305,14 @@ export const defaultRateBook: RateBook = {
     lead_dormer_cheek: lp("Lead-clad dormer cheek / face (code 5 on ply, welted & clipped)", "m2", 120, 2.5, g(["ROOFER", 1]), "Leadwork"),
     lead_bay_roof: lp("Lead bay / porch / canopy roof (code 5 on ply & underlay, rolls, drips & clips)", "m2", 150, 2, g(["ROOFER", 1]), "Leadwork"),
     snagging: lj("Snagging: walk round with the client, one list, every item put right", "item", 200, 0.67, g(["GENERAL_BUILDER", 1]), "Completion"),
+    gallows_fit: lj("Fit a pair of gallows brackets: drill & resin-anchor into the side wall, lintel across, pack tight under the breast", "pair", 220, 0.5, g(["GENERAL_BUILDER", 1], ["LABOURER", 1]), "Steel beams"),
+    brick_pier: lp("Build a brick pier (1½ brick) off its footing, DPC, padstone bed", "m", 150, 3, g(["BRICKLAYER", 1], ["LABOURER", 1]), "Masonry"),
+    bay_take_down: lj("Take down an old bay: prop the wall above, remove frames, brickwork, roof & floor to the foundations, clear", "bay", 950, 2, g(["GENERAL_BUILDER", 1], ["LABOURER", 2]), "Demolition"),
+    bay_set_out: lj("Set out a new bay / porch on the house: mark out, cut back render or brickwork, tooth in or fix wall starters", "each", 260, 0.5, g(["BRICKLAYER", 1], ["LABOURER", 1]), "Masonry"),
+    timber_frame_wall: lp("Timber-framed wall: sole & head plates, studs, noggins, sheathing, membrane", "m2", 55, 6, g(["CARPENTER", 1]), "Carpentry"),
+    small_roof_frame: lp("Small roof frame (porch / bay / canopy): wall plate, joists or rafters & hips, deck, insulation", "m2", 70, 5, g(["CARPENTER", 1]), "Carpentry"),
+    small_slab: lp("Small floor slab (porch / bay): dig out, hardcore, DPM, insulation, pour & float", "m2", 62, 6, g(["GROUNDWORKER", 1], ["LABOURER", 1]), "Strip out & groundworks"),
+    porch_post_fit: lj("Set a timber / oak post on a stainless shoe & pad, with knee braces", "post", 160, 0.4, g(["CARPENTER", 1], ["LABOURER", 1]), "Carpentry"),
     chimney_breast_remove: lj("Remove chimney breast, make good floor, wall & ceiling", "breast", 850, 1.5, g(["GENERAL_BUILDER", 1], ["LABOURER", 1]), "Demolition"),
     floor_lift: lp("Lift timber floor / floor coverings & clear", "m2", 8, 30, g(["LABOURER", 1]), "Demolition"),
     strip_kitchen: lj("Strip out kitchen (units, worktops, appliances), cap services", "kitchen", 350, 1, g(["LABOURER", 2]), "Demolition"),
@@ -407,6 +416,19 @@ export const defaultRateBook: RateBook = {
 
     // Electrics, plumbing & heating
     electrics_points: lp("Electrics first & second fix (chase, cable, accessory)", "point", 75, 4, g(["ELECTRICIAN", 1]), "Electrics", 0.5),
+    cu_small_fit: lj("Install a small consumer unit / sub-board (up to 8 ways): mount, connect, label, test", "job", 320, 0.5, g(["ELECTRICIAN", 1]), "Electrics"),
+    cu_extra_ways: lp("Extra circuits on a large board (beyond 16 ways): terminate, label, test", "way", 14, 24, g(["ELECTRICIAN", 1]), "Electrics"),
+    sub_board_fit: lj("Fit a sub-board (per floor / loft / outbuilding) fed from the main board", "board", 280, 0.5, g(["ELECTRICIAN", 1]), "Electrics"),
+    board_move: lj("Move the consumer unit: take down, new position & fixings, re-terminate, make good", "board", 180, 0.4, g(["ELECTRICIAN", 1]), "Electrics"),
+    circuit_extend: lp("Extend a circuit to the new board position (maintenance-free joint, cable, clipped / chased)", "circuit", 45, 10, g(["ELECTRICIAN", 1]), "Electrics"),
+    sub_main_run: lp("Run a sub-main cable to a sub-board (clipped / through floors)", "m", 9, 30, g(["ELECTRICIAN", 1]), "Electrics"),
+    earth_rod_fit: lj("Drive an earth rod, inspection pit & earthing conductor (TT)", "each", 110, 0.25, g(["ELECTRICIAN", 1]), "Electrics"),
+    meter_isolator_fit: lj("Fit a meter isolator switch & new meter tails", "each", 95, 0.2, g(["ELECTRICIAN", 1]), "Electrics"),
+    flue_extension_fit: lp("Extend a boiler flue (per metre, incl. brackets & terminal)", "m", 40, 8, g(["PLUMBER", 1]), "Plumbing & heating"),
+    flue_vertical_fit: lj("Vertical flue through the roof: cut in, flashing slate, terminal, tiles made good", "each", 280, 0.6, g(["PLUMBER", 1], ["ROOFER", 1]), "Plumbing & heating"),
+    condensate_run: lp("Condensate pipe run to a drain (internal or external, lagged outside)", "m", 16, 15, g(["PLUMBER", 1]), "Plumbing & heating"),
+    condensate_pump_fit: lj("Fit a condensate pump & wire to the boiler spur", "each", 95, 0.3, g(["PLUMBER", 1]), "Plumbing & heating"),
+    boiler_remove_old: lj("Take out the old boiler, cap the pipes, make good the wall & flue hole", "each", 180, 0.4, g(["PLUMBER", 1]), "Plumbing & heating"),
     elec_certificate: lj("Test, inspect & certify (Part P / EIC)", "job", 180, 0.5, g(["ELECTRICIAN", 1]), "Electrics"),
     consumer_unit_fit: lj("Install new 16-way RCBO consumer unit: change over all circuits, label, test", "job", 550, 1, g(["ELECTRICIAN", 1]), "Electrics"),
     smoke_alarms_fit: lj("Mains interlinked smoke / heat alarms", "job", 150, 0.5, g(["ELECTRICIAN", 1]), "Electrics"),
@@ -1038,6 +1060,33 @@ export const defaultRateBook: RateBook = {
     cable_coax: m("Coax cable", "m", 0.5, "SUPPORTING"),
     back_box: m("Back box (metal / dry-lining)", "each", 1.25, "SUPPORTING", false, "Selco BG 2 gang dry lining box: £1.25 ex VAT / £1.50 inc VAT (Nov 2026)"),
     elec_sundries: m("Electrical sundries (clips, grommets, junction boxes, connectors)", "room", 15, "SUPPORTING"),
+    cu_board_2: m("Consumer unit / garage unit 2-way, metal, with 63 A main switch / RCD incomer", "each", 55, "MATERIAL"),
+    cu_board_4: m("Consumer unit 4-way, metal enclosure with busbar & blanks", "each", 70, "MATERIAL"),
+    cu_board_6: m("Consumer unit 6-way, metal enclosure with busbar & blanks", "each", 85, "MATERIAL"),
+    cu_board_8: m("Consumer unit 8-way, metal enclosure with busbar & blanks", "each", 100, "MATERIAL"),
+    cu_board_10: m("Consumer unit 10-way, metal enclosure with busbar & blanks", "each", 120, "MATERIAL"),
+    cu_board_12: m("Consumer unit 12-way, metal enclosure with busbar & blanks", "each", 150, "MATERIAL"),
+    cu_board_14: m("Consumer unit 14-way, metal enclosure with busbar & blanks", "each", 180, "MATERIAL"),
+    cu_board_18: m("Consumer unit 18-way, metal enclosure with busbar & blanks", "each", 235, "MATERIAL"),
+    cu_board_20: m("Consumer unit 20-way, metal enclosure with busbar & blanks", "each", 255, "MATERIAL"),
+    cu_board_22: m("Consumer unit 22-way, metal enclosure with busbar & blanks", "each", 270, "MATERIAL"),
+    cu_board_24: m("Consumer unit 24-way, metal enclosure (dual row) with busbars & blanks", "each", 295, "MATERIAL"),
+    cu_rcd: m("RCD 63 A 30 mA Type A (split-load / main incomer)", "each", 34, "SUPPORTING"),
+    cu_rcd_100: m("RCD 100 A 30 mA Type A (main incomer)", "each", 48, "SUPPORTING"),
+    cu_afdd: m("AFDD + RCBO combined (arc fault detection device)", "each", 78, "SUPPORTING"),
+    cu_blank: m("Consumer unit blanks / spare way covers (set)", "set", 6, "SUPPORTING"),
+    meter_isolator: m("Meter isolator switch 100 A double pole", "each", 18, "SUPPORTING"),
+    meter_tails_25: m("Meter tails 25 mm² (pair, per metre)", "m", 4.2, "SUPPORTING"),
+    mf_junction_box: m("Maintenance-free junction box (circuit extension joint)", "each", 5.8, "SUPPORTING"),
+    earth_rod_kit: m("Earth rod 1.2 m, clamp, inspection pit & 16 mm² earth cable", "kit", 32, "SUPPORTING"),
+    swa_gland_kit: m("SWA glands, shrouds & banjo earth (pair)", "kit", 14, "SUPPORTING"),
+    cable_16: m("16 mm² twin & earth / sub-main cable", "m", 7.5, "SUPPORTING"),
+    flue_extension: m("Boiler flue extension 1 m (60/100) with bracket", "each", 45, "SUPPORTING"),
+    flue_vertical_kit: m("Vertical flue kit with roof flashing slate & terminal", "kit", 230, "MATERIAL"),
+    plume_kit: m("Flue plume management kit", "kit", 95, "SUPPORTING"),
+    condensate_pipe: m("Condensate pipe 21.5 / 32 mm & fittings (lagged outside)", "m", 3.2, "SUPPORTING"),
+    condensate_pump: m("Condensate pump", "each", 85, "MATERIAL"),
+    frost_stat: m("Frost thermostat & pipe lagging (loft / garage boiler)", "set", 40, "SUPPORTING"),
     rcbo: m("RCBO circuit breaker", "each", 28, "SUPPORTING"),
     main_bonding: m("Main earth bonding (10 mm² cable & clamps)", "set", 40, "SUPPORTING"),
 
@@ -1440,6 +1489,10 @@ export const defaultRateBook: RateBook = {
     asbestos_licensed: m("Licensed asbestos removal – provisional sum", "£", 1, "PRELIM"),
     utility_disconnect: m("Utility disconnections (gas, electric, water) – provisional", "item", 1500, "PRELIM"),
     timber_post_150x100: m("C16 timber post 150 × 100 (to 2.4 m) with base & head plates", "each", 48, "SUPPORTING"),
+    bay_lintel: m("Galvanised bay lintel (box / canted / bow, made to the bay)", "m", 95, "MATERIAL"),
+    oak_post_150: m("Oak post 150 × 150, planed (to 2.7 m) with stainless post shoe", "each", 210, "MATERIAL"),
+    oak_beam_150x200: m("Oak beam 150 × 200 (green oak, planed)", "m", 85, "MATERIAL"),
+    polycarb_roof: m("Polycarbonate roof sheet 25 mm, glazing bars & trims", "m2", 70, "MATERIAL"),
     gallows_brackets: m("Gallows brackets (pair) for chimney breast above", "pair", 90, "SUPPORTING"),
     temp_works_design: m("Temporary works / propping design", "item", 350, "PRELIM"),
     hoarding: m("Site hoarding panels & gates", "m", 20, "PRELIM"),
@@ -1832,6 +1885,9 @@ export const defaultRateBook: RateBook = {
   },
 };
 
+// The wider catalogue (sizes, types, finishes) – never replaces a material the rate book already has.
+for (const [k, mat] of Object.entries(catalogueMaterials)) if (!(k in defaultRateBook.materials)) defaultRateBook.materials[k] = mat;
+
 /** Material alternatives the user can pick per quote (same unit). */
 /**
  * Finishes the client normally buys (when "client supplies finishes" is on): tiles, sanitaryware, kitchen,
@@ -1909,8 +1965,8 @@ for (const [t, tr] of Object.entries(defaultRateBook.trades)) defaultRateBook.la
 
 /** Hard jobs: charged for more days than they take on the day-rate basis (skill, risk, responsibility, certification). */
 export const HARD_JOBS: Record<string, number> = {
-  consumer_unit_fit: 2, beam_install: 1.5, beam_fix: 1.5, beam_lift: 1.5, beam_lift_heavy: 1.5, column_fit: 1.25, beam_propping: 1.25, beam_pocket: 1.25,
-  knock_through: 1.5, chimney_breast_remove: 1.5, chimney_stack_remove: 1.5, underpin: 1.5, lintel_replace: 1.25, party_wall_raise: 1.25, hip_to_gable: 1.25, gable_frame: 1.25,
+  consumer_unit_fit: 2, cu_small_fit: 2, sub_board_fit: 2, flue_vertical_fit: 1.25, beam_install: 1.5, beam_fix: 1.5, beam_lift: 1.5, beam_lift_heavy: 1.5, column_fit: 1.25, beam_propping: 1.25, beam_pocket: 1.25,
+  knock_through: 1.5, chimney_breast_remove: 1.5, gallows_fit: 1.25, chimney_stack_remove: 1.5, underpin: 1.5, lintel_replace: 1.25, party_wall_raise: 1.25, hip_to_gable: 1.25, gable_frame: 1.25,
   boiler_combi_swap: 1.5, boiler_conversion: 1.5, boiler_system_fit: 1.5, cylinder_unvented_fit: 1.5, boiler_move: 1.5, gas_pipe_run: 1.5, heat_pump_fit: 1.5, heat_pump_electrics: 1.25,
   aircon_fit: 1.5, ac_outdoor_fit: 1.5, ac_head_fit: 1.25, ac_cassette_fit: 1.25, solar_commission: 1.5, battery_fit: 1.5, ev_charger_fit: 1.5, swa_connect: 1.25, elec_certificate: 1.5,
   lead_valley: 1.5, chimney_flashing: 1.5, lead_flashing_fit: 1.5, lead_step_flashing: 1.5, lead_apron: 1.5, lead_window_head: 1.5, lead_back_gutter: 1.5, lead_dormer_cheek: 1.5, lead_bay_roof: 1.5, mono_abutment: 1.5, staircase_fit: 1.25, staircase_replace: 1.25, staircase_winder_replace: 1.25, basement_stairs: 1.25, asbestos_nonlicensed: 1.5,

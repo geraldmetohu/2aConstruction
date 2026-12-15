@@ -1,9 +1,27 @@
 import { bool, num, str, type WorkPackage } from "../package";
 import { fmt, qty2 } from "../util";
+import type { Ctx } from "../engine";
 
 export const boilerOptions: [string, string][] = [
   ["NONE", "No boiler work"], ["COMBI_SWAP", "Replace combi boiler (like for like)"], ["CONVERT_COMBI", "Convert to a combi (remove tanks & cylinder)"], ["SYSTEM", "System boiler + unvented cylinder"],
 ];
+export const boilerWhereOptions: [string, string][] = [["SAME", "Same place"], ["KITCHEN", "Kitchen"], ["UTILITY", "Utility room"], ["CUPBOARD", "Airing / boiler cupboard"], ["LOFT", "Loft"], ["GARAGE", "Garage"], ["BATHROOM", "Bathroom (outside the zones)"]];
+export const flueOptions: [string, string][] = [["STANDARD", "Through the wall behind (up to 1 m)"], ["EXTENDED", "Through the wall, extended run"], ["VERTICAL", "Up through the roof"], ["PLUME", "Through the wall with a plume kit (near a window / boundary)"]];
+export const condensateOptions: [string, string][] = [["NEAR", "Into a waste pipe next to the boiler"], ["RUN", "Pipe run to a drain"], ["PUMP", "Condensate pump (no fall to a drain)"]];
+
+/** The parts of a boiler install that change with where it goes: flue, condensate, electrics, loft / garage needs. */
+export function boilerPosition(ctx: Ctx, S: string, o: { where: string; flue: string; flueLength: number; condensate: string; condensateRun: number; spur: boolean }): string[] {
+  const out: string[] = [];
+  if (o.flue === "EXTENDED") { const ext = Math.max(1, Math.ceil(o.flueLength - 1)); ctx.material(S, "flue_extension", ext, `${fmt(o.flueLength)} m flue − 1 m in the kit`); ctx.labour(S, "flue_extension_fit", qty2(Math.max(0.5, o.flueLength - 1)), `${fmt(o.flueLength)} m flue`); out.push(`a ${fmt(o.flueLength)} m horizontal flue`); }
+  if (o.flue === "VERTICAL") { ctx.material(S, "flue_vertical_kit", 1, "1 kit"); ctx.labour(S, "flue_vertical_fit", 1, "through the roof"); out.push("a vertical flue through the roof with a lead / flashing slate"); }
+  if (o.flue === "PLUME") { ctx.material(S, "plume_kit", 1, "1 kit"); ctx.labour(S, "flue_extension_fit", 1, "plume kit"); out.push("a plume management kit on the flue"); }
+  if (o.condensate === "RUN" || o.condensate === "PUMP") { const r = Math.max(1, o.condensateRun || 3); ctx.material(S, "condensate_pipe", qty2(r * 1.1), `${fmt(r)} m + 10%`); ctx.labour(S, "condensate_run", qty2(r), `${fmt(r)} m`); out.push(`${fmt(r)} m of condensate pipe to a drain${o.condensate === "PUMP" ? " with a condensate pump" : ""}`); }
+  if (o.condensate === "PUMP") { ctx.material(S, "condensate_pump", 1, "1"); ctx.labour(S, "condensate_pump_fit", 1, "1"); }
+  if (o.spur) { ctx.material(S, "elec_point", 1, "boiler fused spur"); ctx.labour(S, "elec_spur", 1, "boiler fused spur"); out.push("a new fused spur for the boiler"); }
+  if (o.where === "LOFT" || o.where === "GARAGE") { ctx.material(S, "frost_stat", 1, "1 set"); out.push("frost protection and lagged pipework"); }
+  if (o.where === "LOFT") { ctx.labour(S, "loft_boarding", 2, "platform round the boiler"); ctx.material(S, "floorboard_18", 4, "boiler platform"); ctx.material(S, "elec_point", 1, "loft light at the boiler"); ctx.labour(S, "elec_light_point", 1, "loft light"); out.push("a boarded platform and a light in the loft (a fixed loft ladder must be there for servicing)"); }
+  return out;
+}
 const heatPumpSizes: [string, string][] = [["5", "5 kW (flat / small house)"], ["8", "8 kW (2–3 bed house)"], ["11", "11 kW (3–4 bed house)"], ["14", "14 kW (large house)"]];
 
 /** Heating & hot water: boiler replacement or conversion, radiators, full new system, controls, heat pumps. */
@@ -16,6 +34,11 @@ export const heatingPackage: WorkPackage = {
     { key: "gasRun", label: "New gas pipe run", type: "number", unit: "m", default: 0, min: 0, max: 40, group: "Boiler", hint: "Only if the boiler moves or the supply is undersized", when: [{ key: "boiler", not: "NONE" }] },
     { key: "boilerMove", label: "Move the boiler to a new position", type: "boolean", default: false, group: "Boiler", hint: "e.g. out of the kitchen into the loft or a cupboard", when: [{ key: "heatPump", is: false }] },
     { key: "boilerMoveRun", label: "Pipe & flue run to the new position", type: "number", unit: "m", default: 3, min: 0.5, max: 25, group: "Boiler", hint: "Up to 3 m is the standard price; each metre after costs extra", when: [{ key: "boilerMove", is: true }] },
+    { key: "boilerWhere", label: "Where the boiler goes", type: "select", default: "SAME", options: boilerWhereOptions, group: "Boiler", when: [{ key: "boilerMove", is: true }] },
+    { key: "flue", label: "Flue", type: "select", default: "STANDARD", options: flueOptions, group: "Boiler", when: [{ key: "heatPump", is: false }] },
+    { key: "flueLength", label: "Flue length", type: "number", unit: "m", default: 2, min: 1, max: 12, group: "Boiler", when: [{ key: "flue", is: "EXTENDED" }] },
+    { key: "condensate", label: "Condensate", type: "select", default: "NEAR", options: condensateOptions, group: "Boiler", when: [{ key: "heatPump", is: false }] },
+    { key: "condensateRun", label: "Condensate run", type: "number", unit: "m", default: 3, min: 1, max: 20, group: "Boiler", when: [{ key: "condensate", in: ["RUN", "PUMP"] }] },
     { key: "flush", label: "Power flush the system", type: "boolean", default: true, group: "Boiler", when: [{ key: "boiler", not: "NONE" }] },
     { key: "controls", label: "Smart thermostat", type: "boolean", default: true, group: "Boiler" },
     { key: "cylinder", label: "Replace the hot water cylinder only (unvented)", type: "boolean", default: false, group: "Boiler", when: [{ key: "boiler", is: "NONE" }] },
@@ -58,7 +81,13 @@ export const heatingPackage: WorkPackage = {
       const S = "Boiler", run = num(v, "boilerMoveRun") || 3;
       ctx.labour(S, "boiler_move", 1, "move boiler (first 3 m)");
       if (run > 3) ctx.labour(S, "boiler_move_extra", qty2(run - 3), `${fmt(run)} m run − 3 m included = ${fmt(run - 3)} m`);
-      ctx.scope(`Boiler move: relocate the ${boiler === "NONE" ? "existing " : "new "}boiler to the agreed position with ${fmt(run)} m of new gas, heating, water and condensate pipework and a new flue; make good the old position. Gas Safe registered.`, S);
+      const where = str(v, "boilerWhere") || "SAME", whereText = boilerWhereOptions.find(([k]) => k === where)?.[1].toLowerCase();
+      const extra = boilerPosition(ctx, S, { where, flue: "STANDARD", flueLength: 0, condensate: "NEAR", condensateRun: 0, spur: true });
+      ctx.scope(`Boiler move: relocate the ${boiler === "NONE" ? "existing " : "new "}boiler${where !== "SAME" ? ` to the ${whereText}` : " to the agreed position"} with ${fmt(run)} m of new gas, heating, water and condensate pipework and a new flue${extra.length ? `, ${extra.join(", ")}` : ""}; make good the old position. Gas Safe registered.`, S);
+    }
+    if (!bool(v, "heatPump") && (boiler !== "NONE" || bool(v, "boilerMove"))) {
+      const fl = boilerPosition(ctx, "Boiler", { where: "SAME", flue: str(v, "flue") || "STANDARD", flueLength: num(v, "flueLength"), condensate: str(v, "condensate") || "NEAR", condensateRun: num(v, "condensateRun"), spur: false });
+      if (fl.length) ctx.scope(`Boiler flue and condensate: ${fl.join("; ")}.`, "Boiler");
     }
     if (boiler === "NONE" && bool(v, "cylinder")) {
       ctx.labour("Hot water", "cylinder_unvented_fit", 1, "1 cylinder"); ctx.material("Hot water", "cylinder_unvented", 1, "1 cylinder");

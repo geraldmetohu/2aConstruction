@@ -194,7 +194,8 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
 
   // Electrics for the whole job: one board (optional) and one certificate, never per room.
   const E = "Fuse board & electrical testing";
-  const board = first ? newConsumerUnit(ctx.input) : null;
+  // A detailed "Consumer unit" job on the quote replaces this standard board (never two boards for one tick).
+  const board = first && !ctx.input.smallJobs.some(j => j.job === "consumer_unit") ? newConsumerUnit(ctx.input) : null;
   if (board) {
     // A 16-way board with an RCBO on every circuit: at least 12 RCBOs, more for a larger job.
     const rcbos = Math.max(12, 6 + Math.ceil(elec.sockets / 12) + elec.cookers);

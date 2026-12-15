@@ -13,6 +13,7 @@ const RULES: [RegExp, MaterialCategory][] = [
   [/^(pile_rig|build_over|basement|sump_pump)/, "Groundworks & drainage"],
   [/^(dry_valley)/, "Roofing"],
   [/^(gallows)/, "Steel & metalwork"],
+  [/^(bay_lintel)/, "Steel & metalwork"], [/^(cu_|meter_|mf_junction|earth_rod|swa_gland)/, "Electrical"], [/^(flue_|plume_|condensate_|frost_stat)/, "Heating & energy"], [/^(oak_post|oak_beam)/, "Timber"], [/^(polycarb)/, "Roofing"],
   [/^(fire_extinguisher)/, "Site, plant & waste"],
   [/^(shiplap|retaining_block|step_mat)/, "Outside & garden"],
   [/^(structural_engineer|building_control|party_wall|asbestos_survey|bat_survey|damp_survey|ldc_fee|planning_fee|prior_approval_fee|demolition_notice|temp_works_design|design_plan|party_wall_)/, "Fees & surveys"],
@@ -38,6 +39,14 @@ const RULES: [RegExp, MaterialCategory][] = [
   [/^(drain|ug_|chamber|inspection_chamber|gully|bottle_gully|aco_|soakaway|hardcore|sand_blinding|dpm|ballast|excavat|kerb|sub_base|trench)/, "Groundworks & drainage"],
   [/^(concrete|cement|sand|mortar|ready_mortar|block|dense_block|thermal_block|beam_block|facing_brick|engineering_brick|brick|wall_ties|wall_starter|weep_vent|cavity_closer|cavity_tray|dpc|air_brick|hydrated_lime|sbr|dry_pack|repointing|coping|plastering_sand|sharp_sand|kiln_sand)/, "Masonry & concrete"],
   [/^(fence|gate|garden|turf|artificial_turf|topsoil|weed|paving|patio|gravel|block_paving|resin_bound|tarmac|deck|sleepers|postcrete|trellis|hedge|tree|compost|bark|planting|plants_|lawn|irrigation|pergola|shed|outbuilding|store_kit|rubber_mulch|water_feature|outdoor_kitchen|garden_room|concrete_post|gravel_board|arris|featheredge|biocide|graffiti|patio_sealer)/, "Outside & garden"],
+  // The wider catalogue (catalogue.ts): one family per prefix.
+  [/^(skirt_|arch_|mould_|door_lining_set)/, "Joinery & staircases"], [/^(screw_|fixing_|nail_|strap_|connector_|bolt_m|threaded_rod|hanger_|iron_)/, "Fixings & ironmongery"],
+  [/^(adh_|pb_|mf_|bead_|plaster_)/, "Walls, plasterboard & plaster"], [/^(cavity_|vent_|agg_|brick_|block_|concrete_|mesh_a|rebar_|lintel_)/, "Masonry & concrete"],
+  [/^(eps70_|xps_|wool_roll|acoustic_slab|rockwool_slab|cavity_batt|pir_board|pir_laminate|ins_)/, "Insulation"], [/^(rf_|flat_|rooftile_|roofwin_|rooflight_|lantern_)/, "Roofing"], [/^lead_code/, "Lead & flashings"],
+  [/^(rw_|dp_|fascia_|soffit_|roofline_)/, "Rainwater & roofline"], [/^(fit_|valve_|trap_|waste_|soil_110|ug_|mdpe_)/, "Plumbing"], [/^(radval_|rad_k|towelrail_|designer_rad|heat_|energy_)/, "Heating & energy"],
+  [/^(sanit_)/, "Bathrooms & sanitaryware"], [/^(acc_|elmisc_|te_|te3c_|dist_|light_|contain_|swa_|mcb_|rcbo_|cable_)/, "Electrical"], [/^(idoor_|firedoor_|win_|extdoor_|exdoor_)/, "Windows & doors"],
+  [/^(tile_|tiling_|trim_)/, "Tiling"], [/^floor_/, "Floors"], [/^(paint_|deco_)/, "Decorating"], [/^(land_|fencepanel_|fence_)/, "Outside & garden"], [/^drainage_/, "Groundworks & drainage"],
+  [/^(kit_|kitpart_)/, "Kitchens"], [/^(timber_|batten_graded|ply_|osb3|chipboard_p5|mdf|hardboard|cement_board|plywood_|clad_)/, "Timber"], [/^(ub_|uc_|pfc_|angle_|flatbar_|rhs_)/, "Steel & metalwork"], [/^site_/, "Site, plant & waste"],
 ];
 
 /** Category of a material, by its key (falls back to words in its name). */

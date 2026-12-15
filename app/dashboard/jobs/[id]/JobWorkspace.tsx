@@ -103,7 +103,8 @@ export function JobWorkspace({ job: j, initialTab }: { job: JobView; initialTab?
             {j.phone && <a className="inline-flex items-center gap-1 font-semibold text-amber-700" href={`tel:${j.phone.replace(/\s/g, "")}`}><Phone className="h-4 w-4" />{j.phone}</a>}
             <a className="inline-flex items-center gap-1 font-semibold text-amber-700" href={`mailto:${j.clientEmail}`}><Mail className="h-4 w-4" />{j.clientEmail}</a>
             <Link className="text-neutral-600 underline" href={`/dashboard/calculator?quote=${j.quoteId}`}>Open quote</Link>
-            <a className="inline-flex items-center gap-1 font-semibold text-neutral-700 underline" href={`/dashboard/client-view/${j.quoteId}`} target="_blank" rel="noreferrer"><Eye className="h-4 w-4" />View as client</a>
+            <a className="inline-flex items-center gap-1 font-semibold text-neutral-700 underline" href={`/my-quotes/${j.quoteId}/quotation.pdf`} target="_blank" rel="noreferrer"><FileText className="h-4 w-4" />Quote as sent (PDF)</a>
+            <a className="inline-flex items-center gap-1 font-semibold text-neutral-700 underline" href={`/dashboard/client-view/${j.quoteId}`} target="_blank" rel="noreferrer"><Eye className="h-4 w-4" />Client portal (as they see it)</a>
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">

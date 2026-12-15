@@ -1,7 +1,7 @@
 import "server-only";
-import { addSuggestion, countLinksDue, linksDue, materialsToSearch, recordObservation, suggestionsReady, type Db, type LinkRow, type SupplierCode } from "./store";
+import { addSuggestion, countLinksDue, linksDue, listLinks, materialsToSearch, recordObservation, suggestionsReady, upsertLink, type Db, type LinkRow, type SupplierCode } from "./store";
 import {
-  extractImage, extractName, extractPrice, guessPack, matchScore, productLinks, robotsAllows, searchTerms, searchUrl, SUPPLIER_IDS, supplierName, validSupplierUrl,
+  autoLinkable, extractImage, extractName, extractPrice, guessPack, matchScore, merchantsFor, productLinks, robotsAllows, searchTerms, searchUrl, SUPPLIER_IDS, supplierName, validSupplierUrl,
   type SupplierId,
 } from "./supplier-parse";
 
@@ -164,6 +164,34 @@ export async function findProduct(db: Db, material: { key: string; name: string;
   const pack = guessPack(best.name, material.unit);
   await addSuggestion(db, { rateKey: material.key, supplier: supplier as SupplierCode, url: best.url, productName: best.name, packPrice: best.price, imageUrl: best.image ?? null, packGuess: pack.quantity, packSure: pack.sure, score: Math.round(best.score * 1000) / 1000 });
   return best;
+}
+
+/**
+ * Look for a material at the merchants that sell it (best first) and link it: a clear match (close name, pack size
+ * read from the name, sensible price) becomes the live link straight away; anything less is left as a product found
+ * for you to confirm with one tap. Stops at the first merchant that links.
+ */
+export async function findAndLink(db: Db, m: { key: string; name: string; unit: string; price: number }, actor: string, fetcher: typeof fetch = fetch) {
+  const tried: string[] = [];
+  let found = 0;
+  for (const s of merchantsFor(m.key, m.name)) {
+    try {
+      const best = await findProduct(db, m, s, fetcher);
+      found++;
+      const pack = guessPack(best.name, m.unit);
+      if (autoLinkable({ score: best.score, packPrice: best.price, packGuess: pack.quantity, packSure: pack.sure }, m.price)) {
+        await upsertLink(db, { rateKey: m.key, supplier: s as SupplierCode, url: best.url, packQuantity: pack.quantity, vatIncluded: true, active: true }, actor);
+        const link = (await listLinks(db)).find(l => l.rateKey === m.key && l.supplier === s);
+        if (link && best.price) await recordObservation(db, link, { ok: true, packPrice: best.price });
+        return { linked: true as const, supplier: s, product: best.name, found, tried };
+      }
+      tried.push(`${supplierName(s)}: "${best.name}" needs your OK`);
+    } catch (e) {
+      tried.push(`${supplierName(s)}: ${e instanceof Error ? e.message : "error"}`);
+      if (e instanceof Error && /robots|blocked/.test(e.message)) continue;
+    }
+  }
+  return { linked: false as const, found, tried };
 }
 
 /** Rate keys for structural steel sections and plates (bought from a steel stockholder). */

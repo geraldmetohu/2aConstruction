@@ -113,4 +113,17 @@ await (async () => {
   passed++; console.log('ok - Selco prices come from their product search (ex VAT), matched on the exact product address');
 })();
 
+{ // Bulk linking: right merchants, merchant-style sizes, and only clear matches linked without asking.
+  assert.equal(p.searchTerms('C16 treated timber 47 × 50'), 'C16 treated timber 47 x 50mm');
+  assert.equal(p.searchTerms('Steel beam 203 × 133 × 30 UB (S355)'), 'Steel beam 203 x 133 x 30 UB');
+  assert.deepEqual(p.merchantsFor('ub_203x133x30', 'Steel beam'), ['FH_BRUNDLE']);
+  assert.equal(p.merchantsFor('rcbo_b32_a', 'RCBO')[0], 'CEF'); assert.equal(p.merchantsFor('lead_code4_150', 'Code 4 lead')[0], 'JJ_ROOFING');
+  assert.equal(p.merchantsFor('fit_push_fit_15_elbow_90', 'Push-fit elbow')[0], 'CITY_PLUMBING'); assert.equal(p.merchantsFor('timber_c16_47x50', 'C16 treated timber')[0], 'SELCO');
+  assert.ok(p.autoLinkable({ score: 0.8, packPrice: 4.2, packGuess: 3.6, packSure: true }, 1.08), '3.6 m length at £4.20 = £1.17/m');
+  assert.ok(!p.autoLinkable({ score: 0.8, packPrice: 42, packGuess: 1, packSure: true }, 1.08), 'price far off: ask');
+  assert.ok(!p.autoLinkable({ score: 0.6, packPrice: 4.2, packGuess: 3.6, packSure: true }, 1.08), 'weak name match: ask');
+  assert.ok(!p.autoLinkable({ score: 0.9, packPrice: 4.2, packGuess: 1, packSure: false }, 1.08), 'pack size not read: ask');
+  passed++; console.log('ok - bulk linking: merchants by material, sizes as merchants write them, only clear matches linked');
+}
+
 console.log(`\n${passed} supplier tests passed`);

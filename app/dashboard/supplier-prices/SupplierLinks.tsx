@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, ChevronDown, CircleCheck, CircleX, ExternalLink, FileUp, Pencil, RefreshCw, Search, Sparkles } from "lucide-react";
-import { importPriceList, findNow, refreshNow, updateStep, saveSupplierLink, acceptSuggestion, saveMaterialPrice, startPriceRun, priceRunStatus } from "./actions";
+import { importPriceList, findNow, refreshNow, updateStep, saveSupplierLink, acceptSuggestion, saveMaterialPrice, startPriceRun, priceRunStatus, linkAllStep } from "./actions";
 import { SUPPLIER_IDS, searchTerms, searchUrl, supplierName, type SupplierId } from "@/app/lib/takeoff/supplier-parse";
 import { MATERIAL_CATEGORIES, categoryOrder } from "@/app/lib/takeoff/material-categories";
 
@@ -64,6 +64,25 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
     poll();
     return () => { stop = true; clearTimeout(timer); };
   }, [router]);
+  // Find & link everything: looks up every material with no live price at the merchants that sell it, links the clear
+  // matches and lists the rest to confirm. Runs in steps of ~40 s until done (keep the page open; "Stop" any time).
+  const [linkStop, setLinkStop] = useState(false);
+  async function linkAll() {
+    setBusy("link"); setMsg(null); setLinkStop(false);
+    let after = "", linked = 0, confirm = 0, missing = 0; const notes: string[] = [];
+    for (;;) {
+      const r = await linkAllStep(after);
+      if (!r.ok) { setMsg({ ok: false, text: r.message }); break; }
+      linked += r.linked; confirm += r.toConfirm; missing += r.notFound; notes.push(...r.notes);
+      setProgress(`Finding products: ${r.total - r.left} of ${r.total} looked up – ${linked} linked, ${confirm} found to confirm, ${missing} not found yet`);
+      after = r.after;
+      if (r.done) { setMsg({ ok: true, text: `Done: ${linked} linked automatically, ${confirm} found for you to confirm (filter “Found”), ${missing} not found at any merchant${missing ? ` – e.g. ${notes.slice(0, 3).join("; ")}` : ""}.` }); break; }
+      if (linkStopRef.current) { setMsg({ ok: true, text: `Stopped: ${linked} linked, ${confirm} to confirm so far. Press again to carry on.` }); break; }
+    }
+    setBusy(""); setProgress(""); router.refresh();
+  }
+  const linkStopRef = useMemo(() => ({ current: false }), []);
+  useEffect(() => { linkStopRef.current = linkStop; }, [linkStop, linkStopRef]);
   async function updateAll() {
     if (bg === false) return month();
     setBusy("month"); setMsg(null);
@@ -120,6 +139,8 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
           </div>
           <div className="flex flex-wrap gap-2">
             <button disabled={!storage || !!busy || !linked} onClick={check} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40"><RefreshCw className={`h-4 w-4 ${busy === "check" ? "animate-spin" : ""}`} />{busy === "check" ? "Checking…" : "Check linked prices"}</button>
+            {busy === "link" ? <button onClick={() => setLinkStop(true)} className="inline-flex items-center gap-2 rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-700">Stop finding</button>
+              : <button disabled={!storage || !!busy || run?.status === "RUNNING"} onClick={linkAll} title="Look up every material without a live price and link the clear matches" className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40"><Search className="h-4 w-4" />Find & link everything</button>}
             <button disabled={!storage || !!busy || run?.status === "RUNNING"} onClick={updateAll} className="inline-flex items-center gap-2 rounded-full bg-neutral-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"><CalendarClock className={`h-4 w-4 ${busy === "month" ? "animate-pulse" : ""}`} />{busy === "month" ? "Updating prices…" : "Update prices now"}</button>
           </div>
         </div>

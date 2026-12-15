@@ -7,7 +7,7 @@ import { defaultRateBook } from "@/app/lib/takeoff/ratebook";
 import { companyRates } from "@/app/lib/takeoff/prices.server";
 import { priceSourceOf } from "@/app/lib/takeoff/price-sources";
 import { countLinksDue, latestRateSet, saveRateSet, listSuggestions, prismaDb, recordObservation, storageReady, suggestionsReady, upsertLink, listLinks, StoreError, type SupplierCode } from "@/app/lib/takeoff/store";
-import { findProduct, monthlyPriceRun, refreshSupplierPrices } from "@/app/lib/takeoff/supplier.server";
+import { findAndLink, findProduct, monthlyPriceRun, refreshSupplierPrices } from "@/app/lib/takeoff/supplier.server";
 import { SUPPLIER_IDS, supplierHome, supplierName, validSupplierUrl, type SupplierId } from "@/app/lib/takeoff/supplier-parse";
 import { latestRun, priceRunsReady, runPercent, startRun, type PriceRun } from "@/app/lib/takeoff/price-run";
 import { driveRunLater } from "@/app/lib/takeoff/price-run.server";
@@ -220,5 +220,34 @@ export async function saveMaterialPrice(rateKey: string, price: number | null, u
     await saveRateSet(db, set?.version ?? 0, { ...current, materials, materialChoice: choice }, `Material price – ${base.name}: ${what}`.slice(0, 500), actor);
     done(); revalidatePath("/dashboard/rates");
     return { ok: true as const };
+  } catch (e) { return { ok: false as const, message: msg(e) }; }
+}
+
+/**
+ * "Find & link everything": one step of the bulk search. Takes the materials with no live link (merchant products only,
+ * A–Z after `after`), looks each up at the merchants that sell it, links the clear matches and leaves the rest as
+ * products found to confirm. Runs for about 40 seconds; the page calls it again until `done`.
+ */
+export async function linkAllStep(after: string) {
+  try {
+    const actor = await requireCatalogueAdmin();
+    const db = await ready();
+    if (!(await suggestionsReady(db))) throw new StoreError(NEW_MERCHANTS);
+    const { rates } = await companyRates();
+    const linked = new Set((await listLinks(db, true)).map(l => l.rateKey));
+    const todo = Object.keys(rates.materials).filter(k => priceSourceOf(k) === "PRODUCT" && !linked.has(k)).sort();
+    const queue = todo.filter(k => k > after), t0 = Date.now();
+    let last = after, linkedNow = 0, toConfirm = 0, notFound = 0;
+    const notes: string[] = [];
+    while (queue.length && Date.now() - t0 < 40_000) {
+      const batch = queue.splice(0, 3);
+      const results = await Promise.all(batch.map(k => findAndLink(db, { key: k, ...rates.materials[k] }, actor).catch(e => ({ linked: false as const, found: 0, tried: [e instanceof Error ? e.message : "error"] }))));
+      results.forEach((r, i) => {
+        if (r.linked) linkedNow++; else if (r.found) toConfirm++; else { notFound++; if (notes.length < 8) notes.push(`${rates.materials[batch[i]].name}: ${r.tried.slice(-1)[0] ?? "not found"}`); }
+      });
+      last = batch[batch.length - 1];
+    }
+    if (linkedNow || toConfirm) done();
+    return { ok: true as const, after: last, left: queue.length, total: todo.length, linked: linkedNow, toConfirm, notFound, notes, done: !queue.length };
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }

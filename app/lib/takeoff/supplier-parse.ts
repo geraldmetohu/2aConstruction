@@ -126,8 +126,36 @@ export function matchScore(ours: string, theirs: string): number {
   return Math.max(0, Math.min(1, (shared / a.size) * 0.7 + numShare * 0.3 - clash));
 }
 
-/** Search words for a material: drop pack descriptions and brackets. */
-export const searchTerms = (name: string) => name.replace(/\([^)]*\)/g, " ").replace(/\b(supplied|fitted|allowance|client|per|set|pack|with brackets)\b/gi, " ").replace(/[–—]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+/** Search words for a material: drop pack descriptions and brackets; sizes the way merchants write them ("47 x 100mm"). */
+export const searchTerms = (name: string) => name.replace(/\([^)]*\)/g, " ").replace(/\b(supplied|fitted|allowance|client|per|set|pack|with brackets|standard price)\b/gi, " ")
+  .replace(/[–—]/g, " ").replace(/\s*×\s*/g, " x ").replace(/(?<!x )\b(\d+(?:\.\d+)?) x (\d+(?:\.\d+)?)\b(?! x)(?!\s*mm)/g, "$1 x $2mm").replace(/\s+/g, " ").trim().slice(0, 80);
+
+/**
+ * Which merchants to look in for a material, best first, from what it is (its key and name). Structural steel only at
+ * the steel stockholder; electrical at CEF / Toolstation / Screwfix; plumbing at City Plumbing; roofing at JJ Roofing…
+ */
+export function merchantsFor(key: string, name: string): SupplierId[] {
+  const k = key.toLowerCase(), n = name.toLowerCase();
+  if (/^(ub_|uc_|pfc_|shs_|rhs_|chs_|angle_|flat_bar_|flatbar_|plate_\d|beam_|column_weld|holding_down|flitch_plate|steel_)/.test(k)) return ["FH_BRUNDLE"];
+  if (/^(lead_|rf_|rooftile_|roofwin_|flat_|slate_|tile_concrete|tile_clay|ridge|dry_|eaves|batten|breather|roof_window|grp_|epdm|felt)/.test(k) || /\b(lead|slate|ridge|roof)\b/.test(n)) return ["JJ_ROOFING", "SELCO", "BUILDER_DEPOT", "TRAVIS_PERKINS"];
+  if (/^(acc_|elmisc_|te_|te3c_|dist_|light_|contain_|swa_|mcb|rcbo|rcd|cu_|cable|socket|switch|downlight|elec_|meter_|mf_junction|earth_rod|outdoor_socket|smoke_alarm)/.test(k)) return ["CEF", "TOOLSTATION", "SCREWFIX"];
+  if (/^(fit_|valve_|trap_|waste_|soil_|ug_|mdpe_|radval_|rad_k|towelrail_|designer_rad|heat_|pipe_|elbow|tee_|boiler|cylinder|radiator|flue_|condensate|magnetic|inhibitor|isolating)/.test(k)) return ["CITY_PLUMBING", "TOOLSTATION", "SCREWFIX", "SELCO"];
+  if (/^(sanit_|basin|wc_|bath|shower|tap_)/.test(k)) return ["VICTORIAN_PLUMBING", "CITY_PLUMBING", "TOOLSTATION"];
+  if (/^(tile_|tiling_|trim_|wall_tile|floor_tile|grout|tile_adhesive)/.test(k)) return ["TOPPS_TILES", "TOOLSTATION", "SELCO"];
+  if (/^(screw_|fixing_|nail_|adh_|connector_|bolt_|threaded_rod|iron_|hinge|handle|deco_|paint_)/.test(k)) return ["TOOLSTATION", "SCREWFIX", "SELCO"];
+  if (/^(idoor_|firedoor_|door_|win_|extdoor_|exdoor_|window_)/.test(k)) return ["WICKES", "SELCO", "TRAVIS_PERKINS", "JEWSON"];
+  return ["SELCO", "BUILDER_DEPOT", "TRAVIS_PERKINS", "JEWSON", "TOOLSTATION"];
+}
+
+/**
+ * A found product is linked straight away (no confirming) only when it's clearly the same thing: a close name match,
+ * a pack size read from its name, and a price per our unit within a third to three times our own price.
+ */
+export function autoLinkable(f: { score: number; packPrice: number | null; packGuess: number; packSure: boolean }, ourPrice: number) {
+  if (!(f.score >= 0.72) || !f.packSure || !(f.packPrice && f.packPrice > 0) || !(f.packGuess > 0)) return false;
+  const perUnit = f.packPrice / f.packGuess;
+  return ourPrice <= 0 || (perUnit >= ourPrice / 3 && perUnit <= ourPrice * 3);
+}
 
 /**
  * How many of our units one merchant pack holds, read from the product name, e.g. "Pack of 10", "2.4 m² pack", "25 kg".

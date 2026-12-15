@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { prisma } from "@/app/lib/db";
 import { prismaDb } from "@/app/lib/takeoff/store";
+import { activeExtras, listAdminEntries } from "./admins";
 import { authReady, createSession, revokeSession, SESSION_MAX_DAYS, sessionAccount, updateAccount, type Account, type Role } from "./store";
 
 /** __Host- cookies can't be set by subdomains or over http – used in production. */
@@ -10,8 +11,15 @@ export const SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-2a
 export const db = () => prismaDb(prisma);
 
 const adminEmails = () => (process.env.ADMIN_EMAILS ?? "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
-/** Admins are the people in ADMIN_EMAILS (as before), and only once their email is verified. */
-export const isAdminAccount = (a: Pick<Account, "email" | "role" | "emailVerifiedAt">) => !!a.emailVerifiedAt && adminEmails().includes(a.email);
+// Admins added on the Accounts page (on top of ADMIN_EMAILS). Read from the database at most every 30 seconds.
+let extras: { at: number; list: Set<string> } = { at: 0, list: new Set() };
+export async function refreshAdminExtras(force = false) {
+  if (!force && Date.now() - extras.at < 30_000) return extras.list;
+  try { extras = { at: Date.now(), list: new Set(activeExtras(await listAdminEntries(db()))) }; } catch { extras = { ...extras, at: Date.now() }; }
+  return extras.list;
+}
+/** Admins are the people in ADMIN_EMAILS (permanent) or added on the Accounts page, and only once their email is verified. */
+export const isAdminAccount = (a: Pick<Account, "email" | "role" | "emailVerifiedAt">) => !!a.emailVerifiedAt && (adminEmails().includes(a.email.toLowerCase()) || extras.list.has(a.email.toLowerCase()));
 export const effectiveRole = (a: Pick<Account, "email" | "role" | "emailVerifiedAt">): Role => (isAdminAccount(a) ? "ADMIN" : a.role === "ADMIN" ? "CLIENT" : a.role);
 
 /** The signed-in person, in the same shape the pages used from Kinde (id, email, given_name…), plus role and trade. */
@@ -32,6 +40,7 @@ export const currentAccount = cache(async (): Promise<(Account & { sessionId: st
 
 export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const a = await currentAccount();
+  if (a) await refreshAdminExtras();
   if (!a || !a.emailVerifiedAt) return null;
   const [given, ...rest] = a.name.trim().split(/\s+/);
   return {

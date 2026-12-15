@@ -15,7 +15,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   const allowedAdmins = process.env.ADMIN_EMAILS?.split(",").map((e) => e.trim().toLowerCase()) || [];
   const email = user?.email?.toLowerCase();
-  if (!email || !allowedAdmins.includes(email)) {
+  if (!email || (!allowedAdmins.includes(email) && user?.role !== "ADMIN")) {
     return redirect("/");
   }
 

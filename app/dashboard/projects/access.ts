@@ -10,5 +10,5 @@ export async function projectAdmin(): Promise<string | null> {
   const email = user?.email?.trim().toLowerCase();
   if (!user?.id || !email) return null;
   const allowed = new Set([...OWNERS, ...(process.env.ADMIN_EMAILS ?? "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean)]);
-  return allowed.has(email) ? user.id : null;
+  return allowed.has(email) || user.role === "ADMIN" ? user.id : null;
 }

@@ -6,7 +6,7 @@ import { hashPassword, normEmail, passwordProblems, safeNext, validEmail, verify
 import {
   accountByEmail, accountById, authReady, maskEmail, quoteForClaim, consumeToken, createAccount, createToken, failures, peekToken, recentTokens, recordAttempt, revokeAllSessions, updateAccount,
 } from "@/app/lib/auth/store";
-import { clientIp, db, effectiveRole, endSession, homeFor, startSession } from "@/app/lib/auth/session.server";
+import { clientIp, db, effectiveRole, endSession, homeFor, refreshAdminExtras, startSession } from "@/app/lib/auth/session.server";
 import { sendAlreadyRegistered, sendMagicLink, sendResetEmail, sendVerifyEmail } from "@/app/lib/auth/emails.server";
 
 export type FormState = { ok?: boolean; message?: string; errors?: Record<string, string>; sent?: boolean; email?: string };
@@ -44,7 +44,7 @@ export async function signIn(_: FormState, fd: FormData): Promise<FormState> {
   await recordAttempt(d, keys, true);
   if (check.rehash) await updateAccount(d, a.id, { passwordHash: await hashPassword(password) });
   await startSession(a, "PASSWORD");
-  redirect(homeFor(effectiveRole(a), next));
+  await refreshAdminExtras(); redirect(homeFor(effectiveRole(a), next));
 }
 
 // ---------------------------------------------------------------- Create an account (email first, password after confirming)
@@ -122,7 +122,7 @@ export async function emailLinkSignIn(_: FormState, fd: FormData): Promise<FormS
   if (!a || a.disabledAt || a.email !== t.email) return { ok: false, message: "This link can't be used. Ask for a new one." };
   await updateAccount(d, a.id, { verified: true });
   await startSession({ ...a, emailVerifiedAt: a.emailVerifiedAt ?? new Date() }, "EMAIL_LINK");
-  redirect(homeFor(effectiveRole({ ...a, emailVerifiedAt: new Date() }), safeNext(str(fd, "next"), "")));
+  await refreshAdminExtras(); redirect(homeFor(effectiveRole({ ...a, emailVerifiedAt: new Date() }), safeNext(str(fd, "next"), "")));
 }
 
 // ---------------------------------------------------------------- Choose a password (after confirming the email, an invite, or a reset)
@@ -141,7 +141,7 @@ export async function choosePassword(_: FormState, fd: FormData): Promise<FormSt
   await updateAccount(d, a.id, { passwordHash: await hashPassword(password), verified: true });
   await revokeAllSessions(d, a.id); // a new password signs out every other device
   await startSession({ ...a, emailVerifiedAt: a.emailVerifiedAt ?? new Date() }, "NEW_PASSWORD");
-  redirect(homeFor(effectiveRole({ ...a, emailVerifiedAt: new Date() }), safeNext(str(fd, "next"), "")));
+  await refreshAdminExtras(); redirect(homeFor(effectiveRole({ ...a, emailVerifiedAt: new Date() }), safeNext(str(fd, "next"), "")));
 }
 
 // ---------------------------------------------------------------- Sign in with a quote reference + postcode

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { GOOGLE_COOKIE, googleConfigured, googleFinish } from "@/app/lib/auth/google.server";
 import { safeNext } from "@/app/lib/auth/password";
 import { accountByEmail, accountByGoogle, authReady, createAccount, updateAccount } from "@/app/lib/auth/store";
-import { currentAccount, db, effectiveRole, homeFor, startSession } from "@/app/lib/auth/session.server";
+import { currentAccount, db, effectiveRole, homeFor, refreshAdminExtras, startSession } from "@/app/lib/auth/session.server";
 
 export const dynamic = "force-dynamic";
 
@@ -45,5 +45,6 @@ export async function GET(req: NextRequest) {
   if (!a || a.disabledAt) return fail("disabled");
   const verified = { ...a, emailVerifiedAt: a.emailVerifiedAt ?? new Date() };
   await startSession(verified, "GOOGLE");
+  await refreshAdminExtras();
   return NextResponse.redirect(new URL(homeFor(effectiveRole(verified), safeNext(saved.next, "")), req.url));
 }

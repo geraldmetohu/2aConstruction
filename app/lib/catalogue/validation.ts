@@ -83,6 +83,9 @@ export function formValues(form: FormData) {
 }
 
 export function humanize(value: string) { return value.toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase()); }
-export function isCatalogueAdmin(user: { id?: string | null; email?: string | null } | null, allowlist: string | undefined) {
+/** An admin: in the permanent list (ADMIN_EMAILS), or a signed-in user whose role the session worked out as ADMIN
+ *  (which includes the admins added on the Accounts page). */
+export function isCatalogueAdmin(user: { id?: string | null; email?: string | null; role?: string | null } | null, allowlist: string | undefined) {
+  if (!!user?.id && !!user.email && user.role === "ADMIN") return true;
   return !!user?.id && !!user.email && (allowlist ?? "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean).includes(user.email.trim().toLowerCase());
 }

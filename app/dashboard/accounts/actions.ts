@@ -4,7 +4,8 @@ import { z } from "zod";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { normEmail, validEmail } from "@/app/lib/auth/password";
 import { accountByEmail, accountById, authReady, createAccount, createToken, recentTokens, revokeAllSessions, updateAccount } from "@/app/lib/auth/store";
-import { db } from "@/app/lib/auth/session.server";
+import { currentUser, db, refreshAdminExtras } from "@/app/lib/auth/session.server";
+import { addAdmin, removeAdmin } from "@/app/lib/auth/admins";
 import { sendInvite, sendResetEmail } from "@/app/lib/auth/emails.server";
 import { tradeKeys } from "@/app/lib/takeoff/schema";
 import { roleForTrade, upsertContact } from "@/app/lib/contacts/auto-contact";
@@ -67,5 +68,40 @@ export async function sendPasswordLink(id: string) {
     if (await recentTokens(d, a.email) >= 5) throw new Error("Several emails were sent to this address in the last hour – wait a little.");
     const r = await sendResetEmail(a.email, await createToken(d, "RESET", a.email, a.id));
     return { ok: r.sent, message: r.sent ? `Password link sent to ${a.email}.` : `Not sent: ${r.reason}` };
+  } catch (e) { return { ok: false as const, message: msg(e) }; }
+}
+
+/** Add an admin (permanent admins only). If they have no account yet, they get an invite to set a password. */
+export async function addAdminAction(raw: unknown) {
+  try {
+    await requireCatalogueAdmin();
+    const me = await currentUser();
+    const v = z.object({ email: z.string().transform(normEmail).refine(validEmail, "Enter a valid email"), name: z.string().trim().max(120), invite: z.boolean() }).parse(raw);
+    const d = db();
+    await addAdmin(d, v.email, v.name, me?.email ?? "");
+    await refreshAdminExtras(true);
+    let note = "";
+    if (v.invite && (await authReady(d))) {
+      let a = await accountByEmail(d, v.email);
+      if (!a) a = await createAccount(d, { email: v.email, name: v.name, role: "STAFF" });
+      if (a && !a.passwordHash && (await recentTokens(d, v.email)) < 5) { const r = await sendInvite(v.email, await createToken(d, "INVITE", v.email, a.id), "Office", v.name); note = r.sent ? " An invite to set their password has been emailed." : ` The invite email wasn't sent (${r.reason}).`; }
+    }
+    revalidatePath("/dashboard/accounts");
+    return { ok: true as const, message: `${v.email} is now an admin.${note}` };
+  } catch (e) { return { ok: false as const, message: msg(e) }; }
+}
+
+/** Remove an added admin (permanent admins only): kept on the list as removed; they're signed out of the office at once. */
+export async function removeAdminAction(email: string) {
+  try {
+    await requireCatalogueAdmin();
+    const me = await currentUser();
+    const d = db(), e = normEmail(email);
+    await removeAdmin(d, e, me?.email ?? "");
+    await refreshAdminExtras(true);
+    const a = await accountByEmail(d, e).catch(() => null);
+    if (a) await revokeAllSessions(d, a.id);
+    revalidatePath("/dashboard/accounts");
+    return { ok: true as const, message: `${e} is no longer an admin.` };
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }

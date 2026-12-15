@@ -932,7 +932,7 @@ export async function saveClientProjectPortal(formData: FormData) {
   const user = await getUser();
   const admins = getAdminEmails();
 
-  if (!user?.email || !admins.includes(user.email.toLowerCase())) {
+  if (!user?.email || (!admins.includes(user.email.toLowerCase()) && user.role !== "ADMIN")) {
     return { ok: false, message: "You are not allowed to update client projects." };
   }
 
@@ -1001,7 +1001,7 @@ export async function deleteClient(formData: FormData) {
   const user = await getUser();
   const admins = getAdminEmails();
 
-  if (!user?.email || !admins.includes(user.email.toLowerCase())) {
+  if (!user?.email || (!admins.includes(user.email.toLowerCase()) && user.role !== "ADMIN")) {
     return { ok: false, message: "You are not allowed to delete clients." };
   }
 

@@ -21,7 +21,7 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [filter, setFilter] = useState<"all" | "edited" | "linked" | "unlinked" | "found" | "allowance">("all");
-  const [busy, setBusy] = useState<"" | "check" | "month" | "import">("");
+  const [busy, setBusy] = useState<"" | "check" | "month" | "import" | "link">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [csv, setCsv] = useState("");
   const linkedKeys = new Set(links.filter(l => l.active).map(l => l.rateKey));

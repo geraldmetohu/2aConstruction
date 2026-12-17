@@ -128,7 +128,9 @@ await (async () => {
   assert.ok(p.matchScore('MDF 18 mm 2.44 × 1.22 m', 'General Purpose MDF Sheet - 18 x 1220 x 2440mm') >= 0.6, '18 mm = 18mm, 2.44 m = 2440mm');
   const f = [{ score: 0.6, packPrice: 3.6, packGuess: 3, packSure: true, id: 'a' }, { score: 0.9, packPrice: 9, packGuess: 1, packSure: true, id: 'b' }, { score: 0.95, packPrice: 50, packGuess: 1, packSure: true, id: 'c' }, { score: 0.99, packPrice: 1, packGuess: 1, packSure: false, id: 'd' }];
   assert.equal(p.bestGoodMatch(f, 1.0, 'm').id, 'a', 'price-sane, pack read (ex VAT)'); assert.equal(p.bestGoodMatch(f, 7.5, 'm').id, 'b'); assert.equal(p.bestGoodMatch([f[3]], 1, 'm'), null, 'per-metre needs the length read');
-  assert.equal(p.bestGoodMatch([f[3]], 0.9, 'each').id, 'd', 'each: one product = one item'); assert.equal(p.whyNotGood([f[2]], 1, 'each'), 'PRICE'); assert.equal(p.whyNotGood([{ score: 0.2, packPrice: 1, packGuess: 1, packSure: true }], 1), 'NAME');
+  assert.equal(p.bestGoodMatch([f[3]], 0.9, 'each').id, 'd', 'each: one product = one item');
+  const far = [{ score: 0.8, packPrice: 12, packGuess: 1, packSure: true, id: 'e' }];
+  assert.equal(p.bestGoodMatch(far, 3, 'each'), null, 'checked price: 3.3 × is too far'); assert.equal(p.bestGoodMatch(far, 3, 'each', 0.5, true).id, 'e', 'estimated price: a strong name match wins'); assert.equal(p.whyNotGood([f[2]], 1, 'each'), 'PRICE'); assert.equal(p.whyNotGood([{ score: 0.2, packPrice: 1, packGuess: 1, packSure: true }], 1), 'NAME');
   passed++; console.log('ok - bulk linking: merchants by material, sizes as merchants write them, only clear matches linked');
 }
 

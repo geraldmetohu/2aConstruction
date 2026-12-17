@@ -269,7 +269,10 @@ export async function acceptGoodMatches(preview: boolean) {
     const linked = new Set((await listLinks(db, true)).map(l => l.rateKey));
     const byKey = new Map<string, Awaited<ReturnType<typeof listSuggestions>>>();
     for (const s of await listSuggestions(db)) if (!linked.has(s.rateKey) && rates.materials[s.rateKey]) byKey.set(s.rateKey, [...(byKey.get(s.rateKey) ?? []), s]);
-    const picks = [...byKey].map(([k, list]) => bestGoodMatch(list, rates.materials[k].price, rates.materials[k].unit)).filter((x): x is NonNullable<typeof x> => !!x);
+    // Prices you've typed yourself count as checked; the rate book's own estimates don't.
+    const ov = (await latestRateSet(db).catch(() => null))?.overrides as { materials?: Record<string, unknown> } | undefined;
+    const edited = new Set(Object.keys(ov?.materials ?? {}));
+    const picks = [...byKey].map(([k, list]) => bestGoodMatch(list, rates.materials[k].price, rates.materials[k].unit, 0.5, rates.materials[k].confirmed === false && !edited.has(k))).filter((x): x is NonNullable<typeof x> => !!x);
     const why = { NAME: 0, PACK: 0, PRICE: 0, NO_PRICE: 0 };
     const picked = new Set(picks.map(p => p.rateKey));
     for (const [k, list] of byKey) if (!picked.has(k)) why[whyNotGood(list, rates.materials[k].price, rates.materials[k].unit)]++;

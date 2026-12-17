@@ -162,14 +162,17 @@ const SINGLE_UNITS = new Set(["each", "sheet", "bag", "roll", "tin", "box", "pac
  * pack size read from its name (or one product = one of ours for "each", "sheet", "bag"… units), and a price per our
  * unit within 0.4–2.5 × our price (ex VAT). Highest score, then cheapest. `why` says what stopped the others.
  */
-export function bestGoodMatch<T extends { score: number; packPrice: number | null; packGuess: number; packSure: boolean; supplier?: string }>(found: T[], ourPrice: number, unit = "each", minScore = 0.5): T | null {
-  return goodMatches(found, ourPrice, unit, minScore)[0] ?? null;
+export function bestGoodMatch<T extends { score: number; packPrice: number | null; packGuess: number; packSure: boolean; supplier?: string }>(found: T[], ourPrice: number, unit = "each", minScore = 0.5, estimated = false): T | null {
+  return goodMatches(found, ourPrice, unit, minScore, estimated)[0] ?? null;
 }
-export function goodMatches<T extends { score: number; packPrice: number | null; packGuess: number; packSure: boolean; supplier?: string }>(found: T[], ourPrice: number, unit = "each", minScore = 0.5) {
+/** `estimated`: our price is only an estimate (never checked), so a close name match is trusted over it – the merchant
+ *  price may be 0.2–5 × ours when the name matches well (score ≥ 0.65); otherwise 0.4–2.5 ×. */
+export function goodMatches<T extends { score: number; packPrice: number | null; packGuess: number; packSure: boolean; supplier?: string }>(found: T[], ourPrice: number, unit = "each", minScore = 0.5, estimated = false) {
   const single = SINGLE_UNITS.has(unit.toLowerCase());
   const pack = (f: T) => (f.packSure && f.packGuess > 0 ? f.packGuess : single ? 1 : 0);
   const exVat = (f: T) => (f.packPrice ?? 0) / (f.supplier === "SELCO" ? 1 : 1.2);
-  const ok = found.filter(f => f.score >= minScore && f.packPrice && f.packPrice > 0 && pack(f) > 0 && (ourPrice <= 0 || (exVat(f) / pack(f) >= ourPrice * 0.4 && exVat(f) / pack(f) <= ourPrice * 2.5)));
+  const inRange = (f: T) => { if (ourPrice <= 0) return true; const r = exVat(f) / pack(f) / ourPrice; return (r >= 0.4 && r <= 2.5) || (estimated && f.score >= 0.65 && r >= 0.2 && r <= 5); };
+  const ok = found.filter(f => f.score >= minScore && f.packPrice && f.packPrice > 0 && pack(f) > 0 && inRange(f));
   ok.sort((a, b) => b.score - a.score || exVat(a) / pack(a) - exVat(b) / pack(b));
   return ok.map(f => ({ ...f, packGuess: pack(f) }));
 }

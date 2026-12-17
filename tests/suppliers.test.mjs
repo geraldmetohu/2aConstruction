@@ -123,6 +123,9 @@ await (async () => {
   assert.ok(!p.autoLinkable({ score: 0.8, packPrice: 42, packGuess: 1, packSure: true }, 1.08), 'price far off: ask');
   assert.ok(!p.autoLinkable({ score: 0.6, packPrice: 4.2, packGuess: 3.6, packSure: true }, 1.08), 'weak name match: ask');
   assert.ok(!p.autoLinkable({ score: 0.9, packPrice: 4.2, packGuess: 1, packSure: false }, 1.08), 'pack size not read: ask');
+  assert.ok(!p.merchantsFor('acc_antique_brass_1_gang_2_way_switch', 'switch').includes('SCREWFIX'), 'Screwfix blocks robots – never searched');
+  const f = [{ score: 0.6, packPrice: 3.6, packGuess: 3, packSure: true, id: 'a' }, { score: 0.9, packPrice: 9, packGuess: 1, packSure: true, id: 'b' }, { score: 0.95, packPrice: 50, packGuess: 1, packSure: true, id: 'c' }, { score: 0.99, packPrice: 1, packGuess: 1, packSure: false, id: 'd' }];
+  assert.equal(p.bestGoodMatch(f, 1.1).id, 'a', 'price-sane, pack read'); assert.equal(p.bestGoodMatch(f, 8).id, 'b'); assert.equal(p.bestGoodMatch([f[3]], 1), null);
   passed++; console.log('ok - bulk linking: merchants by material, sizes as merchants write them, only clear matches linked');
 }
 

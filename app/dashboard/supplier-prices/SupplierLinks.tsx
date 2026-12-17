@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, ChevronDown, CircleCheck, CircleX, ExternalLink, FileUp, Pencil, RefreshCw, Search, Sparkles } from "lucide-react";
-import { importPriceList, findNow, refreshNow, updateStep, saveSupplierLink, acceptSuggestion, saveMaterialPrice, startPriceRun, priceRunStatus, linkAllStep } from "./actions";
+import { importPriceList, findNow, refreshNow, updateStep, saveSupplierLink, acceptSuggestion, saveMaterialPrice, startPriceRun, priceRunStatus, linkAllStep, acceptGoodMatches } from "./actions";
 import { SUPPLIER_IDS, searchTerms, searchUrl, supplierName, type SupplierId } from "@/app/lib/takeoff/supplier-parse";
 import { MATERIAL_CATEGORIES, categoryOrder } from "@/app/lib/takeoff/material-categories";
 
@@ -21,7 +21,7 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [filter, setFilter] = useState<"all" | "edited" | "linked" | "unlinked" | "found" | "allowance">("all");
-  const [busy, setBusy] = useState<"" | "check" | "month" | "import" | "link">("");
+  const [busy, setBusy] = useState<"" | "check" | "month" | "import" | "link" | "accept">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [csv, setCsv] = useState("");
   const linkedKeys = new Set(links.filter(l => l.active).map(l => l.rateKey));
@@ -83,6 +83,17 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
   }
   const linkStopRef = useMemo(() => ({ current: false }), []);
   useEffect(() => { linkStopRef.current = linkStop; }, [linkStop, linkStopRef]);
+  // Accept the good matches in one go (pack size read, close name, sensible price); the rest stay under "Found".
+  async function acceptGood() {
+    setBusy("accept"); setMsg(null);
+    const p = await acceptGoodMatches(true);
+    if (!p.ok) { setMsg({ ok: false, text: p.message }); setBusy(""); return; }
+    if (!p.count) { setMsg({ ok: true, text: `No clear matches to accept – ${p.waiting} found products need checking one by one (filter “Found”).` }); setBusy(""); return; }
+    if (!window.confirm(`Link ${p.count} of the ${p.waiting} materials with a product found? Each gets its best match (pack size read from the product name, price close to yours). The others stay under “Found” for you to check.`)) { setBusy(""); return; }
+    const r = await acceptGoodMatches(false);
+    setMsg(r.ok ? { ok: true, text: `${r.count} linked. ${r.waiting} still to check under “Found”.` } : { ok: false, text: r.message });
+    setBusy(""); router.refresh();
+  }
   async function updateAll() {
     if (bg === false) return month();
     setBusy("month"); setMsg(null);
@@ -139,6 +150,7 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
           </div>
           <div className="flex flex-wrap gap-2">
             <button disabled={!storage || !!busy || !linked} onClick={check} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40"><RefreshCw className={`h-4 w-4 ${busy === "check" ? "animate-spin" : ""}`} />{busy === "check" ? "Checking…" : "Check linked prices"}</button>
+            <button disabled={!storage || !!busy} onClick={acceptGood} title="Link every material whose found product is a clear match" className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40"><CircleCheck className="h-4 w-4" />{busy === "accept" ? "Linking…" : "Accept good matches"}</button>
             {busy === "link" ? <button onClick={() => setLinkStop(true)} className="inline-flex items-center gap-2 rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-700">Stop finding</button>
               : <button disabled={!storage || !!busy || run?.status === "RUNNING"} onClick={linkAll} title="Look up every material without a live price and link the clear matches" className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold disabled:opacity-40"><Search className="h-4 w-4" />Find & link everything</button>}
             <button disabled={!storage || !!busy || run?.status === "RUNNING"} onClick={updateAll} className="inline-flex items-center gap-2 rounded-full bg-neutral-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"><CalendarClock className={`h-4 w-4 ${busy === "month" ? "animate-pulse" : ""}`} />{busy === "month" ? "Updating prices…" : "Update prices now"}</button>

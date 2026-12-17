@@ -135,16 +135,28 @@ export const searchTerms = (name: string) => name.replace(/\([^)]*\)/g, " ").rep
  * the steel stockholder; electrical at CEF / Toolstation / Screwfix; plumbing at City Plumbing; roofing at JJ Roofing…
  */
 export function merchantsFor(key: string, name: string): SupplierId[] {
+  // Screwfix doesn't allow automatic reading (robots.txt), so it is never searched; B&Q, MKM and Wickes back up the rest.
   const k = key.toLowerCase(), n = name.toLowerCase();
   if (/^(ub_|uc_|pfc_|shs_|rhs_|chs_|angle_|flat_bar_|flatbar_|plate_\d|beam_|column_weld|holding_down|flitch_plate|steel_)/.test(k)) return ["FH_BRUNDLE"];
-  if (/^(lead_|rf_|rooftile_|roofwin_|flat_|slate_|tile_concrete|tile_clay|ridge|dry_|eaves|batten|breather|roof_window|grp_|epdm|felt)/.test(k) || /\b(lead|slate|ridge|roof)\b/.test(n)) return ["JJ_ROOFING", "SELCO", "BUILDER_DEPOT", "TRAVIS_PERKINS"];
-  if (/^(acc_|elmisc_|te_|te3c_|dist_|light_|contain_|swa_|mcb|rcbo|rcd|cu_|cable|socket|switch|downlight|elec_|meter_|mf_junction|earth_rod|outdoor_socket|smoke_alarm)/.test(k)) return ["CEF", "TOOLSTATION", "SCREWFIX"];
-  if (/^(fit_|valve_|trap_|waste_|soil_|ug_|mdpe_|radval_|rad_k|towelrail_|designer_rad|heat_|pipe_|elbow|tee_|boiler|cylinder|radiator|flue_|condensate|magnetic|inhibitor|isolating)/.test(k)) return ["CITY_PLUMBING", "TOOLSTATION", "SCREWFIX", "SELCO"];
-  if (/^(sanit_|basin|wc_|bath|shower|tap_)/.test(k)) return ["VICTORIAN_PLUMBING", "CITY_PLUMBING", "TOOLSTATION"];
-  if (/^(tile_|tiling_|trim_|wall_tile|floor_tile|grout|tile_adhesive)/.test(k)) return ["TOPPS_TILES", "TOOLSTATION", "SELCO"];
-  if (/^(screw_|fixing_|nail_|adh_|connector_|bolt_|threaded_rod|iron_|hinge|handle|deco_|paint_)/.test(k)) return ["TOOLSTATION", "SCREWFIX", "SELCO"];
-  if (/^(idoor_|firedoor_|door_|win_|extdoor_|exdoor_|window_)/.test(k)) return ["WICKES", "SELCO", "TRAVIS_PERKINS", "JEWSON"];
-  return ["SELCO", "BUILDER_DEPOT", "TRAVIS_PERKINS", "JEWSON", "TOOLSTATION"];
+  if (/^(lead_|rf_|rooftile_|roofwin_|flat_|slate_|tile_concrete|tile_clay|ridge|dry_|eaves|batten|breather|roof_window|grp_|epdm|felt)/.test(k) || /\b(lead|slate|ridge|roof)\b/.test(n)) return ["JJ_ROOFING", "SELCO", "BUILDER_DEPOT", "MKM", "TRAVIS_PERKINS"];
+  if (/^(acc_|elmisc_|te_|te3c_|dist_|light_|contain_|swa_|mcb|rcbo|rcd|cu_|cable|socket|switch|downlight|elec_|meter_|mf_junction|earth_rod|outdoor_socket|smoke_alarm)/.test(k)) return ["CEF", "TOOLSTATION", "B_AND_Q", "SELCO"];
+  if (/^(fit_|valve_|trap_|waste_|soil_|ug_|mdpe_|radval_|rad_k|towelrail_|designer_rad|heat_|pipe_|elbow|tee_|boiler|cylinder|radiator|flue_|condensate|magnetic|inhibitor|isolating)/.test(k)) return ["CITY_PLUMBING", "TOOLSTATION", "SELCO", "B_AND_Q", "BUILDER_DEPOT"];
+  if (/^(sanit_|basin|wc_|bath|shower|tap_)/.test(k)) return ["VICTORIAN_PLUMBING", "CITY_PLUMBING", "TOOLSTATION", "B_AND_Q"];
+  if (/^(tile_|tiling_|trim_|wall_tile|floor_tile|grout|tile_adhesive)/.test(k)) return ["TOPPS_TILES", "TOOLSTATION", "SELCO", "B_AND_Q"];
+  if (/^(screw_|fixing_|nail_|adh_|connector_|bolt_|threaded_rod|iron_|hinge|handle|deco_|paint_)/.test(k)) return ["TOOLSTATION", "SELCO", "B_AND_Q", "WICKES"];
+  if (/^(idoor_|firedoor_|door_|win_|extdoor_|exdoor_|window_)/.test(k)) return ["WICKES", "SELCO", "B_AND_Q", "TRAVIS_PERKINS", "JEWSON"];
+  if (/^(kit_|kitpart_|floor_|land_|fence|drainage_)/.test(k)) return ["WICKES", "B_AND_Q", "SELCO", "TOOLSTATION", "BUILDER_DEPOT"];
+  return ["SELCO", "BUILDER_DEPOT", "MKM", "TRAVIS_PERKINS", "JEWSON", "TOOLSTATION", "B_AND_Q"];
+}
+
+/**
+ * The best found product for a material, if it's a good enough match to accept in bulk: pack size read from its
+ * name, a reasonable name match, and a price per our unit within 0.4–2.5 × our price. Highest score, then cheapest.
+ */
+export function bestGoodMatch<T extends { score: number; packPrice: number | null; packGuess: number; packSure: boolean }>(found: T[], ourPrice: number, minScore = 0.55): T | null {
+  const ok = found.filter(f => f.score >= minScore && f.packSure && f.packPrice && f.packPrice > 0 && f.packGuess > 0 && (ourPrice <= 0 || (f.packPrice / f.packGuess >= ourPrice * 0.4 && f.packPrice / f.packGuess <= ourPrice * 2.5)));
+  ok.sort((a, b) => b.score - a.score || (a.packPrice! / a.packGuess) - (b.packPrice! / b.packGuess));
+  return ok[0] ?? null;
 }
 
 /**

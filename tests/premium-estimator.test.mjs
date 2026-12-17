@@ -82,16 +82,15 @@ test('checkout action refuses without reaching the payment service', async () =>
   for (const raw of ['{}', 'x'.repeat(65000)]) { const r = await startPremiumCheckout(raw, randomUUID(), '1'); assert.equal(r.ok, false); assert.match(r.message, /no longer offered/); }
   assert.equal(calls, 0);
 });
-test('webhook verifies raw Stripe signatures and returns retryable errors', async t => {
-  const old = process.env.STRIPE_PREMIUM_WEBHOOK_SECRET; const secret = 'whsec_synthetic_fixture_only'; process.env.STRIPE_PREMIUM_WEBHOOK_SECRET = secret;
-  t.after(() => { if (old === undefined) delete process.env.STRIPE_PREMIUM_WEBHOOK_SECRET; else process.env.STRIPE_PREMIUM_WEBHOOK_SECRET = old; });
-  const stripe = new Stripe('sk_test_synthetic_fixture_only'); let received = 0; let fail = false;
-  const route = typescriptLoader({ '@/app/lib/premium/server': { stripeClient: () => stripe, premiumService: () => ({ fulfill: async () => { received++; if (fail) throw new Error('Temporary failure'); } }) } })('app/api/premium/webhook/route.ts');
+test('premium payments are switched off: the webhook answers 410 Gone and processes nothing', async () => {
+  let received = 0;
+  const route = typescriptLoader({ '@/app/lib/premium/server': { premiumService: () => ({ fulfill: async () => { received++; } }) } })('app/api/premium/webhook/route.ts');
   const payload = JSON.stringify({ id: 'evt_fixture', type: 'checkout.session.completed', data: { object: {} } });
-  assert.equal((await route.POST(new Request('https://example.invalid', { method: 'POST', body: payload }))).status, 400); assert.equal(received, 0);
-  const signed = () => new Request('https://example.invalid', { method: 'POST', body: payload, headers: { 'stripe-signature': stripe.webhooks.generateTestHeaderString({ payload, secret }) } });
-  assert.equal((await route.POST(signed())).status, 200); assert.equal(received, 1);
-  fail = true; assert.equal((await route.POST(signed())).status, 500);
+  for (const headers of [{}, { 'stripe-signature': 't=1,v1=fixture' }]) {
+    const res = await route.POST(new Request('https://example.invalid', { method: 'POST', body: payload, headers }));
+    assert.equal(res.status, 410);
+  }
+  assert.equal(received, 0);
 });
 
 test('real Prisma checkout and fulfillment preserve all pre-existing tables', { timeout: 120000 }, async t => {

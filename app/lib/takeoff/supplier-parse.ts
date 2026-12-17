@@ -112,7 +112,8 @@ export function productLinks(html: string, supplier: SupplierId, base: string, m
 // ---------------------------------------------------------------- Matching
 
 const STOP = new Set(["the", "and", "with", "for", "per", "of", "x", "mm", "m", "kg", "pack", "each", "inc", "incl", "to", "in", "a", "–", "-", "&"]);
-const words = (s: string) => s.toLowerCase().replace(/[×]/g, " x ").replace(/[^a-z0-9. ]+/g, " ").split(/\s+/).filter(w => w && !STOP.has(w));
+// "18mm", "2440mm", "3.6m", "25kg" count as the number itself, so "18 mm" and "18mm" match.
+const words = (s: string) => s.toLowerCase().replace(/[×]/g, " x ").replace(/[^a-z0-9. ]+/g, " ").split(/\s+/).map(w => w.replace(/^(\d+(?:\.\d+)?)(mm|m|kg|l|ltr|w|a)$/, "$1").replace(/\.$/, "")).filter(w => w && !STOP.has(w));
 const numbers = (s: string) => new Set((s.replace(/,/g, "").match(/\d+(?:\.\d+)?/g) ?? []).map(Number).filter(n => n > 0));
 
 /** How well a merchant product name matches our material (0–1): shared words, plus sizes / numbers that agree. */
@@ -128,7 +129,11 @@ export function matchScore(ours: string, theirs: string): number {
 
 /** Search words for a material: drop pack descriptions and brackets; sizes the way merchants write them ("47 x 100mm"). */
 export const searchTerms = (name: string) => name.replace(/\([^)]*\)/g, " ").replace(/\b(supplied|fitted|allowance|client|per|set|pack|with brackets|standard price)\b/gi, " ")
-  .replace(/[–—]/g, " ").replace(/\s*×\s*/g, " x ").replace(/(?<!x )\b(\d+(?:\.\d+)?) x (\d+(?:\.\d+)?)\b(?! x)(?!\s*mm)/g, "$1 x $2mm").replace(/\s+/g, " ").trim().slice(0, 80);
+  .replace(/[–—]/g, " ").replace(/\s*×\s*/g, " x ")
+  // sheet sizes in metres the way merchants list them: "2.44 x 1.22 m" → "2440 x 1220mm"
+  .replace(/\b(\d\.\d{1,3}) x (\d\.\d{1,3})\s*m\b/g, (_, a, b) => `${Math.round(Number(a) * 1000)} x ${Math.round(Number(b) * 1000)}mm`)
+  .replace(/\b(\d+(?:\.\d+)?) (mm|kg)\b/g, "$1$2")
+  .replace(/(?<!x )\b(\d+(?:\.\d+)?) x (\d+(?:\.\d+)?)\b(?! x)(?!\s*mm)(?!mm)/g, "$1 x $2mm").replace(/\s+/g, " ").trim().slice(0, 80);
 
 /**
  * Which merchants to look in for a material, best first, from what it is (its key and name). Structural steel only at

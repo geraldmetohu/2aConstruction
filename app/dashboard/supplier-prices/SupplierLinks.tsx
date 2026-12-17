@@ -88,10 +88,11 @@ export function SupplierLinks({ storage, allMerchants, materials, links, observa
     setBusy("accept"); setMsg(null);
     const p = await acceptGoodMatches(true);
     if (!p.ok) { setMsg({ ok: false, text: p.message }); setBusy(""); return; }
-    if (!p.count) { setMsg({ ok: true, text: `No clear matches to accept – ${p.waiting} found products need checking one by one (filter “Found”).` }); setBusy(""); return; }
+    const whyText = `Not accepted: ${p.why.NAME} name too different, ${p.why.PRICE} price far from yours (check your price or the product), ${p.why.PACK} pack size not in the product name, ${p.why.NO_PRICE} no price on the page.`;
+    if (!p.count) { setMsg({ ok: true, text: `No clear matches to accept – ${p.waiting} found products need checking one by one (filter “Found”). ${whyText}` }); setBusy(""); return; }
     if (!window.confirm(`Link ${p.count} of the ${p.waiting} materials with a product found? Each gets its best match (pack size read from the product name, price close to yours). The others stay under “Found” for you to check.`)) { setBusy(""); return; }
     const r = await acceptGoodMatches(false);
-    setMsg(r.ok ? { ok: true, text: `${r.count} linked. ${r.waiting} still to check under “Found”.` } : { ok: false, text: r.message });
+    setMsg(r.ok ? { ok: true, text: `${r.count} linked. ${r.waiting} still to check under “Found”. ${whyText}` } : { ok: false, text: r.message });
     setBusy(""); router.refresh();
   }
   async function updateAll() {

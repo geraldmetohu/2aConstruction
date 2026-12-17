@@ -154,14 +154,32 @@ export function merchantsFor(key: string, name: string): SupplierId[] {
   return ["SELCO", "BUILDER_DEPOT", "MKM", "TRAVIS_PERKINS", "JEWSON", "TOOLSTATION", "B_AND_Q"];
 }
 
+/** Units where one product is one of ours unless its name says otherwise (a sheet, a bag, a box…). */
+const SINGLE_UNITS = new Set(["each", "sheet", "bag", "roll", "tin", "box", "pack", "set", "kit", "pair", "tub", "drum", "item", "length", "pallet", "skip", "load", "week", "day"]);
+
 /**
- * The best found product for a material, if it's a good enough match to accept in bulk: pack size read from its
- * name, a reasonable name match, and a price per our unit within 0.4–2.5 × our price. Highest score, then cheapest.
+ * The best found product for a material, if it's a good enough match to accept in bulk: a reasonable name match, the
+ * pack size read from its name (or one product = one of ours for "each", "sheet", "bag"… units), and a price per our
+ * unit within 0.4–2.5 × our price (ex VAT). Highest score, then cheapest. `why` says what stopped the others.
  */
-export function bestGoodMatch<T extends { score: number; packPrice: number | null; packGuess: number; packSure: boolean }>(found: T[], ourPrice: number, minScore = 0.55): T | null {
-  const ok = found.filter(f => f.score >= minScore && f.packSure && f.packPrice && f.packPrice > 0 && f.packGuess > 0 && (ourPrice <= 0 || (f.packPrice / f.packGuess >= ourPrice * 0.4 && f.packPrice / f.packGuess <= ourPrice * 2.5)));
-  ok.sort((a, b) => b.score - a.score || (a.packPrice! / a.packGuess) - (b.packPrice! / b.packGuess));
-  return ok[0] ?? null;
+export function bestGoodMatch<T extends { score: number; packPrice: number | null; packGuess: number; packSure: boolean; supplier?: string }>(found: T[], ourPrice: number, unit = "each", minScore = 0.5): T | null {
+  return goodMatches(found, ourPrice, unit, minScore)[0] ?? null;
+}
+export function goodMatches<T extends { score: number; packPrice: number | null; packGuess: number; packSure: boolean; supplier?: string }>(found: T[], ourPrice: number, unit = "each", minScore = 0.5) {
+  const single = SINGLE_UNITS.has(unit.toLowerCase());
+  const pack = (f: T) => (f.packSure && f.packGuess > 0 ? f.packGuess : single ? 1 : 0);
+  const exVat = (f: T) => (f.packPrice ?? 0) / (f.supplier === "SELCO" ? 1 : 1.2);
+  const ok = found.filter(f => f.score >= minScore && f.packPrice && f.packPrice > 0 && pack(f) > 0 && (ourPrice <= 0 || (exVat(f) / pack(f) >= ourPrice * 0.4 && exVat(f) / pack(f) <= ourPrice * 2.5)));
+  ok.sort((a, b) => b.score - a.score || exVat(a) / pack(a) - exVat(b) / pack(b));
+  return ok.map(f => ({ ...f, packGuess: pack(f) }));
+}
+/** Why a material's found products weren't accepted in bulk: the first rule they all fail. */
+export function whyNotGood(found: { score: number; packPrice: number | null; packGuess: number; packSure: boolean; supplier?: string }[], ourPrice: number, unit = "each", minScore = 0.5): "NAME" | "PACK" | "PRICE" | "NO_PRICE" {
+  if (!found.some(f => f.packPrice && f.packPrice > 0)) return "NO_PRICE";
+  if (!found.some(f => f.score >= minScore)) return "NAME";
+  const single = SINGLE_UNITS.has(unit.toLowerCase());
+  if (!found.some(f => f.score >= minScore && ((f.packSure && f.packGuess > 0) || single))) return "PACK";
+  return "PRICE";
 }
 
 /**

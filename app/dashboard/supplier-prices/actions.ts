@@ -8,7 +8,7 @@ import { companyRates } from "@/app/lib/takeoff/prices.server";
 import { priceSourceOf } from "@/app/lib/takeoff/price-sources";
 import { countLinksDue, latestRateSet, saveRateSet, listSuggestions, prismaDb, recordObservation, storageReady, suggestionsReady, upsertLink, listLinks, StoreError, type SupplierCode } from "@/app/lib/takeoff/store";
 import { findAndLink, findProduct, monthlyPriceRun, refreshSupplierPrices } from "@/app/lib/takeoff/supplier.server";
-import { bestGoodMatch } from "@/app/lib/takeoff/supplier-parse";
+import { bestGoodMatch, whyNotGood } from "@/app/lib/takeoff/supplier-parse";
 import { SUPPLIER_IDS, supplierHome, supplierName, validSupplierUrl, type SupplierId } from "@/app/lib/takeoff/supplier-parse";
 import { latestRun, priceRunsReady, runPercent, startRun, type PriceRun } from "@/app/lib/takeoff/price-run";
 import { driveRunLater } from "@/app/lib/takeoff/price-run.server";
@@ -237,7 +237,8 @@ export async function linkAllStep(after: string) {
     const { rates } = await companyRates();
     const linked = new Set((await listLinks(db, true)).map(l => l.rateKey));
     // Materials already found (waiting for you to confirm) aren't searched again – only the ones not found yet.
-    const found = new Set((await listSuggestions(db)).map(x => x.rateKey));
+    // (A material whose only finds were poor name matches is searched again with the newer search words.)
+    const found = new Set((await listSuggestions(db)).filter(x => x.score >= 0.5).map(x => x.rateKey));
     const todo = Object.keys(rates.materials).filter(k => priceSourceOf(k) === "PRODUCT" && !linked.has(k) && !found.has(k)).sort();
     const queue = todo.filter(k => k > after), t0 = Date.now();
     let last = after, linkedNow = 0, toConfirm = 0, notFound = 0;
@@ -268,8 +269,11 @@ export async function acceptGoodMatches(preview: boolean) {
     const linked = new Set((await listLinks(db, true)).map(l => l.rateKey));
     const byKey = new Map<string, Awaited<ReturnType<typeof listSuggestions>>>();
     for (const s of await listSuggestions(db)) if (!linked.has(s.rateKey) && rates.materials[s.rateKey]) byKey.set(s.rateKey, [...(byKey.get(s.rateKey) ?? []), s]);
-    const picks = [...byKey].map(([k, list]) => bestGoodMatch(list, rates.materials[k].price)).filter((x): x is NonNullable<typeof x> => !!x);
-    if (preview) return { ok: true as const, count: picks.length, waiting: byKey.size };
+    const picks = [...byKey].map(([k, list]) => bestGoodMatch(list, rates.materials[k].price, rates.materials[k].unit)).filter((x): x is NonNullable<typeof x> => !!x);
+    const why = { NAME: 0, PACK: 0, PRICE: 0, NO_PRICE: 0 };
+    const picked = new Set(picks.map(p => p.rateKey));
+    for (const [k, list] of byKey) if (!picked.has(k)) why[whyNotGood(list, rates.materials[k].price, rates.materials[k].unit)]++;
+    if (preview) return { ok: true as const, count: picks.length, waiting: byKey.size, why };
     let n = 0;
     for (const s of picks) {
       await upsertLink(db, { rateKey: s.rateKey, supplier: s.supplier, url: s.url, packQuantity: s.packGuess, vatIncluded: true, active: true }, actor);
@@ -277,6 +281,6 @@ export async function acceptGoodMatches(preview: boolean) {
       n++;
     }
     done();
-    return { ok: true as const, count: n, waiting: byKey.size - n };
+    return { ok: true as const, count: n, waiting: byKey.size - n, why };
   } catch (e) { return { ok: false as const, message: msg(e) }; }
 }

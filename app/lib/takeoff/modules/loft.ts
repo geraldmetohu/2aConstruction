@@ -25,6 +25,7 @@ export const loftTypeOptions: [string, string][] = [
   ["MANSARD", "Rear mansard"], ["VELUX", "Roof-light conversion (roof kept, Velux windows)"],
 ];
 const WINDOW_KEYS: Record<string, string> = { UPVC: "window_upvc", ALU: "window_alu", TIMBER: "window_timber", TIMBER_SASH: "window_timber_sash" };
+const JULIET_DOORS: Record<string, string> = { UPVC: "french_upvc", ALU: "french_alu", TIMBER: "french_timber", TIMBER_SASH: "french_timber" };
 const WINDOW_WORDS: Record<string, string> = { UPVC: "uPVC", ALU: "aluminium", TIMBER: "timber casement", TIMBER_SASH: "timber sash" };
 const timberOptions = Object.entries(timberSizes).map(([k, t]) => [k, t.label] as [string, string]);
 const beamOptions = Object.entries(beamSizes).map(([k, b]) => [k, b.label] as [string, string]);
@@ -118,7 +119,9 @@ export const loftPackage: WorkPackage = {
     { key: "flatWindows", label: "Flat roof windows", type: "int", default: 0, min: 0, max: 10, public: true, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "rearWindows", label: "Dormer windows", type: "int", default: 2, min: 0, max: 6, public: true, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "windowType", label: "Dormer window type", type: "select", default: "UPVC", options: [["UPVC", "uPVC"], ["ALU", "Aluminium"], ["TIMBER", "Timber casement (heritage)"], ["TIMBER_SASH", "Timber sash"]], group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
-    { key: "juliet", label: "Juliet balcony", type: "boolean", default: false, public: true, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
+    { key: "juliet", label: "Juliet balcony (French doors + glass balustrade)", type: "boolean", default: false, public: true, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
+    { key: "julietWidth", label: "Juliet door width", type: "number", unit: "m", default: 1.5, min: 0.9, max: 2.4, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }, { key: "juliet", is: true }],
+      hint: "The French doors behind the balustrade – same material as the dormer windows" },
     { key: "cladding", label: "Dormer cladding", type: "select", default: "TILE", public: true, clientChoice: true, options: claddingOptions, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "renderSystem", label: "Render", type: "select", default: "SILICONE", options: newRenderOptions, clientChoice: true, group: "Dormer & windows", when: [{ any: [{ key: "cladding", is: "RENDER" }, { key: "gableFinish", is: "RENDER" }] }] },
     { key: "dormerBrick", label: "Brick", type: "select", default: "facing_brick", clientChoice: true, options: brickOptions, group: "Dormer & windows", when: [{ any: [{ key: "cladding", is: "BRICK" }, { key: "gableFinish", is: "BRICK" }] }] },
@@ -498,12 +501,18 @@ export function buildLoft(ctx: Ctx, v: Values) {
     }
     const wt = str(v, "windowType"), windowKey = WINDOW_KEYS[wt] ?? "window_upvc";
     fitWindows(ctx, S, rearWindows + oWin, windowKey, `dormer windows${oWin ? ` (incl. ${oWin} outrigger)` : ""}`);
-    if (bool(v, "juliet")) { ctx.material(S, "juliet_balcony", 1, "1 balcony"); ctx.labour(S, "window_fit", 1, "Juliet doors / balcony"); }
+    if (bool(v, "juliet")) {
+      // The French doors and the glass balustrade in front of them, fitted together.
+      const jw = qty2(num(v, "julietWidth") || 1.5), dk = JULIET_DOORS[wt] ?? "french_upvc";
+      ctx.material(S, dk, jw, `${fmt(jw)} m wide`, `${ctx.rates.materials[dk]?.name ?? "French doors"} – Juliet doors`);
+      ctx.material(S, "juliet_balcony", 1, "1 balcony");
+      ctx.labour(S, "juliet_door_fit", 1, `French doors ${fmt(jw)} m + Juliet balustrade`);
+    }
     // Cheeks on a party wall are masonry; only exposed cheeks are clad.
     const exposedCheeks = p.houseType === "TERRACED" ? 0 : p.houseType === "SEMI_OR_END" ? 1 : 2;
     const rearFace = mansard ? W * H / Math.sin(72 * Math.PI / 180) : W * H;
     const outrigger = oA > 0 ? Math.max(0, (oL + oW) * H - oWin * 1.44) : 0;
-    const clad = qty2(Math.max(0, rearFace - rearWindows * 1.44 - (bool(v, "juliet") ? 2.0 : 0)) + exposedCheeks * Math.max(0, g.flatRoofLength) * H + outrigger);
+    const clad = qty2(Math.max(0, rearFace - rearWindows * 1.44 - (bool(v, "juliet") ? qty2((num(v, "julietWidth") || 1.5) * 2.1) : 0)) + exposedCheeks * Math.max(0, g.flatRoofLength) * H + outrigger);
     const cladding = str(v, "cladding");
     let cladText = "";
     if (clad > 0) cladText = cladNewWall(ctx, S, clad, cladding, "dormer", { renderSystem: str(v, "renderSystem"), brick: str(v, "dormerBrick"),
@@ -524,7 +533,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     if (soak) leadwork(ctx, S, { label: "dormer cheeks", steps: qty2(soak * cheekRun), soakers: true });
     if (hung && dormerWindows) leadwork(ctx, S, { label: "dormer windows", heads: qty2(dormerWindows * 1.4), apron: qty2(dormerWindows * 1.4) });
     ctx.scope(`Leadwork round the dormer in Code 4 lead, dressed and clipped: an apron where the main roof meets the dormer (${fmt(W)} m) and ${soak ? `soakers under every course with stepped flashings down ${soak === 1 ? "the exposed cheek" : "both cheeks"} (${fmt(soak * cheekRun)} m)${soak < 2 ? ` and a cover flashing along the other cheek (${fmt(Math.max(0, g.flatRoofLength))} m)` : ""}` : `cover flashings along the dormer cheeks (${fmt(2 * Math.max(0, g.flatRoofLength))} m)`}${hung && dormerWindows ? `, with a lead head flashing and apron over and under each of the ${dormerWindows} dormer window${dormerWindows === 1 ? "" : "s"} in the tile-hung face` : ""}.`, S);
-    ctx.scope(windowsScope(ctx, frontWindows + flatWindows, rearWindows, windowKey, WINDOW_WORDS[wt] ?? "uPVC", bool(v, "juliet")), S);
+    ctx.scope(windowsScope(ctx, frontWindows + flatWindows, rearWindows, windowKey, WINDOW_WORDS[wt] ?? "uPVC", bool(v, "juliet"), num(v, "julietWidth") || 1.5, JULIET_DOORS[wt] ?? "french_upvc"), S);
     ctx.scope(`Clad the dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? "; new fascia, soffit and guttering" : ""}.`, S);
   }
 
@@ -752,7 +761,7 @@ function quoteSupply(ctx: Ctx, area = "Loft conversion") {
 }
 
 /** The windows sentence: who supplies and who fits the roof windows and the dormer windows. */
-function windowsScope(ctx: Ctx, roof: number, dormer: number, windowKey: string, type: string, juliet: boolean) {
+function windowsScope(ctx: Ctx, roof: number, dormer: number, windowKey: string, type: string, juliet: boolean, julietWidth = 1.5, julietKey = "french_upvc") {
   const sup = quoteSupply(ctx), parts: string[] = [], s = (n: number) => (n === 1 ? "" : "s");
   if (roof > 0) {
     const theirs = ["roof_window_uk08", "roof_window_pk08", "roof_window"].some(k => sup.client(k) || sup.ex(k)), fit = !sup.ex("labour:roof_window_fit");
@@ -760,10 +769,16 @@ function windowsScope(ctx: Ctx, roof: number, dormer: number, windowKey: string,
   }
   if (dormer > 0) {
     const ours = !sup.ex(windowKey) && !sup.client(windowKey), fit = !sup.ex("labour:window_fit");
-    parts.push(ours && fit ? `Supply and fit ${dormer} ${type} dormer window${s(dormer)}${juliet ? " and a Juliet balcony" : ""}.`
-      : fit ? `Fit ${dormer} dormer window${s(dormer)} supplied by you${juliet ? ", and a Juliet balcony" : ""}.`
+    parts.push(ours && fit ? `Supply and fit ${dormer} ${type} dormer window${s(dormer)}${juliet ? ` and ${type} French doors (about ${fmt(julietWidth)} m) with a glass Juliet balustrade` : ""}.`
+      : fit ? `Fit ${dormer} dormer window${s(dormer)} supplied by you${juliet ? ", and French doors with a Juliet balustrade" : ""}.`
       : ours ? `Supply ${dormer} ${type} dormer window${s(dormer)} (fitting not in this price).`
       : `The ${dormer} dormer window${s(dormer)} ${dormer === 1 ? "is" : "are"} not in this price – you choose the type (for example aluminium or timber) and we price ${dormer === 1 ? "it" : "them"} once chosen.`);
+  }
+  if (juliet && dormer === 0) {
+    const ours = !sup.ex(julietKey) && !sup.client(julietKey), fit = !sup.ex("labour:juliet_door_fit");
+    parts.push(ours && fit ? `Supply and fit ${type} French doors (about ${fmt(julietWidth)} m wide) with a glass Juliet balustrade.`
+      : fit ? `Fit French doors supplied by you (about ${fmt(julietWidth)} m wide) with a glass Juliet balustrade.`
+      : `The Juliet doors and balustrade are not in this price.`);
   }
   return parts.join(" ");
 }

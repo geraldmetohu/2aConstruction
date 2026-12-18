@@ -67,7 +67,7 @@ const skirtingOptions: [string, string][] = [
   ["skirting_ogee_219", "MDF Victorian ogee 219 mm"], ["skirting_pine_119", "Pine 119 mm"], ["skirting_oak_119", "Oak veneered 119 mm"], ["skirting_mr_119", "Moisture-resistant MDF 119 mm"],
 ];
 const tradeOptions: [string, string][] = [
-  ["GENERAL_BUILDER", "General builder"], ["LABOURER", "Labourer"], ["CARPENTER", "Carpenter"], ["BRICKLAYER", "Bricklayer"], ["PLASTERER", "Plasterer"],
+  ["GENERAL_BUILDER", "General builder"], ["LABOURER", "Labourer"], ["CARPENTER", "Carpenter"], ["BRICKLAYER", "Bricklayer"], ["PLASTERER", "Plasterer"], ["DRYLINER", "Dryliner"],
   ["ELECTRICIAN", "Electrician"], ["PLUMBER", "Plumber"], ["ROOFER", "Roofer"], ["TILER", "Tiler"], ["DECORATOR", "Decorator"], ["GROUNDWORKER", "Groundworker"],
   ["KITCHEN_FITTER", "Kitchen fitter"], ["RENDERER", "Renderer"], ["LANDSCAPER", "Landscaper"], ["CLEANER", "Cleaner"],
 ];

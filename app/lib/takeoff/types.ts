@@ -32,12 +32,12 @@ export const costKindLabels: Record<CostKind, string> = {
 
 export type Trade =
   | "GENERAL_BUILDER" | "LABOURER" | "GROUNDWORKER" | "BRICKLAYER" | "CARPENTER" | "ROOFER"
-  | "PLASTERER" | "ELECTRICIAN" | "PLUMBER" | "TILER" | "DECORATOR" | "KITCHEN_FITTER"
+  | "PLASTERER" | "DRYLINER" | "ELECTRICIAN" | "PLUMBER" | "TILER" | "DECORATOR" | "KITCHEN_FITTER"
   | "RENDERER" | "LANDSCAPER" | "CLEANER";
 
 /** Every trade in the order they are shown (filters, trade summaries, document grouping). */
 export const TRADES: Trade[] = [
-  "GENERAL_BUILDER", "LABOURER", "GROUNDWORKER", "BRICKLAYER", "CARPENTER", "ROOFER", "PLASTERER", "RENDERER",
+  "GENERAL_BUILDER", "LABOURER", "GROUNDWORKER", "BRICKLAYER", "CARPENTER", "ROOFER", "PLASTERER", "DRYLINER", "RENDERER",
   "ELECTRICIAN", "PLUMBER", "TILER", "DECORATOR", "KITCHEN_FITTER", "LANDSCAPER", "CLEANER",
 ];
 

@@ -177,7 +177,7 @@ export const quoteFormatOptions = [
   ["ITEMISED", "Itemised – every product and job priced"],
 ] as const;
 
-export const tradeKeys = ["GENERAL_BUILDER", "LABOURER", "GROUNDWORKER", "BRICKLAYER", "CARPENTER", "ROOFER", "PLASTERER", "RENDERER",
+export const tradeKeys = ["GENERAL_BUILDER", "LABOURER", "GROUNDWORKER", "BRICKLAYER", "CARPENTER", "ROOFER", "PLASTERER", "DRYLINER", "RENDERER",
   "ELECTRICIAN", "PLUMBER", "TILER", "DECORATOR", "KITCHEN_FITTER", "LANDSCAPER", "CLEANER"] as const;
 export const tradeSchema = z.enum(tradeKeys);
 

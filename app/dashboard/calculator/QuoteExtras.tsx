@@ -16,7 +16,7 @@ const blankWording: TakeoffInput["wording"] = { intro: "", rows: {}, lines: {}, 
 
 /** Room field groups and the trades that do them (to hide the rest when only some trades are priced). */
 export const roomGroupTrades: Record<string, Trade[]> = {
-  "Strip out": ["LABOURER", "GENERAL_BUILDER"], Plastering: ["PLASTERER"], Painting: ["DECORATOR"], "Floor & joinery": ["CARPENTER", "TILER"],
+  "Strip out": ["LABOURER", "GENERAL_BUILDER"], Plastering: ["PLASTERER", "DRYLINER"], Painting: ["DECORATOR"], "Floor & joinery": ["CARPENTER", "TILER"],
   "Electrics & heating": ["ELECTRICIAN", "PLUMBER"], "Doors & windows": ["CARPENTER"], Kitchen: ["KITCHEN_FITTER", "PLUMBER", "ELECTRICIAN", "TILER"],
   Bathroom: ["PLUMBER", "TILER", "ELECTRICIAN"], Plumbing: ["PLUMBER"],
   // Project sections that belong to one family of trades (sizes and structure always stay visible).

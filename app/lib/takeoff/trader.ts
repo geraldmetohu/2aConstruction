@@ -7,13 +7,13 @@ import type { Trade } from "./types";
 export const TRADER_SESSION = "signed-in-trader-account";
 
 /** The trades a person can pick (same names as the Team page). */
-export const TRADER_TRADES = ["General builder", "Labourer", "Groundworker", "Bricklayer", "Carpenter", "Roofer", "Plasterer", "Electrician", "Plumber",
+export const TRADER_TRADES = ["General builder", "Labourer", "Groundworker", "Bricklayer", "Carpenter", "Roofer", "Plasterer", "Dryliner", "Electrician", "Plumber",
   "Gas engineer", "Tiler", "Decorator", "Kitchen fitter", "Renderer", "Scaffolder", "Steel fabricator", "Landscaper", "Other"] as const;
 
 /** Programme trades each name covers (a gas engineer works the plumber's steps, a renderer the renderer's…). */
 const TRADE_KEYS: Record<string, Trade[]> = {
   "general builder": ["GENERAL_BUILDER"], labourer: ["LABOURER"], groundworker: ["GROUNDWORKER"], bricklayer: ["BRICKLAYER"], carpenter: ["CARPENTER"],
-  roofer: ["ROOFER"], plasterer: ["PLASTERER"], electrician: ["ELECTRICIAN"], plumber: ["PLUMBER"], "gas engineer": ["PLUMBER"], tiler: ["TILER"],
+  roofer: ["ROOFER"], plasterer: ["PLASTERER"], dryliner: ["DRYLINER"], electrician: ["ELECTRICIAN"], plumber: ["PLUMBER"], "gas engineer": ["PLUMBER"], tiler: ["TILER"],
   decorator: ["DECORATOR"], "kitchen fitter": ["KITCHEN_FITTER"], renderer: ["RENDERER"], landscaper: ["LANDSCAPER"],
 } as Record<string, Trade[]>;
 /** Programme trade keys for a person's trades (free text or picked); empty = show every step. */

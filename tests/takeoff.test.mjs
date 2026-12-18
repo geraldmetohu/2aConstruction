@@ -1782,4 +1782,18 @@ test('loft: trussed roof – props, trusses cut out, extra steel; conservation a
   assert.ok(tim.totals.net > base.totals.net);
 });
 
+test('loft: a Juliet balcony prices the French doors as well as the balustrade, in the window material', () => {
+  const opts = { property: { houseType: 'TERRACED', width: 5, length: 8 } };
+  const base = loft({ loftType: 'REAR_DORMER', rearWindows: 0 }, opts);
+  const j = loft({ loftType: 'REAR_DORMER', rearWindows: 0, juliet: true }, opts);
+  near(key(j, 'french_upvc').quantity, 1.5, 'default 1.5 m of uPVC French doors');
+  assert.ok(key(j, 'juliet_balcony') && key(j, 'labour:juliet_door_fit'));
+  const extra = j.totals.net - base.totals.net;
+  assert.ok(extra > 1500 && extra < 3500, `doors + balustrade + fitting is realistic (£${extra.toFixed(0)})`);
+  assert.ok(j.scope.some(x => /French doors/.test(x) && /Juliet/.test(x)), 'the scope says doors');
+  const t = loft({ loftType: 'REAR_DORMER', rearWindows: 0, juliet: true, julietWidth: 1.8, windowType: 'TIMBER' }, opts);
+  near(key(t, 'french_timber').quantity, 1.8); assert.ok(!t.lines.some(l => l.rateKey === 'french_upvc'));
+  assert.ok(key(loft({ loftType: 'REAR_DORMER', juliet: true, windowType: 'ALU' }, opts), 'french_alu'));
+});
+
 console.log(`\n${passed} takeoff tests passed`);

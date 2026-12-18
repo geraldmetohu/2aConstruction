@@ -173,7 +173,9 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   const sent = saved?.status === "SENT";
   const accepted = saved?.status === "ACCEPTED";
   // New quotes need the full set; older saved quotes only what the server needs (name & email).
-  const missing = missingClientDetails(client, input).filter(m => !saved || m === "client name" || m === "email");
+  // A draft needs only the name and postcode; the email (and phone) are needed before it's sent to the client.
+  const missing = missingClientDetails(client, input).filter(m => m === "client name" || (!saved && m === "UK postcode"));
+  const missingToSend = missingClientDetails(client, input).filter(m => m === "email");
   async function save() {
     if (missing.length) { setFlash({ ok: false, text: `Add the ${missing.join(", ")} first (step 1).` }); setStep("start"); return; }
     setSaving("save"); setFlash(null);
@@ -189,6 +191,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   }
   async function send() {
     if (!saved) return;
+    if (missingToSend.length || !saved.client.email.trim()) { setSendBox(false); setFlash({ ok: false, text: "Add the client's email and save before sending (step 1)." }); setStep("start"); return; }
     setSendBox(false);
     setSaving("send");
     const r = await sendTakeoffQuote(saved.id, sendDocs);

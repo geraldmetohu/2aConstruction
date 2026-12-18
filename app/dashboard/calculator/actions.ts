@@ -19,7 +19,8 @@ import { CLIENT_DOCS, docLabel, docShareReady, setDocsShared } from "@/app/lib/t
 
 const clientSchema = z.object({
   clientName: z.string().trim().min(1, "Enter the client's name").max(200),
-  clientEmail: z.string().trim().email("Enter the client's email – they log in with it to see the quote").max(200),
+  // A draft can be saved without the email (added before sending – they log in with it to see the quote).
+  clientEmail: z.union([z.literal(""), z.string().trim().email("Enter a valid client email – they log in with it to see the quote").max(200)]).default(""),
   siteAddress: z.string().trim().max(1000).default(""),
 });
 const message = (e: unknown) => e instanceof StoreError ? e.message : e instanceof z.ZodError ? e.issues.map(i => i.message).join("; ") : "Could not save. Nothing was changed.";
@@ -81,6 +82,8 @@ export async function sendTakeoffQuote(quoteId: string, docKinds?: string[]) {
     // The documents picked in the send box: shared (and marked as sent) now; every other one held back until the
     // office shares it – after signing the client sees only what the office lets them see.
     const picked = docKinds ? [...new Set(["quote", ...z.array(z.string()).parse(docKinds)])].filter(k => CLIENT_DOCS.some(([x]) => x === k)) : null;
+    const row = await getQuoteRow(db, id);
+    if (row && !row.clientEmail.trim()) return { ok: false as const, message: "Add the client's email and save before sending – they log in with it to see the quote." };
     const r = await sendQuote(db, id, actor);
     if (picked && !r.already && await docShareReady(db)) {
       await setDocsShared(db, id, picked, true, actor, true);

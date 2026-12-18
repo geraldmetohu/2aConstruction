@@ -220,7 +220,7 @@ function describe(input: TakeoffInput, c: CustomerTakeoff): string[] {
 
 // ---------------------------------------------------------------- Programme, scope, payments
 
-const stageLabel = (stage: string, pkg?: string) => {
+export const stageLabel = (stage: string, pkg?: string) => {
   // A room or separate job reads under its own name ("Ground floor shower room – Tiling"), never "Rooms – Tiling"
   // or the name of a library job.
   const job = pkg && !/^(Loft conversion|Extension|Chimney breast removal|Demolition|Rooms|Site)/.test(pkg) ? pkg : "";

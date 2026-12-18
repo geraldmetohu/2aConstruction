@@ -5,6 +5,8 @@ import { SignInLink, SignUpLink } from "@/app/componets/auth/AuthLinks";
 import { ArrowRight, CalendarCheck, Camera, ClipboardCheck, FileText, HardHat, MessageSquare, Wallet } from "lucide-react";
 import { prisma } from "@/app/lib/db";
 import { listClientQuotes, prismaDb, storageReady } from "@/app/lib/takeoff/store";
+import { estimatesReady, listClientEstimates } from "@/app/lib/takeoff/estimate-store";
+import { estimateTotals, typeLabel, type EstimateInput } from "@/app/lib/takeoff/estimates";
 import { firstName, HelpCard, PortalHero, Steps } from "./PortalParts";
 import { BRAND } from "@/app/lib/brand";
 
@@ -53,10 +55,12 @@ export default async function MyQuotesPage() {
   );
 
   const db = prismaDb(prisma);
-  const [quotes, legacy] = await Promise.all([
+  const [quotes, legacy, estimates] = await Promise.all([
     (async () => (await storageReady(db)) ? listClientQuotes(db, user.email!) : [])(),
     // Projects in the older client dashboard, so those clients can still reach them from here.
     user.id ? prisma.user.findUnique({ where: { id: user.id }, select: { clients: { select: { id: true } } } }).then(u => u?.clients.length ?? 0).catch(() => 0) : Promise.resolve(0),
+    // Budget estimates (no drawings yet) – shown in their own style, never mixed in with quotes.
+    (async () => (await estimatesReady(db)) ? listClientEstimates(db, user.email!) : [])().catch(() => []),
   ]);
   const name = firstName(user.given_name) || firstName(user.email.split("@")[0]);
   const waiting = quotes.filter(q => q.status === "SENT");
@@ -75,7 +79,36 @@ export default async function MyQuotesPage() {
 
       <main className="mx-auto grid max-w-6xl gap-8 px-5 py-10 sm:px-8 md:py-14 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-8">
-          {quotes.length === 0 && (
+          {estimates.length > 0 && (
+            <section>
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-neutral-500">Budget estimates</h2>
+              <ul className="mt-3 space-y-3">
+                {estimates.map(x => {
+                  const t = estimateTotals(x.data as EstimateInput);
+                  return (
+                    <li key={x.id}>
+                      <Link href={`/my-quotes/estimate/${x.id}`} className="group flex flex-col gap-4 rounded-2xl border border-dashed border-[#b07f00]/40 bg-[#fffaf0] p-5 transition-all hover:-translate-y-0.5 hover:border-[#f5b400] sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-semibold tracking-wider text-[#071a33]/60">{x.reference}</span>
+                            <span className="rounded-full bg-[#f5b400]/20 px-2.5 py-0.5 text-xs font-semibold text-[#7a5800]">Budget estimate</span>
+                            {x.linkedQuoteId && <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Full quote ready</span>}
+                          </span>
+                          <span className="mt-2 block truncate text-lg font-semibold text-[#071a33]">{typeLabel(x.projectType)}{x.siteAddress ? ` – ${x.siteAddress.split("\n")[0]}` : ""}</span>
+                        </span>
+                        <span className="flex items-center justify-between gap-6 sm:justify-end">
+                          <span className="text-right"><span className="block text-xs text-neutral-500">Likely cost inc. VAT</span><span className="block text-lg font-semibold tabular-nums text-[#071a33]">£{t.low.toLocaleString("en-GB")} – £{t.high.toLocaleString("en-GB")}</span></span>
+                          <span className="inline-flex items-center gap-2 rounded-xl bg-[#071a33] px-4 py-2.5 text-sm font-bold text-white transition-colors group-hover:bg-[#f5b400] group-hover:text-[#071a33]">See estimate<ArrowRight className="h-4 w-4" /></span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          {quotes.length === 0 && estimates.length === 0 && (
             <div className="rounded-2xl border border-dashed border-[#071a33]/20 bg-white p-8 text-center">
               <HardHat className="mx-auto h-10 w-10 text-[#f5b400]" />
               <p className="mt-4 text-lg font-semibold text-[#071a33]">No quotes yet</p>

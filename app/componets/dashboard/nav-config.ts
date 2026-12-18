@@ -1,7 +1,7 @@
 import {
   ClipboardList, Hammer, Bell, Bug, Database, Download, Megaphone, Star,
   Activity, BookUser, Calculator, Columns2, FileText, Film, FolderKanban, HardHat,
-  FolderOpen, Image as ImageIcon, Images, LayoutDashboard, Package, PoundSterling, Settings, ShieldCheck, SlidersHorizontal, Tag, Users, ShoppingCart, Clock, Rocket, type LucideIcon,
+  FolderOpen, Image as ImageIcon, Images, LayoutDashboard, Package, PoundSterling, Settings, ShieldCheck, Lightbulb, SlidersHorizontal, Tag, Users, ShoppingCart, Clock, Rocket, type LucideIcon,
 } from "lucide-react";
 
 // Dashboard navigation, shared by the sidebar (client) and the dashboard home page (server).
@@ -25,6 +25,7 @@ export const navSections: NavSection[] = [
       { name: "Site visits", href: "/dashboard/site-visits", icon: ClipboardList, hint: "Prepare and fill in each visit, PDF, then make the quote" },
       { name: "Quote calculator", href: "/dashboard/calculator", icon: Calculator, hint: "Price a job room by room" },
       { name: "Saved quotes", href: "/dashboard/saved-quotes", icon: FolderOpen, hint: "Drafts, sent and accepted quotes, client choices" },
+      { name: "Budget estimates", href: "/dashboard/estimates", icon: Lightbulb, hint: "No drawings yet: an estimate from a similar job as a case study" },
       { name: "Labour & material rates", href: "/dashboard/rates", icon: SlidersHorizontal, hint: "Your standard prices per job and material" },
       { name: "Supplier prices", href: "/dashboard/supplier-prices", icon: Tag, hint: "Live merchant prices – \"Update prices now\" runs in the background" },
       { name: "ISO & tender documents", href: "/dashboard/compliance", icon: ShieldCheck, hint: "ISO 9001 / 14001 / 45001 system, policies, tender pack" },

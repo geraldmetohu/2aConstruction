@@ -78,6 +78,7 @@ export async function NavBar() {
     { href: "/dashboard/jobs", label: "Jobs", hint: "Progress, photos, payments, snagging" },
     { href: "/dashboard/calculator", label: "New quote" },
     { href: "/dashboard/saved-quotes", label: "Saved quotes" },
+    { href: "/dashboard/estimates", label: "Budget estimates" },
     { href: "/account", label: "Account & password" },
   ] : user.role === "TRADE" || user.role === "STAFF" ? [
     { href: "/trade", label: "My jobs" },

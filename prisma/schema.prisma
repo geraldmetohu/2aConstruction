@@ -1548,3 +1548,28 @@ model TakeoffPurchaseOrder {
   updatedAt     DateTime  @default(now()) @db.Timestamptz(6)
   @@index([quoteId])
 }
+
+/// Budget estimates ("assumption quotes") from a previous job as a case study – migration 20261217200000_estimates
+model TakeoffEstimate {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference     String    @unique
+  status        String    @default("DRAFT")
+  clientName    String
+  clientEmail   String    @default("")
+  siteAddress   String    @default("")
+  projectType   String    @default("OTHER")
+  data          Json
+  gross         Decimal   @default(0) @db.Decimal(12, 2)
+  caseQuoteId   String?   @db.Uuid
+  linkedQuoteId String?   @db.Uuid
+  sentAt        DateTime? @db.Timestamptz(6)
+  viewedAt      DateTime? @db.Timestamptz(6)
+  requestedAt   DateTime? @db.Timestamptz(6)
+  withdrawnAt   DateTime? @db.Timestamptz(6)
+  createdBy     String
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([clientEmail])
+  @@index([updatedAt])
+}

@@ -1584,8 +1584,6 @@ test('materials: timber grades & sizes, steel sections, columns with base and ca
   assert.equal(Object.keys(defaultRateBook.materials).filter(k => materialCategory(k, defaultRateBook.materials[k].name) === 'Other').length, 0, 'every material has a category');
 });
 
-console.log(`\n${passed} takeoff tests passed`);
-
 test('exterior painting (labour only): walls by elevation and floors, windows, seals, ironwork, with a difficulty factor', () => {
   const base = defaultTakeoffInput();
   const run = values => calculateTakeoff(takeoffInputSchema.parse({ ...base, rooms: [], packages: { exteriorPainting: { enabled: true, values } } }), {});
@@ -1758,3 +1756,30 @@ test('boiler move: new boiler in the loft, vertical flue, condensate pump', () =
   const ext = job('boiler_swap', { flue: 'EXTENDED', flueLength: 3.5 });
   assert.equal(key(ext, 'flue_extension').quantity, 3);
 });
+
+test('loft: trussed roof – props, trusses cut out, extra steel; conservation area – rooflights, warnings, planning', () => {
+  const opts = { property: { houseType: 'TERRACED', width: 5, length: 8 } };
+  const base = loft({ loftType: 'REAR_DORMER' }, opts);
+  assert.ok(!base.lines.some(l => /truss_|site_prop_hire|rooflight_conservation/.test(l.rateKey)), 'nothing new by default');
+  const t = loft({ loftType: 'REAR_DORMER', roofConstruction: 'TRUSSED' }, opts);
+  near(key(t, 'labour:truss_prop').quantity, 10, '5 m ÷ 0.6 → 9 + 1 trusses');
+  near(key(t, 'labour:truss_cut_out').quantity, 10);
+  near(key(t, 'site_prop_hire').quantity, 7, '⌈10 ÷ 2⌉ + 2 props');
+  assert.ok(t.lines.some(l => l.stage.endsWith('Trussed roof') && l.rateKey === 'ub_203x133' || (l.stage.endsWith('Trussed roof') && /beam_203x133|203x133/.test(l.rateKey))), 'extra steel');
+  const extra = t.totals.net - base.totals.net;
+  assert.ok(extra > 2500 && extra < 8000, `trussed roof adds a realistic amount (£${extra.toFixed(0)})`);
+  assert.ok(t.programme.workingDays > base.programme.workingDays, 'and time');
+  assert.ok(t.assumptions.some(a => /trussed/.test(a)));
+  const none = loft({ loftType: 'REAR_DORMER', roofConstruction: 'TRUSSED', trussSteels: 0 }, opts);
+  assert.ok(!none.lines.some(l => l.stage.endsWith('Trussed roof') && l.rateKey === 'labour:beam_fix'));
+
+  const c = loft({ loftType: 'REAR_DORMER', conservationArea: true, frontWindows: 2, cladding: 'RENDER' }, opts);
+  near(key(c, 'rooflight_conservation_extra').quantity, 2);
+  assert.ok(c.assumptions.some(a => /not permitted development/.test(a)));
+  assert.ok(c.warnings.some(w => /tile or slate/.test(w)) && c.warnings.some(w => /uPVC/.test(w)));
+  const tim = loft({ loftType: 'REAR_DORMER', conservationArea: true, windowType: 'TIMBER_SASH', cladding: 'SLATE' }, opts);
+  assert.ok(key(tim, 'window_timber_sash') && !tim.warnings.some(w => /Conservation/.test(w)));
+  assert.ok(tim.totals.net > base.totals.net);
+});
+
+console.log(`\n${passed} takeoff tests passed`);

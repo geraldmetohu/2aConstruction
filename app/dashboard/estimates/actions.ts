@@ -25,7 +25,7 @@ export async function createEstimateAction(raw: unknown): Promise<Result> {
   try {
     const who = await actor(); await ready();
     const base = estimateSchema.parse(raw);
-    const row = await createEstimate(db(), { ...base, sections: base.sections.length ? base.sections : defaultSections(base.projectType) }, who);
+    const row = await createEstimate(db(), { ...base, sections: base.sections.length ? base.sections : defaultSections(base.projectType, base.conservation) }, who);
     revalidatePath("/dashboard/estimates");
     return { ok: true, id: row.id };
   } catch (e) { return fail(e); }
@@ -42,7 +42,7 @@ export async function loadCaseAction(quoteId: string) {
   catch (e) { const r = fail(e); return r.ok ? { ok: false as const, error: "Failed" } : r; }
 }
 
-export async function defaultSectionsAction(type: string) { await actor(); return defaultSections(type); }
+export async function defaultSectionsAction(type: string, conservation = false) { await actor(); return defaultSections(type, conservation); }
 
 /** Sends the estimate – only when the office presses Send: emails the PDF with a link to the client area. */
 export async function sendEstimateAction(id: string, raw: unknown): Promise<Result> {

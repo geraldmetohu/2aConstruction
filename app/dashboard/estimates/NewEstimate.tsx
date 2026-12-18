@@ -6,10 +6,10 @@ import { createEstimateAction } from "./actions";
 const input = "w-full rounded-lg border px-3 py-2 text-sm";
 export function NewEstimate({ types }: { types: [string, string][] }) {
   const router = useRouter();
-  const [f, setF] = useState({ clientName: "", clientEmail: "", clientPhone: "", siteAddress: "", projectType: "LOFT", brief: "" });
+  const [f, setF] = useState({ clientName: "", clientEmail: "", clientPhone: "", siteAddress: "", projectType: "LOFT", brief: "", conservation: false });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const set = (k: Exclude<keyof typeof f, "conservation">) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   async function create() {
     setBusy(true); setErr("");
     const r = await createEstimateAction(f);
@@ -24,6 +24,7 @@ export function NewEstimate({ types }: { types: [string, string][] }) {
         <label className="text-sm">Email<input className={input} type="email" value={f.clientEmail} onChange={set("clientEmail")} /></label>
         <label className="text-sm">Phone<input className={input} value={f.clientPhone} onChange={set("clientPhone")} /></label>
         <label className="text-sm">Kind of work<select className={input} value={f.projectType} onChange={set("projectType")}>{types.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.conservation} onChange={e => setF({ ...f, conservation: e.target.checked })} />In a conservation area</label>
         <label className="text-sm sm:col-span-2">Property address<textarea className={input} rows={2} value={f.siteAddress} onChange={set("siteAddress")} /></label>
         <label className="text-sm sm:col-span-2">What they want to do<textarea className={input} rows={3} value={f.brief} onChange={set("brief")} placeholder="e.g. Rear dormer loft conversion with a bedroom and shower room, no drawings yet." /></label>
       </div>

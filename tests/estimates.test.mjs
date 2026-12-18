@@ -71,6 +71,15 @@ await test('standard explanations: loft gets Building Control, party wall and en
   assert.ok(!bath.includes('Party wall agreement'));
 });
 
+await test('conservation area: planning section says permission is needed, and switches back', () => {
+  const plan = (c) => est.defaultSections('LOFT', c).find(s => s.title === 'Drawings and planning').body;
+  assert.match(plan(true), /not permitted development/); assert.match(plan(true), /tile or slate/);
+  assert.match(plan(false), /permitted development and don't need planning/);
+  assert.equal(est.planningText('LOFT', false), plan(false)); assert.equal(est.planningText('LOFT', true), plan(true));
+  assert.match(est.planningText('KITCHEN', true), /may need planning permission/);
+  assert.equal(est.estimateSchema.parse({ clientName: 'x' }).conservation, false);
+});
+
 let id;
 await test('create, edit, references in order; drafts are not shown to the client', async () => {
   const a = await es.createEstimate(db, { clientName: 'New Client', clientEmail: 'New@Client.com ', projectType: 'LOFT', sections: est.defaultSections('LOFT') }, 'office@2a.co.uk');

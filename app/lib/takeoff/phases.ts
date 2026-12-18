@@ -49,6 +49,7 @@ const STAGES: Record<string, Place> = {
   "Floor preparation": { phase: "STRUCTURE", process: "Floor structure" },
   "Roof structure": { phase: "STRUCTURE", process: "Pitched roof structure" },
   "Extra structure": { phase: "STRUCTURE", process: "Extra structure (trimmers & flitch beams)" },
+  "Trussed roof": { phase: "STRUCTURE", process: "Trussed roof (props, extra steel, trusses cut out)" },
   "Structural opening": { phase: "STRUCTURE" },
   "Structural repairs": { phase: "STRUCTURE" },
   "Structure": { phase: "STRUCTURE" },

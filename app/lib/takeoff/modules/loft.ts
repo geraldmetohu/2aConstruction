@@ -24,6 +24,8 @@ export const loftTypeOptions: [string, string][] = [
   ["REAR_DORMER", "Rear dormer"], ["L_SHAPE", "L-shape dormer (main roof + outrigger)"], ["HIP_TO_GABLE", "Hip to gable + rear dormer"],
   ["MANSARD", "Rear mansard"], ["VELUX", "Roof-light conversion (roof kept, Velux windows)"],
 ];
+const WINDOW_KEYS: Record<string, string> = { UPVC: "window_upvc", ALU: "window_alu", TIMBER: "window_timber", TIMBER_SASH: "window_timber_sash" };
+const WINDOW_WORDS: Record<string, string> = { UPVC: "uPVC", ALU: "aluminium", TIMBER: "timber casement", TIMBER_SASH: "timber sash" };
 const timberOptions = Object.entries(timberSizes).map(([k, t]) => [k, t.label] as [string, string]);
 const beamOptions = Object.entries(beamSizes).map(([k, b]) => [k, b.label] as [string, string]);
 const MAX_BEAMS = 8;
@@ -52,6 +54,16 @@ export const loftPackage: WorkPackage = {
     { key: "partyWallRaise", label: "Raise party walls (parapets)", type: "boolean", default: true, group: "Type", when: [{ key: "loftType", is: "MANSARD" }] },
     { key: "parapetHeight", label: "Party wall raise height", type: "number", unit: "m", default: 0.6, min: 0.2, max: 2, group: "Type", when: [{ key: "loftType", is: "MANSARD" }, { key: "partyWallRaise", is: true }] },
     { key: "rearRoofWindows", label: "Rear roof windows (Velux)", type: "int", default: 2, min: 0, max: 10, public: true, group: "Type", when: [{ key: "loftType", is: "VELUX" }] },
+    { key: "conservationArea", label: "House is in a conservation area", type: "boolean", default: false, public: true, group: "Type",
+      hint: "A dormer is then not permitted development: planning permission is needed, and the council usually wants tile or slate hung cheeks, timber windows and conservation rooflights" },
+    { key: "conservationRooflights", label: "Conservation rooflights (flush, centre bar) on the front slope", type: "boolean", default: true, group: "Type", when: [{ key: "conservationArea", is: true }] },
+    { key: "roofConstruction", label: "Existing roof construction", type: "select", default: "CUT", public: true, group: "Type",
+      options: [["CUT", "Traditional cut roof (rafters, purlins, ridge board)"], ["TRUSSED", "Trussed roof (factory trusses, usually 1960s onwards)"]],
+      hint: "Trussed: every truss is propped and braced, then cut out in sequence once the new steels, floor and rafters carry the roof" },
+    { key: "trussCentres", label: "Truss centres", type: "number", unit: "m", default: 0.6, min: 0.3, max: 1.2, group: "Type", when: [{ key: "roofConstruction", is: "TRUSSED" }] },
+    { key: "trussSteels", label: "Extra steels for the trussed roof (ridge / purlin)", type: "int", default: 1, min: 0, max: 4, group: "Type", when: [{ key: "roofConstruction", is: "TRUSSED" }],
+      hint: "On top of the steel beams below – usually a steel to carry the front slope once the trusses go. Set from the engineer's drawing" },
+    { key: "trussSteelSize", label: "Size of those steels", type: "select", default: "203x133", options: beamOptions, group: "Type", when: [{ key: "roofConstruction", is: "TRUSSED" }, { key: "trussSteels", gt: 0 }] },
 
     { key: "lowerCeiling", label: "Lower first floor ceilings (loft floor hung lower for head height)", type: "boolean", default: false, public: true, group: "First floor ceilings" },
     { key: "lowerBy", label: "Lowered by about", type: "int", unit: "mm", default: 150, min: 50, max: 600, group: "First floor ceilings", when: [{ key: "lowerCeiling", is: true }] },
@@ -105,7 +117,7 @@ export const loftPackage: WorkPackage = {
     { key: "largeRoofWindows", label: "…of which large UK08 (134 × 140)", type: "int", default: 0, min: 0, max: 10, group: "Dormer & windows" },
     { key: "flatWindows", label: "Flat roof windows", type: "int", default: 0, min: 0, max: 10, public: true, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "rearWindows", label: "Dormer windows", type: "int", default: 2, min: 0, max: 6, public: true, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
-    { key: "windowType", label: "Dormer window type", type: "select", default: "UPVC", options: [["UPVC", "uPVC"], ["ALU", "Aluminium"]], group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
+    { key: "windowType", label: "Dormer window type", type: "select", default: "UPVC", options: [["UPVC", "uPVC"], ["ALU", "Aluminium"], ["TIMBER", "Timber casement (heritage)"], ["TIMBER_SASH", "Timber sash"]], group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "juliet", label: "Juliet balcony", type: "boolean", default: false, public: true, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "cladding", label: "Dormer cladding", type: "select", default: "TILE", public: true, clientChoice: true, options: claddingOptions, group: "Dormer & windows", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "renderSystem", label: "Render", type: "select", default: "SILICONE", options: newRenderOptions, clientChoice: true, group: "Dormer & windows", when: [{ any: [{ key: "cladding", is: "RENDER" }, { key: "gableFinish", is: "RENDER" }] }] },
@@ -180,6 +192,8 @@ export function buildLoft(ctx: Ctx, v: Values) {
     ctx.scope(`Strip out the outrigger (rear addition) roof, ${fmt(oW)} × ${fmt(oL)} m, for the L-shape dormer.`);
   }
   if (velux) ctx.scope("Keep the existing roof covering and structure; open up the roof space for habitable use with new roof windows.");
+  if (str(v, "roofConstruction") === "TRUSSED") trussedRoof(ctx, v, W);
+  if (bool(v, "conservationArea")) conservationArea(ctx, v, { velux, roofWindows: velux ? frontWindows + rearRoofWindows : frontWindows });
 
   // 2–3. Steel beams
   const beamCount = bool(v, "beams") ? Math.min(MAX_BEAMS, num(v, "beamCount")) : 0;
@@ -482,7 +496,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
       roofWindows(ctx, S, v, frontWindows + flatWindows, `${frontWindows} front + ${flatWindows} flat roof windows`);
       ctx.labour(S, "roof_window_fit", frontWindows + flatWindows, `${frontWindows + flatWindows} roof windows`);
     }
-    const windowKey = str(v, "windowType") === "ALU" ? "window_alu" : "window_upvc";
+    const wt = str(v, "windowType"), windowKey = WINDOW_KEYS[wt] ?? "window_upvc";
     fitWindows(ctx, S, rearWindows + oWin, windowKey, `dormer windows${oWin ? ` (incl. ${oWin} outrigger)` : ""}`);
     if (bool(v, "juliet")) { ctx.material(S, "juliet_balcony", 1, "1 balcony"); ctx.labour(S, "window_fit", 1, "Juliet doors / balcony"); }
     // Cheeks on a party wall are masonry; only exposed cheeks are clad.
@@ -510,7 +524,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
     if (soak) leadwork(ctx, S, { label: "dormer cheeks", steps: qty2(soak * cheekRun), soakers: true });
     if (hung && dormerWindows) leadwork(ctx, S, { label: "dormer windows", heads: qty2(dormerWindows * 1.4), apron: qty2(dormerWindows * 1.4) });
     ctx.scope(`Leadwork round the dormer in Code 4 lead, dressed and clipped: an apron where the main roof meets the dormer (${fmt(W)} m) and ${soak ? `soakers under every course with stepped flashings down ${soak === 1 ? "the exposed cheek" : "both cheeks"} (${fmt(soak * cheekRun)} m)${soak < 2 ? ` and a cover flashing along the other cheek (${fmt(Math.max(0, g.flatRoofLength))} m)` : ""}` : `cover flashings along the dormer cheeks (${fmt(2 * Math.max(0, g.flatRoofLength))} m)`}${hung && dormerWindows ? `, with a lead head flashing and apron over and under each of the ${dormerWindows} dormer window${dormerWindows === 1 ? "" : "s"} in the tile-hung face` : ""}.`, S);
-    ctx.scope(windowsScope(ctx, frontWindows + flatWindows, rearWindows, windowKey, str(v, "windowType") === "ALU" ? "aluminium" : "uPVC", bool(v, "juliet")), S);
+    ctx.scope(windowsScope(ctx, frontWindows + flatWindows, rearWindows, windowKey, WINDOW_WORDS[wt] ?? "uPVC", bool(v, "juliet")), S);
     ctx.scope(`Clad the dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? "; new fascia, soffit and guttering" : ""}.`, S);
   }
 
@@ -815,4 +829,48 @@ function lowerFirstFloorCeilings(ctx: Ctx, v: Values, W: number, L: number) {
   if (doors) { ctx.labour(S, "door_head_adjust", doors, `${doors} door${doors > 1 ? "s" : ""}`); ctx.material(S, "architrave_set", doors * 2, `${doors} doors × 2 sides`, "Architrave – adjusted door heads"); }
   ctx.scope(`Lower the first floor ceilings by about ${by} mm for loft head height: take down, new plasterboard and skim, make good wall tops, re-position light points${doors ? `, adjust ${doors} door head${doors > 1 ? "s" : ""}` : ""} and decorate${listed.length ? ` (${listed.map(r => r.name).join(", ")} priced in their room)` : ""}.`);
   ctx.assume("Lowered ceilings: first floor rooms listed on the quote have their new ceiling priced in the room, so no area is priced twice.");
+}
+
+/**
+ * A trussed roof: the trusses carry the roof and the ceiling below, so each one is propped and braced, the new steels,
+ * floor and rafters go in, then the trusses are cut out in sequence – plus any extra steel the engineer shows.
+ */
+export function trussedRoof(ctx: Ctx, v: Values, W: number) {
+  const S = "Trussed roof";
+  const centres = num(v, "trussCentres") || 0.6, trusses = Math.ceil(W / centres - 1e-9) + 1, props = Math.ceil(trusses / 2) + 2;
+  ctx.labour(S, "truss_prop", trusses, `${fmt(W)} m ÷ ${fmt(centres)} m centres + 1 = ${trusses} trusses`);
+  ctx.material(S, "site_prop_hire", props, `1 prop per 2 trusses + 2 = ${props} props`);
+  ctx.material(S, "timber_47x100", qty2(2 * W + trusses), `2 temporary binders × ${fmt(W)} m + 1 m of bracing per truss`, "Temporary binders & bracing – 47 × 100");
+  ctx.labour(S, "truss_cut_out", trusses, `${trusses} trusses cut out in sequence`);
+  const n = num(v, "trussSteels");
+  let steel = "";
+  if (n > 0) {
+    const size = beamSizes[str(v, "trussSteelSize") as BeamSize] ?? beamSizes["203x133"], len = qty2(W + 0.2);
+    ctx.material(S, size.key, qty2(n * len), `${n} × (house width ${fmt(W)} m + 0.20 m)`, `${ctx.rates.materials[size.key]?.name ?? size.label} – trussed roof steel${n > 1 ? "s" : ""}`);
+    ctx.material(S, "beam_transport", n, `${n} steel${n > 1 ? "s" : ""}`);
+    ctx.material(S, "padstone", n * 2, `${n} steel${n > 1 ? "s" : ""} × 2 ends`);
+    ctx.labour(S, "beam_pocket", n * 2, `${n * 2} ends into the party / gable walls`);
+    ctx.labour(S, "beam_bearing_set", n * 2, `${n * 2} padstones`);
+    ctx.labour(S, "beam_lift", n, `${n} steel${n > 1 ? "s" : ""}`);
+    ctx.labour(S, "beam_fix", n, `${n} steel${n > 1 ? "s" : ""}`);
+    steel = `, with ${n} extra ${size.label} steel${n > 1 ? "s" : ""} to carry the front slope`;
+  }
+  ctx.scope(`Trussed roof: prop and brace all ${trusses} trusses, put in the new structure${steel}, then cut the trusses out in sequence to the structural engineer's temporary works design.`, S);
+  ctx.assume("The roof is trussed: the structural engineer designs the new structure and the order the trusses come out (temporary works). Trusses can't be cut without that design.");
+}
+
+/** Conservation area: planning permission, and the finishes the council usually asks for. */
+export function conservationArea(ctx: Ctx, v: Values, o: { velux: boolean; roofWindows: number }) {
+  if (!o.velux) ctx.assume("Conservation area: a dormer is not permitted development here, so planning permission is needed before we start (usually about 8 weeks). The application, drawings and council fee are not in this price.");
+  else ctx.assume("Conservation area: roof windows on a slope facing the road may need planning permission. The application and council fee are not in this price.");
+  ctx.assume("Priced to the sizes entered. The council may ask for the dormer to be set back from the eaves and below the ridge, and for materials to match the house; any change to the approved design is priced then.");
+  if (bool(v, "conservationRooflights") && o.roofWindows > 0) {
+    ctx.material("Dormer & windows", "rooflight_conservation_extra", o.roofWindows, `${o.roofWindows} roof window${o.roofWindows > 1 ? "s" : ""} upgraded to conservation style`);
+    ctx.scope(`Conservation-style roof windows (flush fit with a centre glazing bar) on the roof slope (${o.roofWindows}).`, "Dormer & windows");
+  }
+  if (!o.velux) {
+    const cl = str(v, "cladding"), wt = str(v, "windowType");
+    if (cl !== "TILE" && cl !== "SLATE") ctx.warn("Conservation area: councils usually want tile or slate hung dormer cheeks and face (or lead). Check the cladding with the drawings.");
+    if (wt === "UPVC" || wt === "ALU") ctx.warn("Conservation area: councils often refuse uPVC or aluminium windows. Check the drawings – timber may be needed.");
+  }
 }

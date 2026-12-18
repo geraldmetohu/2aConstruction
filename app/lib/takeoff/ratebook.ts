@@ -106,6 +106,10 @@ export const defaultRateBook: RateBook = {
     beam_lift: lp("Lift a steel beam up the scaffold and into the loft", "each", 180, 4, g(["GENERAL_BUILDER", 2], ["LABOURER", 1]), "Steel beams"),
     beam_lift_heavy: lp("Extra for a heavy section (over ~40 kg/m): more hands / lifting gear", "each", 120, 6, g(["GENERAL_BUILDER", 1], ["LABOURER", 1]), "Steel beams"),
     beam_fix: lp("Position, level, pack & fix a steel beam (bolts, plates, cleats)", "each", 150, 4, g(["GENERAL_BUILDER", 2]), "Steel beams"),
+    // Trussed roofs (factory trusses): every truss propped and braced, then cut out in sequence once the new structure
+    // (steels, floor, new rafters) carries the roof – to the engineer's temporary works sequence.
+    truss_prop: lp("Prop & brace a roof truss while the roof is converted (set up, adjust, strike)", "each", 45, 12, g(["GENERAL_BUILDER", 1], ["LABOURER", 1]), "Roof strip-out"),
+    truss_cut_out: lp("Cut out a roof truss in sequence (webs, chords, gang-nail plates) once the new structure carries the roof", "each", 60, 8, g(["CARPENTER", 2]), "Roof strip-out"),
     joist_fit: lp("Cut, hang & fix a floor joist (hangers, bolts to steel)", "each", 95, 9, g(["CARPENTER", 2], ["LABOURER", 1]), "Carpentry & joinery"),
     joist_plate_fix: lp("Timber plate bolted to a steel beam", "m", 18, 15, g(["CARPENTER", 1]), "Carpentry & joinery"),
     strutting_fit: lp("Herringbone / solid strutting fitted", "m", 14, 20, g(["CARPENTER", 1]), "Carpentry & joinery"),
@@ -768,6 +772,8 @@ export const defaultRateBook: RateBook = {
     holding_down_bolts: m("Holding-down bolts M16 (set of 4, resin anchored)", "set", 28, "SUPPORTING", false, "Merchant price (Dec 2026)"),
     beam_transport: m("Beam transport", "beam", 100, "PRELIM", true),
     beam_site_entry: m("Getting beams into site", "delivery", 100, "PRELIM", true),
+    site_prop_hire: m("Acrow prop hire (per prop, about 3 weeks)", "each", 15, "SUPPORTING", false, "Estimate: steel prop hire about £5 a week each – check with your hire shop"),
+    rooflight_conservation_extra: m("Conservation rooflight – extra over a standard roof window (flush fit, centre glazing bar)", "each", 210, "MATERIAL", false, "Estimate: VELUX conservation (GGL + conservation kit) is about £150–£300 more than a standard window – Dec 2026"),
     padstone: m("Precast concrete padstone 440 × 215 × 100", "each", 30.5, "SUPPORTING", false, "Selco padstone 440 × 215 × 102 mm: £30.50 ex VAT / £36.60 inc VAT (Nov 2026)"),
     padstone_large: m("Precast concrete padstone 440 × 215 × 140 (heavy load)", "each", 35.5, "SUPPORTING", false, "Selco padstone 440 × 140 × 215 mm: £35.50 ex VAT / £42.60 inc VAT (Nov 2026)"),
     padstone_cast_mix: m("Cast-in-place padstone: concrete, shutter & rebar", "each", 14, "SUPPORTING"),
@@ -1966,6 +1972,7 @@ for (const [t, tr] of Object.entries(defaultRateBook.trades)) defaultRateBook.la
 /** Hard jobs: charged for more days than they take on the day-rate basis (skill, risk, responsibility, certification). */
 export const HARD_JOBS: Record<string, number> = {
   consumer_unit_fit: 2, cu_small_fit: 2, sub_board_fit: 2, flue_vertical_fit: 1.25, beam_install: 1.5, beam_fix: 1.5, beam_lift: 1.5, beam_lift_heavy: 1.5, column_fit: 1.25, beam_propping: 1.25, beam_pocket: 1.25,
+  truss_prop: 1.25, truss_cut_out: 1.25,
   knock_through: 1.5, chimney_breast_remove: 1.5, gallows_fit: 1.25, chimney_stack_remove: 1.5, underpin: 1.5, lintel_replace: 1.25, party_wall_raise: 1.25, hip_to_gable: 1.25, gable_frame: 1.25,
   boiler_combi_swap: 1.5, boiler_conversion: 1.5, boiler_system_fit: 1.5, cylinder_unvented_fit: 1.5, boiler_move: 1.5, gas_pipe_run: 1.5, heat_pump_fit: 1.5, heat_pump_electrics: 1.25,
   aircon_fit: 1.5, ac_outdoor_fit: 1.5, ac_head_fit: 1.25, ac_cassette_fit: 1.25, solar_commission: 1.5, battery_fit: 1.5, ev_charger_fit: 1.5, swa_connect: 1.25, elec_certificate: 1.5,

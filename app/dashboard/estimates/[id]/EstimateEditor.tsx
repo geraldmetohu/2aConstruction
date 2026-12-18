@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { defaultSectionsAction, linkQuoteAction, loadCaseAction, saveEstimateAction, sendEstimateAction, withdrawEstimateAction } from "../actions";
-import { estimateTotals, type EstimateInput } from "@/app/lib/takeoff/estimates";
+import { estimateTotals, planningText, type EstimateInput } from "@/app/lib/takeoff/estimates";
 
 type CaseJob = { id: string; reference: string; siteAddress: string; area: string; acceptedAt: string | null; gross: number | null; packages: string[]; weeks: number | null; photos: number };
 type CasePhoto = { url: string; caption: string; stage: string; favourite: boolean };
@@ -94,6 +94,11 @@ export function EstimateEditor(p: {
           <label className="text-sm">Email<input className={input} type="email" value={e.clientEmail} onChange={x => up({ clientEmail: x.target.value })} /></label>
           <label className="text-sm">Phone<input className={input} value={e.clientPhone} onChange={x => up({ clientPhone: x.target.value })} /></label>
           <label className="text-sm">Kind of work<select className={input} value={e.projectType} onChange={x => up({ projectType: x.target.value })}>{p.types.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={e.conservation} onChange={x => {
+            const on = x.target.checked, body = planningText(e.projectType, on);
+            // The planning section follows the tick (only the standard one – anything else is left as written).
+            up({ conservation: on, sections: e.sections.map(s => s.title === "Drawings and planning" ? { ...s, body } : s) });
+          }} />In a conservation area (planning permission needed; the planning section is updated)</label>
           <label className="text-sm sm:col-span-2">Property address<textarea className={input} rows={2} value={e.siteAddress} onChange={x => up({ siteAddress: x.target.value })} /></label>
           <label className="text-sm sm:col-span-2">What they want to do (shown to the client)<textarea className={input} rows={3} value={e.brief} onChange={x => up({ brief: x.target.value })} /></label>
           <label className="text-sm sm:col-span-2">Opening note (optional, shown to the client)<textarea className={input} rows={2} value={e.intro} onChange={x => up({ intro: x.target.value })} /></label>
@@ -172,7 +177,7 @@ export function EstimateEditor(p: {
       <section className={card}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-[#071a33]">4. Building Control, party wall and other approvals</h2>
-          <button type="button" disabled={locked} className="rounded-lg border px-3 py-1.5 text-xs" onClick={async () => { if (!e.sections.length || window.confirm("Replace these explanations with the standard ones for this kind of work?")) up({ sections: await defaultSectionsAction(e.projectType) }); }}>Reset to standard for this kind of work</button>
+          <button type="button" disabled={locked} className="rounded-lg border px-3 py-1.5 text-xs" onClick={async () => { if (!e.sections.length || window.confirm("Replace these explanations with the standard ones for this kind of work?")) up({ sections: await defaultSectionsAction(e.projectType, e.conservation) }); }}>Reset to standard for this kind of work</button>
         </div>
         <div className="space-y-3">
           {e.sections.map((s, i) => <div key={i} className="rounded-lg border p-2">

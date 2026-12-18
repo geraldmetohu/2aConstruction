@@ -30,6 +30,8 @@ export const estimateSchema = z.object({
   clientPhone: z.string().trim().max(40).default(""),
   siteAddress: z.string().trim().max(400).default(""),
   projectType: z.string().max(20).default("LOFT"),
+  /** In a conservation area: planning is needed and the council usually asks for matching materials. */
+  conservation: z.boolean().default(false),
   brief: z.string().trim().max(4000).default(""),
   intro: z.string().trim().max(4000).default(""),
   lines: z.array(lineSchema).max(60).default([]),
@@ -53,11 +55,11 @@ export function estimateTotals(e: Pick<EstimateInput, "lines" | "vatRate" | "ran
 }
 
 /** The plain-English explanations every estimate carries (editable per estimate), tuned to the kind of work. */
-export function defaultSections(type: string): EstimateInput["sections"] {
+export function defaultSections(type: string, conservation = false): EstimateInput["sections"] {
   const loft = type === "LOFT", ext = ["EXTENSION", "WRAP", "SIDE_RETURN", "BASEMENT"].includes(type), struct = loft || ext || type === "GARAGE";
   const s: EstimateInput["sections"] = [
     { title: "What this estimate is", show: true, body: "This is a budget estimate, not a quote. You don't have drawings yet, so we've based it on a similar project we've built, with the costs of each stage as they came out on that job. It shows you what a project like yours usually costs, stage by stage, so you can plan. Once there are drawings and the engineer's calculations, we price your actual project and send a fixed quote." },
-    { title: "Drawings and planning", show: true, body: loft
+    { title: "Drawings and planning", show: true, body: conservation ? planningText(type, true) : loft
       ? "Most loft conversions are permitted development and don't need planning permission – unless the house is in a conservation area, is a flat or maisonette, or the dormer faces the road. An architect or designer draws the plans; we can recommend one. A Lawful Development Certificate is worth having to prove the work is permitted."
       : ext ? "Many single-storey rear extensions are permitted development within set sizes; larger ones, two-storey and side extensions usually need planning permission (about 8 weeks to decide). An architect or designer draws the plans and makes the application; we can recommend one."
       : "Most of this work doesn't need planning permission. If the house is listed or in a conservation area, check with the council first." },
@@ -90,3 +92,12 @@ export function caseArea(address: string) {
 }
 
 export const estimateRef = (n: number) => `E${String(n).padStart(6, "0")}`;
+
+/** The planning paragraph when the house is in a conservation area. */
+export function planningText(type: string, conservation: boolean) {
+  if (!conservation) return defaultSections(type).find(s => s.title === "Drawings and planning")?.body ?? "";
+  const ext = ["LOFT", "EXTENSION", "WRAP", "SIDE_RETURN", "BASEMENT", "GARAGE"].includes(type);
+  return ext
+    ? `Your house is in a conservation area, so ${type === "LOFT" ? "a dormer" : "this work"} is not permitted development: it needs full planning permission before we start (the council usually decides in about 8 weeks). The council normally asks for materials that match the house – for a loft that is usually tile or slate hung cheeks, timber windows and conservation-style rooflights – and may want the dormer set back from the eaves and below the ridge. An architect or designer draws the plans and makes the application; we can recommend one.`
+    : "Your house is in a conservation area. Inside work usually needs no permission, but anything that changes the outside (windows, doors, roof, render, cladding) may need planning permission and matching materials – check with the council before we start.";
+}

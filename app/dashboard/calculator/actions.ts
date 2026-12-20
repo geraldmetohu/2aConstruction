@@ -6,6 +6,7 @@ import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { calculateTakeoff, customerTakeoff, type CustomerTakeoff } from "@/app/lib/takeoff/engine";
 import { companyProfile, resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
 import { lockedBooks, pricesLocked } from "@/app/lib/takeoff/locked-prices";
+import { checkConfirmed, stepsNeeded, type ChangeConfirmation } from "@/app/lib/takeoff/change-guard";
 import { buildDocuments } from "@/app/lib/takeoff/documents";
 import { resolveSigner } from "@/app/lib/takeoff/company";
 import { getSignerId, setSigner, signerReady } from "@/app/lib/takeoff/signer-store";
@@ -33,7 +34,7 @@ async function ready() {
 }
 
 /** Save as a new quote or a new version. After a quote is sent, saving also notifies the client in their portal. */
-export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion?: number; client: unknown; input: unknown; reason: string; emailClient?: boolean; reprice?: boolean }) {
+export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion?: number; client: unknown; input: unknown; reason: string; emailClient?: boolean; reprice?: boolean; confirm?: ChangeConfirmation | null }) {
   try {
     const actor = await requireCatalogueAdmin();
     const db = await ready();
@@ -54,7 +55,9 @@ export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion
     if (args.quoteId) {
       z.string().uuid().parse(args.quoteId);
       const before = await getQuoteRow(db, args.quoteId);
-      const r = await saveVersion(db, args.quoteId, z.number().int().positive().parse(args.expectedVersion), client, payload, reason, actor);
+      // Sent quotes need two confirmations and accepted quotes three (checked again here, not only in the browser).
+      if (before) { try { checkConfirmed(before, args.confirm, "save a new version of"); } catch (e) { throw new StoreError((e as Error).message); } }
+      const r = await saveVersion(db, args.quoteId, z.number().int().positive().parse(args.expectedVersion), client, payload, reason, actor, { allowAccepted: before?.status === "ACCEPTED" });
       await upsertContact(db, { name: client.clientName, email: client.clientEmail, phone: input.terms.clientPhone, address: input.terms.clientAddress || client.siteAddress, role: "client", note: `Client – quote ${r.reference}` });
       // A sent quote whose client email was corrected: the new address has never had the quote, so it gets the full
       // quote email again (PDF and "set my password" link), not just a note that it changed.
@@ -145,7 +148,7 @@ export async function saveJobToLibrary(raw: unknown, remove?: string) {
 }
 
 /** Choose who signs the documents of one or more quotes ("" = the company default). */
-export async function setQuoteSignerAction(quoteIds: string[], signatoryId: string) {
+export async function setQuoteSignerAction(quoteIds: string[], signatoryId: string, confirm?: ChangeConfirmation | null) {
   try {
     const actor = await requireCatalogueAdmin();
     const db = prismaDb(prisma);
@@ -154,6 +157,13 @@ export async function setQuoteSignerAction(quoteIds: string[], signatoryId: stri
     const { company } = await companyProfile();
     const id = z.string().max(40).parse(signatoryId);
     if (id && !company.signatories.some(s => s.id === id)) throw new StoreError("That signatory isn't on the Company page any more.");
+    // Sent / accepted quotes in the list: confirmed twice / three times (one quote: its reference typed; several: CONFIRM).
+    const rows = (await Promise.all(ids.map(q => getQuoteRow(db, q)))).filter(Boolean) as { status: string; reference: string }[];
+    const prot = rows.filter(r => stepsNeeded(r.status) > 0);
+    if (prot.length) {
+      const top = prot.some(r => r.status === "ACCEPTED") ? "ACCEPTED" : "SENT";
+      try { checkConfirmed({ status: top, reference: prot.length === 1 ? prot[0].reference : "CONFIRM" }, confirm, "change who signs"); } catch (e) { throw new StoreError((e as Error).message); }
+    }
     const n = await setSigner(db, ids, id, actor);
     revalidatePath("/dashboard/saved-quotes"); revalidatePath("/dashboard/calculator"); for (const q of ids) { revalidatePath(`/dashboard/jobs/${q}`); revalidatePath(`/my-quotes/${q}`); }
     const who = id ? company.signatories.find(s => s.id === id)!.name : "the company default";

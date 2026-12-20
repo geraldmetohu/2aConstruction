@@ -45,7 +45,11 @@ export function ClientQuote({ id, reference, status, version, customer: c, prope
 
   const previewOnly = () => { if (adminPreview) setMsg({ ok: false, text: "Preview only – this is what the client sees. Only the client can do this here." }); return adminPreview; };
   async function check() { if (previewOnly()) return; setBusy(true); const r = await previewChoices(id, payload()); setBusy(false); if (r.ok) setPreview(r); else setMsg({ ok: false, text: r.message }); }
-  async function confirm() { if (previewOnly()) return; setBusy(true); const r = await confirmChoices(id, version, payload()); setBusy(false); setMsg(r.ok ? { ok: true, text: "Thank you – your choices are saved and the quote has been updated." } : { ok: false, text: r.message }); setPreview(null); router.refresh(); }
+  async function confirm() {
+    if (previewOnly()) return;
+    // The client confirms twice: once by checking the new price, and again here before the quote is changed.
+    if (!window.confirm(`Update your quote with these choices?${preview && "gross" in preview ? ` The new total will be £${Math.round(Number(preview.gross)).toLocaleString("en-GB")} inc. VAT.` : ""} We'll see the change straight away.`)) return;
+    setBusy(true); const r = await confirmChoices(id, version, payload()); setBusy(false); setMsg(r.ok ? { ok: true, text: "Thank you – your choices are saved and the quote has been updated." } : { ok: false, text: r.message }); setPreview(null); router.refresh(); }
   const [start, setStart] = useState("");
   const [signature, setSignature] = useState("");
   const [sigMethod, setSigMethod] = useState<SignatureMethod>("DRAWN");

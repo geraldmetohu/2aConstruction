@@ -39,4 +39,16 @@ test('a quote priced with locked books gives the same total as when it was saved
   const b = lp.lockedBooks({ rates: then, prices: {} }, today);
   assert.equal(calculateTakeoff(input, b.prices, b.rates).totals.gross, sentGross);
 });
+const cg = load('app/lib/takeoff/change-guard.ts');
+test('sent quotes need two confirmations, accepted three, drafts none – and the reference typed', () => {
+  assert.equal(cg.stepsNeeded('DRAFT'), 0); assert.equal(cg.stepsNeeded('SENT'), 2); assert.equal(cg.stepsNeeded('ACCEPTED'), 3);
+  const sent = { status: 'SENT', reference: 'Q000101' }, acc = { status: 'ACCEPTED', reference: 'Q000102' };
+  cg.checkConfirmed({ status: 'DRAFT', reference: 'Q1' }, null);
+  assert.throws(() => cg.checkConfirmed(sent, null), /confirm twice/);
+  assert.throws(() => cg.checkConfirmed(sent, { typed: 'Q000101', steps: 1 }), /confirm twice/);
+  assert.throws(() => cg.checkConfirmed(sent, { typed: 'Q000102', steps: 2 }), /confirm twice/);
+  cg.checkConfirmed(sent, { typed: 'q000101 ', steps: 2 });
+  assert.throws(() => cg.checkConfirmed(acc, { typed: 'Q000102', steps: 2 }), /three times/);
+  cg.checkConfirmed(acc, { typed: 'Q000102', steps: 3 });
+});
 console.log(`\n${passed} passed`);

@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileSignature } from "lucide-react";
 import { setQuoteSignerAction } from "../calculator/actions";
+import { confirmChange } from "@/app/componets/dashboard/confirm-change";
+import { stepsNeeded, type ChangeConfirmation } from "@/app/lib/takeoff/change-guard";
 
 type Q = { id: string; reference: string; clientName: string; status: string; signerId: string };
 type S = { id: string; name: string; role: string; hasSignature: boolean };
@@ -15,7 +17,16 @@ export function SignQuotes({ quotes, signatories, defaultName, ready }: { quotes
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const open = quotes.filter(q => q.status !== "ACCEPTED" && q.status !== "DECLINED");
-  const run = async (ids: string[]) => { setBusy(true); const r = await setQuoteSignerAction(ids, who); setBusy(false); setMsg({ ok: r.ok, text: r.message }); if (r.ok) { setPick(new Set()); router.refresh(); } };
+  const run = async (ids: string[]) => {
+    // Changing who signs a sent (or accepted) quote changes its documents: confirm twice (three times if accepted).
+    const prot = quotes.filter(q => ids.includes(q.id) && stepsNeeded(q.status) > 0);
+    let c: ChangeConfirmation | null = null;
+    if (prot.length) {
+      const top = prot.some(q => q.status === "ACCEPTED") ? "ACCEPTED" : "SENT";
+      c = confirmChange({ status: top, reference: prot.length === 1 ? prot[0].reference : "CONFIRM", clientName: prot.length === 1 ? prot[0].clientName : `${prot.length} sent quotes` }, "change who signs its documents");
+      if (!c) return;
+    }
+    setBusy(true); const r = await setQuoteSignerAction(ids, who, c); setBusy(false); setMsg({ ok: r.ok, text: r.message }); if (r.ok) { setPick(new Set()); router.refresh(); } };
   if (!signatories.length) return <p className="rounded-xl border bg-white p-4 text-sm text-neutral-600"><FileSignature className="mr-1 inline h-4 w-4 text-amber-600" />Add signatures on the <a href="/dashboard/company" className="font-semibold text-amber-700 underline">Company page</a> to sign quotes automatically.</p>;
   if (!ready) return <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Choosing who signs needs the database update 20261117140000_quote_signer (run <code>npx prisma migrate deploy</code>). Until then documents are signed by the default: {defaultName || "nobody"}.</p>;
   const btn = "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold disabled:opacity-40";

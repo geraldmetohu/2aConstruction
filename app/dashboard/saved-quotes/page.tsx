@@ -42,7 +42,7 @@ export default async function SavedQuotesPage() {
           <tbody>
             {quotes.map(q => (
               <tr key={q.id} className="border-t hover:bg-amber-50/40">
-                <td className="px-4 py-3"><Link href={`/dashboard/calculator?quote=${q.id}`} className="font-semibold hover:underline">{q.reference}</Link><RenameRef id={q.id} reference={q.reference} /><span className="block text-xs text-neutral-500">{q.siteAddress || "No address"} · v{q.currentVersion}{q.status !== "DRAFT" && <> · <Link href={`/dashboard/client-view/${q.id}`} className="underline">View as client</Link></>} · <Link href={`/dashboard/jobs/${q.id}?tab=documents`} className="underline">Plans &amp; files</Link></span></td>
+                <td className="px-4 py-3"><Link href={`/dashboard/calculator?quote=${q.id}`} className="font-semibold hover:underline">{q.reference}</Link><RenameRef id={q.id} reference={q.reference} status={q.status} clientName={q.clientName} /><span className="block text-xs text-neutral-500">{q.siteAddress || "No address"} · v{q.currentVersion}{q.status !== "DRAFT" && <> · <Link href={`/dashboard/client-view/${q.id}`} className="underline">View as client</Link></>} · <Link href={`/dashboard/jobs/${q.id}?tab=documents`} className="underline">Plans &amp; files</Link></span></td>
                 <td className="px-2 py-3">{q.clientName}<span className="block text-xs text-neutral-500">{q.clientEmail}{q.clientPhone ? ` · ${q.clientPhone}` : ""}</span>{(q.title || q.siteAddress) && <span className="block max-w-[22rem] truncate text-xs text-neutral-500">{[q.title, q.siteAddress].filter(Boolean).join(" · ")}</span>}</td>
                 <td className="px-2 py-3"><span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${tone[q.status]}`}>{label[q.status]}</span>
                   {q.unread > 0 && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800"><Bell className="h-3 w-3" />{q.unread} from client</span>}</td>
@@ -50,6 +50,7 @@ export default async function SavedQuotesPage() {
                 <td className="px-2 py-3 text-right font-semibold">{q.gross != null ? `£${Math.round(q.gross).toLocaleString("en-GB")}` : "–"}</td>
                 <td className="px-4 py-3 text-right text-xs text-neutral-500">{new Date(q.updatedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td>
                 <td className="py-3 pr-3 text-right"><ConfirmDelete small label="" word={q.reference} title={`Delete project ${q.reference}?`} run={deleteProjectAction.bind(null, q.id, q.reference)}
+                  acknowledge={q.status === "ACCEPTED" ? [`I understand ${q.clientName} has ACCEPTED and signed this quote.`, "I'm sure – delete the accepted quote and its job."] : q.status === "SENT" || q.status === "DECLINED" ? [`I understand ${q.reference} has been SENT to ${q.clientName}.`] : []}
                   what={[`Quote ${q.reference} for ${q.clientName} and every version`, q.status === "ACCEPTED" ? "The job: stages, messages, photos, documents, requests, snags" : "Its history and client notifications", "All money for it: payments, invoices, expenses, job costs and finance entries", "The client loses access to it in their portal"]} /></td>
               </tr>
             ))}

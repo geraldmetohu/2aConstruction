@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { currentAccount, db, isAdminAccount } from "@/app/lib/auth/session.server";
+import { stepsNeeded } from "@/app/lib/takeoff/change-guard";
 import { deleteAccount, deleteProject, deleteRecord, deleteWorker, deletesEnabled, describeReport, SINGLE } from "@/app/lib/takeoff/delete-store";
 
 type Result = { ok: true; message: string } | { ok: false; message: string };
@@ -21,9 +22,13 @@ async function guard(typed: string, word: string) {
 const refresh = (...paths: string[]) => { for (const p of ["/dashboard", ...paths]) revalidatePath(p); };
 
 /** Delete a quote / project and everything attached to it (job, messages, photos, payments, invoices, expenses, finance). */
-export async function deleteProjectAction(quoteId: string, reference: string, typed: string): Promise<Result> {
+export async function deleteProjectAction(quoteId: string, reference: string, typed: string, ticks = 0): Promise<Result> {
   try {
     const d = await guard(typed, reference);
+    // A sent quote needs one ticked box as well as the typed reference (2 confirmations); an accepted one two (3).
+    const [q] = await d.query<{ status: string }>(`SELECT "status" FROM "TakeoffQuote" WHERE "id" = $1::uuid`, [id.parse(quoteId)]).catch(() => []);
+    const need = q ? Math.max(0, stepsNeeded(q.status) - 1) : 0;
+    if (ticks < need) throw new Error(q!.status === "ACCEPTED" ? `${reference} has been accepted – tick both boxes and type ${reference} (three confirmations).` : `${reference} has been sent – tick the box and type ${reference} (two confirmations).`);
     const r = await deleteProject(d, id.parse(quoteId));
     refresh("/dashboard/saved-quotes", "/dashboard/jobs", "/dashboard/finance", "/dashboard/operations", "/my-quotes");
     return { ok: true, message: `Deleted ${reference}: ${describeReport(r)}.` };

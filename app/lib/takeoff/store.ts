@@ -104,18 +104,20 @@ export async function createQuote(db: Db, client: { clientName: string; clientEm
  * Save a new version. Draft: just saved. Already sent: the new version becomes the
  * client's version straight away and the client sees an "updated" notice in their portal.
  */
-export async function saveVersion(db: Db, quoteId: string, expectedVersion: number, client: { clientName: string; clientEmail: string; siteAddress: string }, payload: VersionPayload, reason: string, actor: string) {
+export async function saveVersion(db: Db, quoteId: string, expectedVersion: number, client: { clientName: string; clientEmail: string; siteAddress: string }, payload: VersionPayload, reason: string, actor: string, opts: { allowAccepted?: boolean } = {}) {
   return db.transaction(async tx => {
     const [q] = await tx.query<QuoteRow>(`SELECT ${QUOTE_COLS} FROM "TakeoffQuote" WHERE "id" = $1::uuid FOR UPDATE`, [quoteId]);
     if (!q) throw new StoreError("Quote not found.");
     if (q.currentVersion !== expectedVersion) throw new StoreError(`Someone saved version ${q.currentVersion} after you opened version ${expectedVersion}. Reload before saving.`);
-    if (q.status === "ACCEPTED") throw new StoreError("This quote has been accepted by the client. Create a new quote or a variation instead.");
-    const next = q.currentVersion + 1, sent = q.status === "SENT";
+    // An accepted quote only changes when the office has confirmed it three times (see change-guard.ts).
+    if (q.status === "ACCEPTED" && !opts.allowAccepted) throw new StoreError("This quote has been accepted by the client. Create a new quote or a variation instead.");
+    const afterAccept = q.status === "ACCEPTED";
+    const next = q.currentVersion + 1, sent = q.status === "SENT" || afterAccept;
     await insertVersion(tx, quoteId, next, payload, reason, actor, sent);
     await tx.query(`UPDATE "TakeoffQuote" SET "currentVersion" = $2::int, "publishedVersion" = CASE WHEN $3::boolean THEN $2::int ELSE "publishedVersion" END,
       "clientName" = $4, "clientEmail" = $5, "siteAddress" = $6, "updatedAt" = now() WHERE "id" = $1::uuid RETURNING "id"`,
       [quoteId, next, sent, client.clientName, email(client.clientEmail), client.siteAddress]);
-    await event(tx, quoteId, next, sent ? "UPDATED_AFTER_SEND" : "SAVED", sent ? `Quote updated: ${reason}` : reason, actor, "ADMIN");
+    await event(tx, quoteId, next, sent ? "UPDATED_AFTER_SEND" : "SAVED", afterAccept ? `Changed after the client accepted (confirmed 3 times): ${reason}` : sent ? `Quote updated: ${reason}` : reason, actor, "ADMIN");
     return { version: next, notified: sent, reference: q.reference };
   });
 }

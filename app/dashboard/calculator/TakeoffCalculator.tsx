@@ -14,6 +14,8 @@ import {
   accessOptions, ageOptions, constructionOptions, defaultTakeoffInput, floorOptions, houseTypeOptions, newRoom, occupancyOptions,
   parkingOptions, roomTypeOptions, takeoffInputSchema, type CustomItem, type RoomInput, type TakeoffInput,
 } from "@/app/lib/takeoff/schema";
+import { confirmChange } from "@/app/componets/dashboard/confirm-change";
+import { stepsNeeded, type ChangeConfirmation } from "@/app/lib/takeoff/change-guard";
 import { phaseLabels, priceSourceLabels, WORK_PHASES, workPhaseLabels, type WorkPhase, type PriceSource, type PriceTable, type RateBook, type TakeoffLine, type TakeoffResult, type Trade } from "@/app/lib/takeoff/types";
 import { isClientFinish, materialVariants } from "@/app/lib/takeoff/ratebook";
 import { mergeMaterials, stepName } from "@/app/lib/takeoff/merge-view";
@@ -71,16 +73,19 @@ function readableError(e: unknown): string {
   }).join(" ");
 }
 
-export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, locked = null, notes, commercial, storage, saved, company = defaultCompany, savedJobs = [], clientFormats = {}, prefill = null }: {
+export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, locked = null, savedResult = null, notes, commercial, storage, saved, company = defaultCompany, savedJobs = [], clientFormats = {}, prefill = null }: {
   prefill?: VisitPrefill | null;
   /** A sent quote: the prices it was sent with (used unless the office re-prices it). */
   locked?: { rates: RateBook; prices: PriceTable; at: string; version: number } | null;
+  /** What the sent version worked out as (shown untouched until something is changed). */
+  savedResult?: TakeoffResult | null;
   rates: RateBook; prices: PriceTable; notes: string[]; commercial: Commercial; storage: boolean; saved: SavedQuote | null; company?: CompanyProfile;
   savedJobs?: CustomItem[]; clientFormats?: Record<string, { format: string; groupBy: string }>;
 }) {
   const router = useRouter();
   // Sent quotes keep their prices: the saved rate book unless "Re-price at today's rates" is pressed (then saved that way).
   const [reprice, setReprice] = useState(false);
+  const [acceptedUnlock, setAcceptedUnlock] = useState<ChangeConfirmation | null>(null);
   const rates = locked && !reprice ? locked.rates : todayRates, prices = locked && !reprice ? locked.prices : todayPrices;
   // A new quote starts empty: no project ticked, nothing priced (£0) until you choose the work.
   const fresh = () => {
@@ -127,7 +132,12 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
     catch (e) { return { result: null, error: readableError(e) }; }
   }, [input, prices, rates]);
   useEffect(() => { if (computed.result) setLast(computed.result); }, [computed.result]);
-  const result = computed.result ?? last;
+  // A sent quote that hasn't been touched shows exactly what was sent (its saved result), so calculator updates since
+  // then never change what you see. Change anything (or re-price) and it is worked out again.
+  const asSent = !!(locked && savedResult && !dirty && !reprice && savedResult.totals && Array.isArray(savedResult.lines));
+  const calcNow = computed.result ?? last;
+  const result = asSent && calcNow ? { ...calcNow, ...savedResult!, totals: { ...calcNow.totals, ...savedResult!.totals } } as TakeoffResult : calcNow;
+  const drift = asSent && calcNow ? Math.round((calcNow.totals.gross - savedResult!.totals.gross) * 100) / 100 : 0;
 
   const update = (fn: (i: TakeoffInput) => TakeoffInput) => { setInput(fn); setDirty(true); };
   const setProp = (v: Partial<TakeoffInput["property"]>) => update(i => ({ ...i, property: { ...i.property, ...v } }));
@@ -175,16 +185,24 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
     return { ...i, priceEdits };
   });
 
-  const sent = saved?.status === "SENT";
-  const accepted = saved?.status === "ACCEPTED";
+  const sent = saved?.status === "SENT" || (saved?.status === "ACCEPTED" && !!acceptedUnlock);
+  // Accepted quotes are read only; "Change accepted quote" unlocks them after three confirmations.
+  const accepted = saved?.status === "ACCEPTED" && !acceptedUnlock;
   // New quotes need the full set; older saved quotes only what the server needs (name & email).
   // A draft needs only the name and postcode; the email (and phone) are needed before it's sent to the client.
   const missing = missingClientDetails(client, input).filter(m => m === "client name" || (!saved && m === "UK postcode"));
   const missingToSend = missingClientDetails(client, input).filter(m => m === "email");
   async function save() {
     if (missing.length) { setFlash({ ok: false, text: `Add the ${missing.join(", ")} first (step 1).` }); setStep("start"); return; }
+    // Sent quotes: confirm twice (the last by typing the reference). Accepted: already confirmed three times to unlock.
+    let confirmation: ChangeConfirmation | null = null;
+    if (saved && saved.status === "ACCEPTED") confirmation = acceptedUnlock;
+    else if (saved && stepsNeeded(saved.status)) {
+      confirmation = confirmChange({ status: saved.status, reference: saved.reference, clientName: saved.client.name }, "save a new version that the client will see");
+      if (!confirmation) return;
+    }
     setSaving("save"); setFlash(null);
-    const r = await saveTakeoffQuote({ quoteId: saved?.id, expectedVersion: saved?.version, client: { clientName: client.name, clientEmail: client.email, siteAddress: client.address }, input, reason: reason || (saved ? "" : "First version"), emailClient: emailUpdate, reprice: !!locked && reprice });
+    const r = await saveTakeoffQuote({ confirm: confirmation, quoteId: saved?.id, expectedVersion: saved?.version, client: { clientName: client.name, clientEmail: client.email, siteAddress: client.address }, input, reason: reason || (saved ? "" : "First version"), emailClient: emailUpdate, reprice: !!locked && reprice });
     setSaving("");
     if (!r.ok) { setFlash({ ok: false, text: r.message }); return; }
     if (!saved && signerId) await setQuoteSignerAction([r.id], signerId);
@@ -246,10 +264,11 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
         <div>
           <h1 className="flex items-center gap-2 text-xl font-black"><Calculator className="h-6 w-6 text-amber-600" />{saved ? saved.reference : "New quote"}
             {saved && <StatusBadge status={saved.status} />}{saved && <span className="text-sm font-medium text-neutral-500">version {saved.version}{dirty ? " · unsaved changes" : ""}</span>}</h1>
-          <p className="mt-1 text-xs text-neutral-500">{saved ? (sent ? "Sent to the client. Saving changes creates a new version and the client is told in their portal." : accepted ? "Accepted by the client – read only." : "Draft – only you can see it. Change anything, save as often as you like, then send it to the client.") : "Fill in the steps on the left. Saving keeps it as a draft – the client sees nothing until you send it."}</p>
+          <p className="mt-1 text-xs text-neutral-500">{saved ? (sent ? "Sent to the client – protected. Saving changes needs two confirmations and creates a new version the client sees." : accepted ? "Accepted by the client – read only." : acceptedUnlock ? "Accepted by the client – unlocked after three confirmations. Saving creates a new version the client sees; their signed acceptance stays on record." : "Draft – only you can see it. Change anything, save as often as you like, then send it to the client.") : "Fill in the steps on the left. Saving keeps it as a draft – the client sees nothing until you send it."}</p>
           {locked && <p className={`mt-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-xs ${reprice ? "bg-amber-50 text-amber-900" : "bg-sky-50 text-sky-900"}`}>
             <Lock className="h-3.5 w-3.5" />
-            {reprice ? "Re-priced at today's rates – saving makes this the new price." : `Prices locked as sent (version ${locked.version}, ${new Date(locked.at).toLocaleDateString("en-GB")}). Rate changes since then don't affect this quote.`}
+            {reprice ? "Re-priced at today's rates – saving makes this the new price." : asSent ? `Shown exactly as sent (version ${locked.version}, ${new Date(locked.at).toLocaleDateString("en-GB")}). Rate and calculator changes since then don't affect this quote.` : `Prices locked as sent (version ${locked.version}, ${new Date(locked.at).toLocaleDateString("en-GB")}).`}
+            {asSent && Math.abs(drift) >= 1 ? <span className="w-full text-[11px] opacity-80">If you change anything, it&apos;s worked out again with today&apos;s calculator at the sent prices: {drift > 0 ? "+" : "−"}£{Math.abs(drift).toLocaleString("en-GB", { maximumFractionDigits: 2 })} on the total.</span> : null}
             {!accepted && <button type="button" className="font-semibold underline" onClick={() => {
               if (reprice) { setReprice(false); return; }
               if (confirm("Re-price this quote at today's rates? The total may change. Nothing is saved until you press Save.")) { setReprice(true); setDirty(true); }
@@ -257,6 +276,7 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
           </p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {accepted && <button type="button" className={`${btn} border border-red-300 text-red-700`} onClick={() => { const c = confirmChange({ status: "ACCEPTED", reference: saved!.reference, clientName: saved!.client.name }, "change this accepted quote"); if (c) setAcceptedUnlock(c); }}>Change accepted quote…</button>}
           {(saved || dirty) && !accepted && <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (only you see this)" : "Note (optional)"} className="w-full rounded-full border px-4 py-2 text-sm sm:w-56" />}
           {!accepted && <button disabled={!storage || !!saving || (saved ? !dirty || reason.trim().length < 3 : false)} onClick={save} className={`${btn} ${sent ? "bg-amber-500 text-neutral-950" : "bg-neutral-950 text-white"}`} title={storage ? "" : "Needs the new database tables"}>
             <Save className="h-4 w-4" />{saving === "save" ? "Saving…" : sent ? (emailUpdate ? "Save & email client" : "Save (no email)") : "Save draft"}</button>}
@@ -465,8 +485,13 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
                 <p className="text-xs text-neutral-500">Warranty: the 10-year warranty on every contract – structural 10 years, roofing 5, electrics & plumbing 2, windows & doors 2, carpentry & tiling 1.</p>
                 <label className="block text-xs font-semibold text-neutral-700">Signed by (all documents)
                   <select className={field} value={signerId} disabled={!company.signatories.length} onChange={async e => {
-                    const v = e.target.value; setSignerId(v);
-                    if (saved) { const r = await setQuoteSignerAction([saved.id], v); setFlash({ ok: r.ok, text: r.message }); }
+                    const v = e.target.value;
+                    if (saved) {
+                      let c: ChangeConfirmation | null = null;
+                      if (stepsNeeded(saved.status)) { c = confirmChange({ status: saved.status, reference: saved.reference, clientName: saved.client.name }, "change who signs its documents"); if (!c) return; }
+                      setSignerId(v);
+                      const r = await setQuoteSignerAction([saved.id], v, c); setFlash({ ok: r.ok, text: r.message });
+                    } else setSignerId(v);
                   }}>
                     <option value="">{company.signatories.length ? `Company default${resolveSigner(company, "") ? ` – ${resolveSigner(company, "")!.name}` : " (blank lines)"}` : "Add signatures on the Company page"}</option>
                     {company.signatories.map(s => <option key={s.id} value={s.id}>{s.name}{s.role ? ` – ${s.role}` : ""}{s.signatureUrl ? "" : " (no signature uploaded)"}</option>)}

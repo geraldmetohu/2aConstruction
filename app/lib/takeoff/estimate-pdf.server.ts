@@ -76,17 +76,40 @@ export async function renderEstimatePdf(company: CompanyProfile, e: EstimateInpu
   if (e.intro) text(e.intro, { gap: 0.5 });
   if (e.brief) { heading("What you'd like to do"); text(e.brief); }
 
-  heading("How the cost breaks down");
-  for (const l of e.lines) row(l.label, gbp(l.net), l.note);
-  hr(); doc.moveDown(0.3);
-  row("Total (ex VAT)", gbp(t.net), "", { bold: true }); row(`VAT ${e.vatRate}%`, gbp(t.vat)); row("Total inc. VAT", gbp(t.gross), "", { bold: true });
+  // The work, step by step: numbered stages with the plain-English "what & why" and the cost on the case study.
+  heading("The work, step by step – what's involved and why");
+  e.lines.forEach((l, i) => {
+    doc.font("Body").fontSize(9.5);
+    const noteH = l.note ? doc.heightOfString(l.note, { width: W - 150, lineGap: 1.5 }) : 0;
+    room(noteH + 34);
+    const y = doc.y;
+    doc.circle(L + 9, y + 7, 9).fill("#fdf0c4");
+    doc.font("Bold").fontSize(9).fillColor(ink).text(String(i + 1), L, y + 2.5, { width: 18, align: "center" });
+    doc.font("Bold").fontSize(10.5).fillColor(ink).text(l.label, L + 26, y, { width: W - 150 });
+    doc.font("Bold").fontSize(10.5).fillColor(ink).text(gbp(l.net), L + W - 110, y, { width: 110, align: "right" });
+    if (l.note) doc.font("Body").fontSize(9.5).fillColor("#444444").text(l.note, L + 26, doc.y + 1, { width: W - 150, lineGap: 1.5 });
+    doc.moveDown(0.7);
+  });
+  room(70);
+  { const y = doc.y + 4;
+    doc.roundedRect(L, y, W, 58, 6).fill(ink);
+    doc.font("Body").fontSize(9).fillColor("#c9d1dc").text(`Total ex VAT ${gbp(t.net)}   ·   VAT ${e.vatRate}% ${gbp(t.vat)}   ·   Total inc. VAT ${gbp(t.gross)}`, L + 14, y + 10, { width: W - 28 });
+    doc.font("Bold").fontSize(16).fillColor("#f5b400").text(`Your likely range: ${gbp(t.low, 0)} – ${gbp(t.high, 0)}`, L + 14, y + 28, { width: W - 28 });
+    doc.y = y + 70; }
+
+  if (e.extras.length) {
+    heading("Optional extras – not included in the figures above");
+    for (const x of e.extras) row(x.label, x.net > 0 ? `${gbp(x.net, 0)} + VAT` : "Price on request", x.note);
+  }
 
   const cs = e.caseStudy;
-  if (cs.summary || cs.photos.length) {
+  const story: [string, string][] = [["The house & what they wanted", cs.house], ["What we built", cs.work], ["What we found along the way", cs.found], ["The finished result", cs.result]];
+  if (cs.summary || cs.photos.length || story.some(([, v]) => v)) {
     heading(`Case study${cs.title ? `: ${cs.title}` : ""}`);
-    const meta = [cs.area && `Area: ${cs.area}`, cs.weeks ? `About ${Math.round(cs.weeks)} weeks on site` : ""].filter(Boolean).join(" · ");
-    if (meta) text(meta, { size: 9, color: grey });
-    if (cs.summary) text(cs.summary, { gap: 0.5 });
+    const meta = [cs.area && `Area: ${cs.area}`, cs.weeks ? `About ${Math.round(cs.weeks)} weeks on site` : "", `${gbp(t.net, 0)} + VAT`].filter(Boolean).join(" · ");
+    text(meta, { size: 9, color: gold });
+    if (cs.summary) text(cs.summary, { size: 10.5, gap: 0.6 });
+    for (const [title, body] of story) if (body) { room(40); text(title, { bold: true, size: 10, gap: 0.1 }); text(body, { size: 9.5, color: "#444444", gap: 0.5 }); }
     const imgs = await photoBuffers(cs.photos.map(p => p.url));
     const pw = (W - 12) / 2, ph = pw * 0.68;
     for (let i = 0; i < imgs.length; i += 2) {
@@ -100,9 +123,14 @@ export async function renderEstimatePdf(company: CompanyProfile, e: EstimateInpu
     }
   }
 
-  for (const s of e.sections.filter(x => x.show && x.body)) { heading(s.title); text(s.body); }
-  if (e.assumptions) { heading("What this estimate assumes"); text(e.assumptions); }
-  if (e.exclusions) { heading("Not included"); text(e.exclusions); }
+  const shown = e.sections.filter(x => x.show && x.body);
+  if (shown.length) {
+    heading("Approvals & paperwork, explained simply");
+    for (const s of shown) { room(40); text(s.title, { bold: true, size: 10, gap: 0.1 }); text(s.body, { size: 9.5, color: "#444444", gap: 0.5 }); }
+  }
+  const bullets = (v: string) => v.split(/\n+/).map(x => x.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+  if (e.assumptions) { heading("What this estimate assumes"); for (const b of bullets(e.assumptions)) text(`•  ${b}`, { size: 9.5, gap: 0.15 }); }
+  if (e.exclusions) { heading("Not included"); for (const b of bullets(e.exclusions)) text(`•  ${b}`, { size: 9.5, gap: 0.15 }); }
 
   room(60); doc.moveDown(1);
   text("This estimate is a guide to help you plan, based on a similar project. It is not an offer or a contract. Your fixed price comes in a full quote once there are drawings and engineer's calculations.", { size: 8.5, color: grey });

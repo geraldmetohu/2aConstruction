@@ -63,7 +63,7 @@ export const defaultRateBook: RateBook = {
     CARPENTER: t("Carpenter", 290),
     ROOFER: t("Roofer", 290),
     PLASTERER: t("Plasterer", 290),
-    DRYLINER: t("Dryliner (insulation & plasterboard)", 160),
+    DRYLINER: t("Dryliner", 160),
     ELECTRICIAN: t("Electrician", 330),
     PLUMBER: t("Plumber", 340),
     TILER: t("Tiler", 270),

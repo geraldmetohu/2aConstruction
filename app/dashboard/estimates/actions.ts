@@ -8,6 +8,7 @@ import { prismaDb, StoreError } from "@/app/lib/takeoff/store";
 import { stageLabel } from "@/app/lib/takeoff/documents";
 import { caseDetails, createEstimate, estimatesReady, getEstimate, linkEstimateQuote, markEstimateSent, updateEstimate, withdrawEstimate } from "@/app/lib/takeoff/estimate-store";
 import { defaultSections, estimateSchema, typeLabel } from "@/app/lib/takeoff/estimates";
+import { defaultAssumptions, defaultExclusions, defaultIntro } from "@/app/lib/takeoff/estimate-wording";
 import { renderEstimatePdf } from "@/app/lib/takeoff/estimate-pdf.server";
 import { companyProfile } from "@/app/lib/takeoff/prices.server";
 import { brandEmail, mailConfigured, sendMail, siteUrl } from "@/app/lib/takeoff/mail.server";
@@ -25,7 +26,12 @@ export async function createEstimateAction(raw: unknown): Promise<Result> {
   try {
     const who = await actor(); await ready();
     const base = estimateSchema.parse(raw);
-    const row = await createEstimate(db(), { ...base, sections: base.sections.length ? base.sections : defaultSections(base.projectType, base.conservation) }, who);
+    const first = base.clientName.trim().split(/\s+/)[0] ?? "";
+    const row = await createEstimate(db(), { ...base,
+      sections: base.sections.length ? base.sections : defaultSections(base.projectType, base.conservation),
+      intro: base.intro || defaultIntro(base.projectType, first),
+      assumptions: base.assumptions || defaultAssumptions(base.projectType),
+      exclusions: base.exclusions || defaultExclusions(base.projectType) }, who);
     revalidatePath("/dashboard/estimates");
     return { ok: true, id: row.id };
   } catch (e) { return fail(e); }

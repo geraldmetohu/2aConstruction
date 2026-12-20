@@ -47,8 +47,8 @@ await test('case jobs: accepted jobs with packages, weeks and visible photo coun
 
 await test('copying a case: stage costs (zero stages left out), notes, area only, hidden photos left out', async () => {
   const c = await es.caseDetails(db, q.id, (s) => s.split(' · ')[1]);
-  assert.deepEqual(c.lines.map(l => [l.label, l.net]), [['Strip out', 2400], ['Steels', 9100.5]]);
-  assert.equal(c.lines[1].note, 'Two steels on padstones.');
+  assert.deepEqual(c.lines.map(l => [l.label, l.net]), [['Opening up', 2400], ['Structural steels', 9100.5]]);
+  assert.match(c.lines[1].note, /structural engineer/, 'plain-English what & why');
   assert.equal(c.area, 'SW18'); assert.ok(!JSON.stringify(c).includes('Secret') && !JSON.stringify(c).includes('Old Client'));
   assert.deepEqual(c.photos.map(p => p.url), ['https://utfs.io/f/a.jpg']);
 });
@@ -78,6 +78,21 @@ await test('conservation area: planning section says permission is needed, and s
   assert.equal(est.planningText('LOFT', false), plan(false)); assert.equal(est.planningText('LOFT', true), plan(true));
   assert.match(est.planningText('KITCHEN', true), /may need planning permission/);
   assert.equal(est.estimateSchema.parse({ clientName: 'x' }).conservation, false);
+});
+
+await test('plain-English wording: stages joined by what they are to a homeowner; unknown stages keep their name and notes', () => {
+  const w = load('app/lib/takeoff/estimate-wording.ts');
+  const lines = est.linesFromCase({ sections: [{ stage: 'Steel beams', net: 2000 }, { stage: 'Beam preparation', net: 500 }, { stage: 'Electrical first fix', net: 900 }, { stage: 'Electrical second fix', net: 600 }, { stage: 'Pond liner', net: 300 }],
+    scopeItems: [{ stage: 'Pond liner', text: 'Butyl liner.' }] }, s => s);
+  assert.deepEqual(lines.map(l => [l.label, l.net]), [['Structural steels', 2500], ['Electrics', 1500], ['Pond liner', 300]]);
+  assert.equal(lines[2].note, 'Butyl liner.');
+  assert.equal(w.describeStage('Flat roof structure').title, 'Building the new shape');
+  assert.equal(w.describeStage('Floor boarding').title, 'The new floor');
+  assert.match(w.defaultIntro('LOFT', 'Sam'), /^Dear Sam,/);
+  assert.ok(w.suggestedExtras('LOFT').every(x => x.net === 0 && x.note));
+  const e = est.estimateSchema.parse({ clientName: 'x', extras: [{ label: 'Wardrobes', net: 1800 }], lines: [{ label: 'a', net: 1000 }] });
+  assert.equal(est.estimateTotals(e).net, 1000, 'extras are never in the total');
+  assert.equal(e.caseStudy.house, '');
 });
 
 let id;

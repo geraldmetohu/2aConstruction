@@ -3,6 +3,7 @@
 // explanations of Building Control, party wall and the other approvals. Shown to the client in its own format and as
 // a PDF; clearly an estimate, not a quote. Pure: no database here.
 import { z } from "zod";
+import { describeStage } from "./estimate-wording";
 
 export const ESTIMATE_TYPES: [string, string][] = [
   ["LOFT", "Loft conversion"], ["EXTENSION", "Extension"], ["WRAP", "Wrap-around extension"], ["SIDE_RETURN", "Side return extension"], ["KITCHEN", "Kitchen"],
@@ -12,15 +13,22 @@ export const typeLabel = (k: string) => ESTIMATE_TYPES.find(([x]) => x === k)?.[
 
 export const lineSchema = z.object({
   label: z.string().trim().min(1, "Each line needs a name").max(120),
-  note: z.string().trim().max(600).default(""),
+  note: z.string().trim().max(1500).default(""),
   net: z.number().min(0).max(5_000_000),
 });
+/** An optional extra: shown with its own price, never added to the total. 0 = price on request. */
+export const extraSchema = lineSchema;
 export const sectionSchema = z.object({ title: z.string().trim().min(1).max(120), body: z.string().trim().max(4000), show: z.boolean().default(true) });
 export const caseSchema = z.object({
   quoteId: z.string().uuid().nullable().default(null),
   title: z.string().trim().max(160).default(""),
   area: z.string().trim().max(120).default(""),
   summary: z.string().trim().max(4000).default(""),
+  /** The story, in parts: the house and what they wanted, what we built, what we found, the result. */
+  house: z.string().trim().max(3000).default(""),
+  work: z.string().trim().max(3000).default(""),
+  found: z.string().trim().max(3000).default(""),
+  result: z.string().trim().max(3000).default(""),
   weeks: z.number().min(0).max(200).nullable().default(null),
   photos: z.array(z.object({ url: z.string().url().startsWith("https://"), caption: z.string().trim().max(200).default("") })).max(24).default([]),
 });
@@ -35,6 +43,7 @@ export const estimateSchema = z.object({
   brief: z.string().trim().max(4000).default(""),
   intro: z.string().trim().max(4000).default(""),
   lines: z.array(lineSchema).max(60).default([]),
+  extras: z.array(extraSchema).max(30).default([]),
   rangePct: z.number().min(0).max(50).default(10),
   vatRate: z.number().min(0).max(25).default(20),
   caseStudy: caseSchema.default({}),
@@ -73,14 +82,23 @@ export function defaultSections(type: string, conservation = false): EstimateInp
   return s;
 }
 
-/** Labels for the stages of a previous job (from its client-safe breakdown), joined with the first lines of its scope. */
+/**
+ * A previous job's stages (from its client-safe breakdown) as estimate lines in plain English: stages that are the same
+ * thing to a homeowner (e.g. steels + beam preparation) are joined, each with the standard "what & why" wording.
+ * Stages with no standard wording keep their own name and the job's scope notes.
+ */
 export function linesFromCase(customer: unknown, label: (stage: string, pkg?: string) => string): EstimateLine[] {
   const c = (customer ?? {}) as { sections?: { stage: string; package?: string; net: number }[]; scopeItems?: { stage: string; text: string }[] };
-  return (c.sections ?? []).filter(s => s.net > 0).map(s => ({
-    label: label(s.stage, s.package),
-    note: (c.scopeItems ?? []).filter(x => x.stage === s.stage).slice(0, 2).map(x => x.text).join(" ").slice(0, 600),
-    net: r2(s.net),
-  }));
+  const out: EstimateLine[] = [];
+  for (const sec of (c.sections ?? []).filter(x => x.net > 0)) {
+    const name = label(sec.stage, sec.package), std = describeStage(name) ?? describeStage(sec.stage);
+    const title = std?.title ?? name;
+    const same = out.find(l => l.label === title);
+    if (same) { same.net = r2(same.net + sec.net); continue; }
+    out.push({ label: title, net: r2(sec.net),
+      note: std?.text ?? (c.scopeItems ?? []).filter(x => x.stage === sec.stage).slice(0, 2).map(x => x.text).join(" ").slice(0, 1500) });
+  }
+  return out;
 }
 
 /** Only the area of a previous job's address goes in a case study (never the street): the postcode district or town. */

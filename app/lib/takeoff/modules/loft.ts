@@ -26,6 +26,8 @@ export const loftTypeOptions: [string, string][] = [
 ];
 const WINDOW_KEYS: Record<string, string> = { UPVC: "window_upvc", ALU: "window_alu", TIMBER: "window_timber", TIMBER_SASH: "window_timber_sash" };
 const JULIET_DOORS: Record<string, string> = { UPVC: "french_upvc", ALU: "french_alu", TIMBER: "french_timber", TIMBER_SASH: "french_timber" };
+const FINISH_KEYS: Record<string, string> = { FIBREGLASS: "grp_system", EPDM: "epdm_system", FELT: "felt_system" };
+const FINISH_WORDS: Record<string, string> = { FIBREGLASS: "GRP fibreglass", EPDM: "EPDM rubber", FELT: "torch-on felt" };
 const WINDOW_WORDS: Record<string, string> = { UPVC: "uPVC", ALU: "aluminium", TIMBER: "timber casement", TIMBER_SASH: "timber sash" };
 const timberOptions = Object.entries(timberSizes).map(([k, t]) => [k, t.label] as [string, string]);
 const beamOptions = Object.entries(beamSizes).map(([k, b]) => [k, b.label] as [string, string]);
@@ -71,6 +73,8 @@ export const loftPackage: WorkPackage = {
     { key: "doorHeads", label: "Door heads / architraves to adjust", type: "int", default: 0, min: 0, max: 12, group: "First floor ceilings", when: [{ key: "lowerCeiling", is: true }] },
 
     { key: "loftHeight", label: "Loft height", type: "number", unit: "m", default: 2.4, min: 1.8, max: 3.5, group: "Structure" },
+    { key: "dormerSetIn", label: "Dormer set in from each side wall", type: "number", unit: "m", default: 0, min: 0, max: 1.5, public: true, group: "Structure", when: [{ key: "loftType", in: ["REAR_DORMER", "L_SHAPE", "HIP_TO_GABLE"] }],
+      hint: "Often 0.3–0.5 m in conservation areas: the dormer is narrower than the house, both cheeks are clad with soakers, and the roof either side stays (made good)" },
     { key: "loftWidth", label: "Loft / dormer width (0 = house width)", type: "number", unit: "m", default: 0, min: 0, max: 20, group: "Structure", hint: "Narrower where the hips are kept" },
     { key: "loftLength", label: "Loft floor depth (0 = house depth)", type: "number", unit: "m", default: 0, min: 0, max: 30, group: "Structure", hint: "Front to back of the usable loft floor" },
     { key: "demolition", label: "Demolition of pitched roof", type: "boolean", default: true, group: "Structure", when: [{ key: "loftType", not: "VELUX" }] },
@@ -108,7 +112,7 @@ export const loftPackage: WorkPackage = {
     { key: "roofStructure", label: "Roof structure (front roof, flat roof, partitions)", type: "boolean", default: true, group: "Structure", when: [{ key: "loftType", not: "VELUX" }] },
     { key: "rafterSize", label: "Front roof rafters", type: "select", default: "47x150", options: timberOptions, group: "Structure", when: [{ key: "loftType", not: "VELUX" }, { key: "roofStructure", is: true }] },
     { key: "flatJoistSize", label: "Flat roof joists", type: "select", default: "47x175", options: timberOptions, group: "Structure", when: [{ key: "loftType", not: "VELUX" }, { key: "roofStructure", is: true }] },
-    { key: "roofFinish", label: "Flat roof finish", type: "select", default: "FIBREGLASS", options: [["FIBREGLASS", "GRP fibreglass"], ["FELT", "Torch-on felt"]], public: true, group: "Structure", when: [{ key: "loftType", not: "VELUX" }, { key: "roofStructure", is: true }] },
+    { key: "roofFinish", label: "Flat roof finish", type: "select", default: "FIBREGLASS", options: [["FIBREGLASS", "GRP fibreglass"], ["EPDM", "EPDM rubber"], ["FELT", "Torch-on felt"]], public: true, group: "Structure", when: [{ key: "loftType", not: "VELUX" }, { key: "roofStructure", is: true }] },
     { key: "sidePartitionSize", label: "Side partitions ×2", type: "select", default: "6x2", options: Object.keys(partitionSizes).map(k => [k, k] as [string, string]), group: "Structure", when: [{ key: "loftType", not: "VELUX" }, { key: "roofStructure", is: true }] },
     { key: "backPartitionSize", label: "Back partition", type: "select", default: "6x2", options: Object.keys(partitionSizes).map(k => [k, k] as [string, string]), group: "Structure", when: [{ key: "loftType", not: "VELUX" }, { key: "roofStructure", is: true }] },
     { key: "studCentres", label: "Stud centres", type: "number", unit: "m", default: 0.4, min: 0.3, max: 0.6, group: "Structure", when: [{ key: "loftType", not: "VELUX" }, { key: "roofStructure", is: true }] },
@@ -151,6 +155,8 @@ export const loftPackage: WorkPackage = {
     { key: "internalWalls", label: "Internal stud walls (landing / en-suite)", type: "number", unit: "m", default: 5, min: 0, max: 30, group: "Fit-out", when: [{ key: "fitOut", is: true }] },
     { key: "radiators", label: "Radiators", type: "int", default: 2, min: 0, max: 8, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
     { key: "extraSockets", label: "Extra double sockets (on top of 4 per bedroom)", type: "int", default: 0, min: 0, max: 30, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
+    { key: "electricSpec", label: "Electrics", type: "select", default: "STANDARD", group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }],
+      options: [["STANDARD", "Standard – 4 sockets per bedroom, TV & data points, shaver socket"], ["BASIC", "Basic – lights, switches, 3 sockets per bedroom, fan (no TV / data / shaver)"]] },
     { key: "loftSpotlights", label: "Spotlights per bedroom", type: "int", default: 6, min: 0, max: 20, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
     { key: "flooring", label: "Flooring", type: "select", default: "CARPET", options: flooringOptions, public: true, clientChoice: true, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
     { key: "decorate", label: "Decorate", type: "boolean", default: true, group: "Fit-out", when: [{ key: "fitOut", is: true }, { key: "fitOutBy", is: "WHOLE" }] },
@@ -166,6 +172,11 @@ export function buildLoft(ctx: Ctx, v: Values) {
   // The loft can be smaller than the house (e.g. a dormer between kept hips): its own size wins when given.
   const W = num(v, "loftWidth") || p.width, L = num(v, "loftLength") || p.length, H = num(v, "loftHeight");
   const g = loftGeometry(W, L, H);
+  // Dormer set in from the side walls: a narrower dormer (flat roof, back wall, apron), both cheeks exposed, and a strip of
+  // the existing roof kept either side (made good, insulated and boarded inside as a slope). 0 = wall to wall, as before.
+  const setIn = ["REAR_DORMER", "L_SHAPE", "HIP_TO_GABLE"].includes(str(v, "loftType")) ? Math.min(num(v, "dormerSetIn"), Math.max(0, (W - 1) / 2)) : 0;
+  const DW = qty2(W - 2 * setIn), sideStrip = qty2(2 * setIn * Math.max(0, g.flatRoofLength) / Math.sin(Math.PI / 4));
+  if (setIn > 0) g.flatRoofArea = Math.max(0, g.flatRoofLength) * DW;
   const parts = str(v, "pricing") !== "COMPANY";
   const house = houseWord(p);
   const type = str(v, "loftType");
@@ -332,10 +343,10 @@ export function buildLoft(ctx: Ctx, v: Values) {
     const S = "Roof structure";
     if (parts) {
       const front = qty2(W * g.rafterLength), flat = hasFlat ? qty2(g.flatRoofArea) : 0;
-      const walls = qty2((hasFlat ? 2 * Math.max(0, g.flatRoofLength) * H : 0) + W * H);
+      const walls = qty2((hasFlat ? 2 * Math.max(0, g.flatRoofLength) * H : 0) + DW * H);
       ctx.labour(S, "rafter_frame", front, `front slope ${fmt(W)} × ${fmt(g.rafterLength)} m`);
-      if (flat) ctx.labour(S, "flat_roof_frame", flat, `flat roof ${fmt(W)} × ${fmt(g.flatRoofLength)} m: joists, firrings & deck`);
-      ctx.labour(S, "dormer_wall_frame", walls, `${hasFlat ? `2 cheeks × ${fmt(g.flatRoofLength)} × ${fmt(H)} + ` : ""}back wall ${fmt(W)} × ${fmt(H)} m`);
+      if (flat) ctx.labour(S, "flat_roof_frame", flat, `flat roof ${fmt(DW)} × ${fmt(g.flatRoofLength)} m: joists, firrings & deck`);
+      ctx.labour(S, "dormer_wall_frame", walls, `${hasFlat ? `2 cheeks × ${fmt(g.flatRoofLength)} × ${fmt(H)} + ` : ""}back wall ${fmt(DW)} × ${fmt(H)} m`);
     } else {
       const days = roofDays[p.houseType];
       ctx.labour(S, "roof_structure_day", days, `${houseTypeLabels[p.houseType]}: ${days} days, 3 people (includes side and back partitions)`);
@@ -360,7 +371,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
       ctx.material(S, "joist_hanger", flatJoists * 2, `${flatJoists} flat roof joists × 2`, "Joist hangers – flat roof");
       ctx.material(S, "nails_box", Math.ceil((rafters + flatJoists) / 15), `1 box per 15 rafters / joists`);
       const sheets = Math.ceil(g.flatRoofArea / 2.8 - 1e-9);
-      const sheetText = `⌈(${fmt(g.flatRoofLength)} m × ${fmt(W)} m = ${fmt(g.flatRoofArea)} m²) ÷ 2.8⌉ = ${sheets}`;
+      const sheetText = `⌈(${fmt(g.flatRoofLength)} m × ${fmt(DW)} m = ${fmt(g.flatRoofArea)} m²) ÷ 2.8⌉ = ${sheets}`;
       ctx.material(S, "osb_12", sheets, sheetText);
       ctx.material(S, "pir_150", sheets, sheetText);
       ctx.material(S, "osb_18", sheets, sheetText);
@@ -370,10 +381,10 @@ export function buildLoft(ctx: Ctx, v: Values) {
       addCovering = () => {
         const S2 = "Flat roof covering";
         const coverArea = Math.ceil(g.flatRoofArea * 1.1);
-        ctx.material(S2, finish === "FELT" ? "felt_system" : "grp_system", coverArea, `${fmt(g.flatRoofArea)} m² + 10% laps and upstands`);
-        ctx.material(S2, "roof_trims", qty2(W + 2 * g.flatRoofLength), `${fmt(W)} m + 2 × ${fmt(g.flatRoofLength)} m edges`);
+        ctx.material(S2, FINISH_KEYS[finish] ?? "grp_system", coverArea, `${fmt(g.flatRoofArea)} m² + 10% laps and upstands`);
+        ctx.material(S2, "roof_trims", qty2(DW + 2 * g.flatRoofLength), `${fmt(DW)} m + 2 × ${fmt(g.flatRoofLength)} m edges`);
         ctx.labour(S2, "flat_roof_covering", coverArea, `${coverArea} m²`);
-        ctx.scope(`Lay the ${finish === "FELT" ? "torch-on felt" : "GRP fibreglass"} flat roof covering with edge trims and drip details, dressed into the abutments (${fmt(g.flatRoofArea)} m²).`, S2);
+        ctx.scope(`Lay the ${FINISH_WORDS[finish] ?? "GRP fibreglass"} flat roof covering with edge trims and drip details, dressed into the abutments (${fmt(g.flatRoofArea)} m²).`, S2);
       };
       ctx.scope(`Construct new flat roof: ${flatJoists} no. ${ft.label} joists with firrings, 12 mm OSB, 150 mm PIR insulation and 18 mm OSB deck (${fmt(g.flatRoofArea)} m²).`, S);
     }
@@ -409,7 +420,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
       ctx.material(S, st.key, qty2(2 * (oStuds * H + 3 * oL) + wStuds * H + 3 * oW), `outrigger walls: 2 × (${oStuds} studs × ${fmt(H)} + 3 × ${fmt(oL)}) + ${wStuds} studs × ${fmt(H)} + 3 × ${fmt(oW)}`, `Outrigger dormer walls – ${sideSize}`);
       const S2 = "Flat roof covering";
       const area = Math.ceil(oA * 1.1);
-      ctx.material(S2, str(v, "roofFinish") === "FELT" ? "felt_system" : "grp_system", area, `outrigger ${fmt(oA)} m² + 10%`);
+      ctx.material(S2, FINISH_KEYS[str(v, "roofFinish")] ?? "grp_system", area, `outrigger ${fmt(oA)} m² + 10%`);
       ctx.material(S2, "roof_trims", qty2(oW + 2 * oL), "outrigger edges");
       ctx.labour(S2, "flat_roof_covering", area, `outrigger ${area} m²`);
       ctx.scope(`Build the outrigger dormer (${fmt(oW)} × ${fmt(oL)} m): floor, framed walls and insulated flat roof, joined to the main dormer in an L-shape.`);
@@ -509,14 +520,14 @@ export function buildLoft(ctx: Ctx, v: Values) {
       ctx.labour(S, "juliet_door_fit", 1, `French doors ${fmt(jw)} m + Juliet balustrade`);
     }
     // Cheeks on a party wall are masonry; only exposed cheeks are clad.
-    const exposedCheeks = p.houseType === "TERRACED" ? 0 : p.houseType === "SEMI_OR_END" ? 1 : 2;
-    const rearFace = mansard ? W * H / Math.sin(72 * Math.PI / 180) : W * H;
+    const exposedCheeks = setIn > 0 ? 2 : p.houseType === "TERRACED" ? 0 : p.houseType === "SEMI_OR_END" ? 1 : 2;
+    const rearFace = mansard ? W * H / Math.sin(72 * Math.PI / 180) : DW * H;
     const outrigger = oA > 0 ? Math.max(0, (oL + oW) * H - oWin * 1.44) : 0;
     const clad = qty2(Math.max(0, rearFace - rearWindows * 1.44 - (bool(v, "juliet") ? qty2((num(v, "julietWidth") || 1.5) * 2.1) : 0)) + exposedCheeks * Math.max(0, g.flatRoofLength) * H + outrigger);
     const cladding = str(v, "cladding");
     let cladText = "";
     if (clad > 0) cladText = cladNewWall(ctx, S, clad, cladding, "dormer", { renderSystem: str(v, "renderSystem"), brick: str(v, "dormerBrick"),
-      formula: `rear face ${fmt(W)} × ${fmt(H)}${mansard ? " ÷ sin 72°" : ""} − windows${oA ? ` + outrigger (${fmt(oL)} + ${fmt(oW)}) × ${fmt(H)}` : ""}${exposedCheeks ? ` + ${exposedCheeks} exposed cheek${exposedCheeks > 1 ? "s" : ""} × ${fmt(g.flatRoofLength)} × ${fmt(H)}` : ""} = ${fmt(clad)} m²` });
+      formula: `rear face ${fmt(mansard ? W : DW)} × ${fmt(H)}${mansard ? " ÷ sin 72°" : ""} − windows${oA ? ` + outrigger (${fmt(oL)} + ${fmt(oW)}) × ${fmt(H)}` : ""}${exposedCheeks ? ` + ${exposedCheeks} exposed cheek${exposedCheeks > 1 ? "s" : ""} × ${fmt(g.flatRoofLength)} × ${fmt(H)}` : ""} = ${fmt(clad)} m²` });
     if (bool(v, "fascia")) {
       fasciaSoffit(ctx, S, { length: qty2(W + oW + oL), fascia: str(v, "fasciaWidth"), soffit: str(v, "soffitWidth"), colour: str(v, "rooflineColour"), corners: 2, label: "dormer" });
       rainwater(ctx, S, { length: qty2(W + oW + oL), downpipes: num(v, "downpipes"), height: num(v, "downpipeHeight"), angles90: num(v, "angles90"), angles135: num(v, "angles135"),
@@ -529,10 +540,19 @@ export function buildLoft(ctx: Ctx, v: Values) {
     // Plain tiles and slates: where an exposed cheek runs down the main roof it needs soakers under every course and a
     // stepped flashing (√(depth² + height²) a cheek); interlocking tiles keep the cover flashing.
     const soak = covering(str(v, "roofCovering")).soakers ? exposedCheeks : 0, cheekRun = qty2(Math.sqrt(Math.max(0, g.flatRoofLength) ** 2 + H ** 2));
-    leadwork(ctx, S, { label: "dormer", apron: qty2(W), cover: qty2((2 - soak) * Math.max(0, g.flatRoofLength)) });
+    leadwork(ctx, S, { label: "dormer", apron: qty2(DW), cover: qty2((2 - soak) * Math.max(0, g.flatRoofLength)) });
     if (soak) leadwork(ctx, S, { label: "dormer cheeks", steps: qty2(soak * cheekRun), soakers: true });
     if (hung && dormerWindows) leadwork(ctx, S, { label: "dormer windows", heads: qty2(dormerWindows * 1.4), apron: qty2(dormerWindows * 1.4) });
-    ctx.scope(`Leadwork round the dormer in Code 4 lead, dressed and clipped: an apron where the main roof meets the dormer (${fmt(W)} m) and ${soak ? `soakers under every course with stepped flashings down ${soak === 1 ? "the exposed cheek" : "both cheeks"} (${fmt(soak * cheekRun)} m)${soak < 2 ? ` and a cover flashing along the other cheek (${fmt(Math.max(0, g.flatRoofLength))} m)` : ""}` : `cover flashings along the dormer cheeks (${fmt(2 * Math.max(0, g.flatRoofLength))} m)`}${hung && dormerWindows ? `, with a lead head flashing and apron over and under each of the ${dormerWindows} dormer window${dormerWindows === 1 ? "" : "s"} in the tile-hung face` : ""}.`, S);
+    if (setIn > 0 && sideStrip > 0) {
+      // The roof kept either side of a set-in dormer: cut back to the new cheeks, re-battened and re-laid to the soakers.
+      const cv = covering(str(v, "roofCovering"));
+      ctx.labour(S, "roof_cut_retile", sideStrip, `2 strips × ${fmt(setIn)} m × ${fmt(Math.max(0, g.flatRoofLength))} m along the slope ÷ sin 45° = ${fmt(sideStrip)} m²`);
+      ctx.material(S, cv.tile, Math.ceil(sideStrip * cv.perM2 * 0.3), `${fmt(sideStrip)} m² × ${cv.perM2} × 30% new`, "Replacement tiles / slates beside the dormer (rest re-used)");
+      ctx.material(S, "batten_25x50", qty2(sideStrip * cv.battenM), `${fmt(sideStrip)} m² × ${cv.battenM} m`);
+      ctx.material(S, "breather_membrane", qty2(sideStrip * 1.1), `${fmt(sideStrip)} m² + 10%`);
+      ctx.scope(`The dormer is set in ${fmt(setIn)} m from each side wall: the existing roof either side is kept, cut back to the new cheeks and re-laid (${fmt(sideStrip)} m²), re-using sound ${cv.tile.includes("slate") ? "slates" : "tiles"}.`, S);
+    }
+    ctx.scope(`Leadwork round the dormer in Code 4 lead, dressed and clipped: an apron where the main roof meets the dormer (${fmt(DW)} m) and ${soak ? `soakers under every course with stepped flashings down ${soak === 1 ? "the exposed cheek" : "both cheeks"} (${fmt(soak * cheekRun)} m)${soak < 2 ? ` and a cover flashing along the other cheek (${fmt(Math.max(0, g.flatRoofLength))} m)` : ""}` : `cover flashings along the dormer cheeks (${fmt(2 * Math.max(0, g.flatRoofLength))} m)`}${hung && dormerWindows ? `, with a lead head flashing and apron over and under each of the ${dormerWindows} dormer window${dormerWindows === 1 ? "" : "s"} in the tile-hung face` : ""}.`, S);
     ctx.scope(windowsScope(ctx, frontWindows + flatWindows, rearWindows, windowKey, WINDOW_WORDS[wt] ?? "uPVC", bool(v, "juliet"), num(v, "julietWidth") || 1.5, JULIET_DOORS[wt] ?? "french_upvc"), S);
     ctx.scope(`Clad the dormer in ${cladText || "hanging tiles"}${bool(v, "fascia") ? "; new fascia, soffit and guttering" : ""}.`, S);
   }
@@ -545,8 +565,8 @@ export function buildLoft(ctx: Ctx, v: Values) {
   // 7. Fit-out
   const bedrooms = num(v, "bedrooms");
   const flatLen = Math.max(0, g.flatRoofLength);
-  const slope = qty2(velux ? 2 * W * g.rafterLength : W * g.rafterLength);
-  const dormerWalls = qty2(velux ? 2 * W * 1.0 : (2 * flatLen + W) * H + (oA > 0 ? (2 * oL + oW) * H : 0));
+  const slope = qty2((velux ? 2 * W * g.rafterLength : W * g.rafterLength) + sideStrip);
+  const dormerWalls = qty2(velux ? 2 * W * 1.0 : (2 * flatLen + DW) * H + (oA > 0 ? (2 * oL + oW) * H : 0));
   const partyWalls = qty2(velux ? 2 * (L * H / 2) : 2 * (flatLen * H + 0.5 * g.frontProjection * H));
   const ceiling = qty2(velux ? W * Math.max(0, L - 2 * g.frontProjection) : g.flatRoofArea + oA);
   const floorTotal = qty2(g.floorArea + oA);
@@ -574,7 +594,7 @@ export function buildLoft(ctx: Ctx, v: Values) {
   }
 
   const S1 = "Insulation & first fix";
-  const slopeText = velux ? `2 slopes × ${fmt(W)} × ${fmt(g.rafterLength)}` : `front slope ${fmt(W)} × ${fmt(g.rafterLength)}`;
+  const slopeText = (velux ? `2 slopes × ${fmt(W)} × ${fmt(g.rafterLength)}` : `front slope ${fmt(W)} × ${fmt(g.rafterLength)}`) + (sideStrip ? ` + roof kept beside the dormer ${fmt(sideStrip)} m²` : "");
   ctx.material(S1, "pir_100", Math.ceil(slope / 2.88 - 1e-9), `${slopeText} = ${fmt(slope)} m² ÷ 2.88`, `PIR 100 mm between rafters – ${velux ? "both slopes" : "front slope"}`);
   ctx.material(S1, "pir_50", Math.ceil(slope / 2.88 - 1e-9), `${fmt(slope)} m² ÷ 2.88`, `PIR 50 mm under rafters – ${velux ? "both slopes" : "front slope"}`);
   ctx.material(S1, "pir_100", Math.ceil(dormerWalls / 2.88 - 1e-9), `${velux ? "knee walls" : "dormer walls"} ${fmt(dormerWalls)} m² ÷ 2.88`, `PIR 100 mm – ${velux ? "knee walls" : "dormer walls"}`);
@@ -592,7 +612,11 @@ export function buildLoft(ctx: Ctx, v: Values) {
   const partitionFaces = studWall(ctx, S1, num(v, "internalWalls"), H, "landing / en-suite walls");
 
   const spots = byRooms ? 0 : num(v, "loftSpotlights");
-  const elec: ElecSpec = {
+  const basic = str(v, "electricSpec") === "BASIC", ens = bool(v, "ensuite");
+  const elec: ElecSpec = basic ? {
+    downlights: bedrooms * spots + 2 + (ens ? 2 : 0), switches: bedrooms + 1 + (ens ? 1 : 0), sockets: bedrooms * 3 + num(v, "extraSockets"),
+    data: 0, tv: 0, fanIsolators: ens ? 1 : 0, shaver: 0, spurs: 0,
+  } : {
     downlights: bedrooms * spots + 3 + (bool(v, "ensuite") ? 3 : 0),
     switches: bedrooms + 2 + (bool(v, "ensuite") ? 1 : 0),
     sockets: bedrooms * 4 + 1 + num(v, "extraSockets"),

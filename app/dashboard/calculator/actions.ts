@@ -5,6 +5,7 @@ import { prisma } from "@/app/lib/db";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { calculateTakeoff, customerTakeoff, type CustomerTakeoff } from "@/app/lib/takeoff/engine";
 import { companyProfile, resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
+import { lockedBooks, pricesLocked } from "@/app/lib/takeoff/locked-prices";
 import { buildDocuments } from "@/app/lib/takeoff/documents";
 import { resolveSigner } from "@/app/lib/takeoff/company";
 import { getSignerId, setSigner, signerReady } from "@/app/lib/takeoff/signer-store";
@@ -32,7 +33,7 @@ async function ready() {
 }
 
 /** Save as a new quote or a new version. After a quote is sent, saving also notifies the client in their portal. */
-export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion?: number; client: unknown; input: unknown; reason: string; emailClient?: boolean }) {
+export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion?: number; client: unknown; input: unknown; reason: string; emailClient?: boolean; reprice?: boolean }) {
   try {
     const actor = await requireCatalogueAdmin();
     const db = await ready();
@@ -40,7 +41,14 @@ export async function saveTakeoffQuote(args: { quoteId?: string; expectedVersion
     const input = takeoffInputSchema.parse(args.input);
     const reason = z.string().trim().min(3, "Say briefly what changed").max(500).parse(args.reason);
     // Prices are resolved and the quote recalculated on the server; browser totals are never trusted.
-    const { rates, prices } = await resolveTakeoffPrices();
+    const today = await resolveTakeoffPrices();
+    // A quote that has been sent keeps the prices it was sent with, unless the office chose "Re-price at today's rates".
+    let { rates, prices } = today;
+    if (args.quoteId && !args.reprice) {
+      const q = await getQuote(prismaDb(prisma), z.string().uuid().parse(args.quoteId));
+      const lock = q?.latest && pricesLocked(q.quote) ? lockedBooks(q.latest, today.rates) : null;
+      if (lock) ({ rates, prices } = lock);
+    }
     const result = calculateTakeoff(input, prices, rates);
     const payload = { input, result, customer: customerTakeoff(result, input), rates, prices };
     if (args.quoteId) {

@@ -90,6 +90,7 @@ export function visitToTakeoff(v: VisitForQuote, base: TakeoffInput): { input: T
   const pk = Object.fromEntries(Object.entries(t.packages).filter(([, p]) => p.enabled));
   // Projects for the visit types are on even if nothing was changed in them.
   for (const type of v.types) for (const id of projectType(type)?.packages ?? []) if (!pk[id]) pk[id] = { enabled: true, values: {} };
+  if (pk.loft) pk.loft = { ...pk.loft, values: { ...loftFromAnswers(v.answers), ...pk.loft.values } };
   const big = ["loft", "extension"].some(id => pk[id]);
   const mode: TakeoffInput["mode"] = big || (Object.keys(pk).length && t.rooms.length) ? "WHOLE_HOME" : Object.keys(pk).length ? "PROJECT" : "ROOMS";
 
@@ -115,4 +116,24 @@ export function visitToTakeoff(v: VisitForQuote, base: TakeoffInput): { input: T
   // A field the calculator rejects is left at the calculator's default rather than blocking the quote.
   const input = parsed.success ? parsed.data : takeoffInputSchema.parse({ ...raw, property: base.property, prelims: base.prelims, rooms: [] });
   return { input, client: { name: v.clientName, email: v.clientEmail, address: [v.siteAddress, v.postcode].filter(Boolean).join(", ") }, summary: visitSummary(v) };
+}
+
+/**
+ * The loft questions answered on site, as calculator settings. Only clear answers are used ("Not sure" leaves the
+ * default), and anything set in the visit's own calculator form wins over these.
+ */
+export function loftFromAnswers(a: Answers): Record<string, string | number | boolean> {
+  const g = (q: string) => a[key.project("LOFT", q)];
+  const out: Record<string, string | number | boolean> = {};
+  const type = ({ "Rear dormer": "REAR_DORMER", "L-shaped dormer": "L_SHAPE", "Hip to gable + rear dormer": "HIP_TO_GABLE", Mansard: "MANSARD", "Roof-light (Velux) only": "VELUX" } as Record<string, string>)[String(g("loftType") ?? "")];
+  if (type) out.loftType = type;
+  if (g("roofStructure") === "Trussed rafters") out.roofConstruction = "TRUSSED";
+  if (g("roofStructure") === "Traditional cut roof") out.roofConstruction = "CUT";
+  if (g("planningLoft") === "Conservation area") out.conservationArea = true;
+  if (typeof g("ensuite") === "boolean") out.ensuite = g("ensuite") as boolean;
+  const h = Number(g("headroom"));
+  if (Number.isFinite(h) && h >= 1.8 && h <= 4) out.loftHeight = Math.round(h * 100) / 100;
+  const w = g("loftWindows");
+  if (Array.isArray(w) && w.includes("Juliet balcony")) out.juliet = true;
+  return out;
 }

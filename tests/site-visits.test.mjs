@@ -140,4 +140,15 @@ await test('pdf: blank and filled forms render (when pdfkit is installed)', asyn
   for (const b of [blank, filled]) assert.equal(b.subarray(0, 5).toString(), '%PDF-');
 });
 
+await test('loft answers on the visit reach the calculator (trussed roof, conservation area, head height, Juliet); the visit form wins', async () => {
+  const a = { 'project.LOFT.loftType': 'Rear dormer', 'project.LOFT.roofStructure': 'Trussed rafters', 'project.LOFT.planningLoft': 'Conservation area',
+    'project.LOFT.headroom': 2.56, 'project.LOFT.loftWindows': ['Velux front', 'Juliet balcony'], 'project.LOFT.ensuite': true };
+  assert.deepEqual(conv.loftFromAnswers(a), { loftType: 'REAR_DORMER', roofConstruction: 'TRUSSED', conservationArea: true, ensuite: true, loftHeight: 2.56, juliet: true });
+  assert.deepEqual(conv.loftFromAnswers({ 'project.LOFT.roofStructure': 'Not seen', 'project.LOFT.loftType': 'Not sure – advise' }), {});
+  const r = conv.visitToTakeoff({ reference: 'V1', clientName: 'A', clientEmail: 'a@b.co', clientPhone: '', siteAddress: '', postcode: 'TW7 6RH', types: ['LOFT'], answers: a,
+    takeoff: { property: {}, rooms: [], packages: { loft: { enabled: true, values: { loftHeight: 2.4 } } }, prelims: {} } }, schema.defaultTakeoffInput());
+  const lv = r.input.packages.loft.values;
+  assert.equal(lv.roofConstruction, 'TRUSSED'); assert.equal(lv.conservationArea, true); assert.equal(lv.loftHeight, 2.4, 'the visit form wins');
+});
+
 console.log(`\n${passed} site visit tests passed`);

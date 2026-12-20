@@ -10,6 +10,7 @@ import { clientQuoteFormats, getQuote, latestRateSet, markSeen, prismaDb, storag
 import { customItemSchema } from "@/app/lib/takeoff/schema";
 import { TakeoffCalculator, type SavedQuote, type VisitPrefill } from "./TakeoffCalculator";
 import { getSignerId } from "@/app/lib/takeoff/signer-store";
+import { lockedBooks, pricesLocked, type LockedBooks } from "@/app/lib/takeoff/locked-prices";
 
 export const metadata: Metadata = { title: "Quote calculator" };
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export default async function CalculatorPage({ searchParams }: { searchParams: P
     clientQuoteFormats(db).catch(() => ({})),
   ]) : [[], {}];
   let saved: SavedQuote | null = null;
+  let locked: (LockedBooks & { at: string; version: number }) | null = null;
   if (storage && quoteId && z.string().uuid().safeParse(quoteId).success) {
     const q = await getQuote(db, quoteId);
     if (q?.latest) {
@@ -38,6 +40,9 @@ export default async function CalculatorPage({ searchParams }: { searchParams: P
           events: q.events.map(e => ({ kind: e.kind, message: e.message, actorKind: e.actorKind, createdAt: new Date(e.createdAt).toISOString() })),
           signerId: await getSignerId(db, q.quote.id).catch(() => ""),
         };
+        // Sent quotes open at the prices they were sent with (see locked-prices.ts).
+        const lb = pricesLocked(q.quote) ? lockedBooks(q.latest, rates) : null;
+        if (lb) locked = { ...lb, at: new Date(q.latest.createdAt).toISOString(), version: q.latest.version };
         await markSeen(db, quoteId, "ADMIN");
       }
     }
@@ -53,5 +58,5 @@ export default async function CalculatorPage({ searchParams }: { searchParams: P
       prefill = { visitId: v.id, reference: v.reference, input: r.input, client: r.client, quoteId: v.quoteId, quoteReference: v.quoteReference, summary: r.summary };
     }
   }
-  return <TakeoffCalculator key={saved ? `${saved.id}:${saved.version}` : prefill ? `visit:${prefill.visitId}` : "new"} prefill={prefill} rates={rates} prices={prices} notes={notes} commercial={commercial} storage={storage} saved={saved} company={company} savedJobs={savedJobs} clientFormats={clientFormats} />;
+  return <TakeoffCalculator key={saved ? `${saved.id}:${saved.version}` : prefill ? `visit:${prefill.visitId}` : "new"} prefill={prefill} rates={rates} prices={prices} notes={notes} commercial={commercial} storage={storage} saved={saved} locked={locked} company={company} savedJobs={savedJobs} clientFormats={clientFormats} />;
 }

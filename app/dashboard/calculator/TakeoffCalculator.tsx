@@ -71,12 +71,17 @@ function readableError(e: unknown): string {
   }).join(" ");
 }
 
-export function TakeoffCalculator({ rates, prices, notes, commercial, storage, saved, company = defaultCompany, savedJobs = [], clientFormats = {}, prefill = null }: {
+export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, locked = null, notes, commercial, storage, saved, company = defaultCompany, savedJobs = [], clientFormats = {}, prefill = null }: {
   prefill?: VisitPrefill | null;
+  /** A sent quote: the prices it was sent with (used unless the office re-prices it). */
+  locked?: { rates: RateBook; prices: PriceTable; at: string; version: number } | null;
   rates: RateBook; prices: PriceTable; notes: string[]; commercial: Commercial; storage: boolean; saved: SavedQuote | null; company?: CompanyProfile;
   savedJobs?: CustomItem[]; clientFormats?: Record<string, { format: string; groupBy: string }>;
 }) {
   const router = useRouter();
+  // Sent quotes keep their prices: the saved rate book unless "Re-price at today's rates" is pressed (then saved that way).
+  const [reprice, setReprice] = useState(false);
+  const rates = locked && !reprice ? locked.rates : todayRates, prices = locked && !reprice ? locked.prices : todayPrices;
   // A new quote starts empty: no project ticked, nothing priced (£0) until you choose the work.
   const fresh = () => {
     const d0 = defaultTakeoffInput();
@@ -179,7 +184,7 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
   async function save() {
     if (missing.length) { setFlash({ ok: false, text: `Add the ${missing.join(", ")} first (step 1).` }); setStep("start"); return; }
     setSaving("save"); setFlash(null);
-    const r = await saveTakeoffQuote({ quoteId: saved?.id, expectedVersion: saved?.version, client: { clientName: client.name, clientEmail: client.email, siteAddress: client.address }, input, reason: reason || (saved ? "" : "First version"), emailClient: emailUpdate });
+    const r = await saveTakeoffQuote({ quoteId: saved?.id, expectedVersion: saved?.version, client: { clientName: client.name, clientEmail: client.email, siteAddress: client.address }, input, reason: reason || (saved ? "" : "First version"), emailClient: emailUpdate, reprice: !!locked && reprice });
     setSaving("");
     if (!r.ok) { setFlash({ ok: false, text: r.message }); return; }
     if (!saved && signerId) await setQuoteSignerAction([r.id], signerId);
@@ -242,6 +247,14 @@ export function TakeoffCalculator({ rates, prices, notes, commercial, storage, s
           <h1 className="flex items-center gap-2 text-xl font-black"><Calculator className="h-6 w-6 text-amber-600" />{saved ? saved.reference : "New quote"}
             {saved && <StatusBadge status={saved.status} />}{saved && <span className="text-sm font-medium text-neutral-500">version {saved.version}{dirty ? " · unsaved changes" : ""}</span>}</h1>
           <p className="mt-1 text-xs text-neutral-500">{saved ? (sent ? "Sent to the client. Saving changes creates a new version and the client is told in their portal." : accepted ? "Accepted by the client – read only." : "Draft – only you can see it. Change anything, save as often as you like, then send it to the client.") : "Fill in the steps on the left. Saving keeps it as a draft – the client sees nothing until you send it."}</p>
+          {locked && <p className={`mt-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-xs ${reprice ? "bg-amber-50 text-amber-900" : "bg-sky-50 text-sky-900"}`}>
+            <Lock className="h-3.5 w-3.5" />
+            {reprice ? "Re-priced at today's rates – saving makes this the new price." : `Prices locked as sent (version ${locked.version}, ${new Date(locked.at).toLocaleDateString("en-GB")}). Rate changes since then don't affect this quote.`}
+            {!accepted && <button type="button" className="font-semibold underline" onClick={() => {
+              if (reprice) { setReprice(false); return; }
+              if (confirm("Re-price this quote at today's rates? The total may change. Nothing is saved until you press Save.")) { setReprice(true); setDirty(true); }
+            }}>{reprice ? "Undo – keep the sent prices" : "Re-price at today's rates"}</button>}
+          </p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {(saved || dirty) && !accepted && <input value={reason} onChange={e => setReason(e.target.value)} placeholder={saved ? "What changed? (only you see this)" : "Note (optional)"} className="w-full rounded-full border px-4 py-2 text-sm sm:w-56" />}

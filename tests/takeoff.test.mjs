@@ -1796,4 +1796,28 @@ test('loft: a Juliet balcony prices the French doors as well as the balustrade, 
   assert.ok(key(loft({ loftType: 'REAR_DORMER', juliet: true, windowType: 'ALU' }, opts), 'french_alu'));
 });
 
+test('loft: dormer set in from the side walls – narrower dormer, both cheeks clad with soakers, roof kept either side made good', () => {
+  const opts = { property: { houseType: 'TERRACED', width: 4.8, length: 8.8 } };
+  const v = { loftType: 'REAR_DORMER', roofCovering: 'SLATE', cladding: 'SLATE' };
+  const wall = loft(v, opts), set = loft({ ...v, dormerSetIn: 0.4 }, opts);
+  assert.ok(!wall.lines.some(l => l.rateKey === 'labour:roof_cut_retile'), 'wall to wall: nothing kept');
+  assert.ok(key(set, 'labour:roof_cut_retile').quantity > 0, 'roof either side made good');
+  const flatW = key(wall, 'labour:flat_roof_frame').quantity, flatS = key(set, 'labour:flat_roof_frame').quantity;
+  near(flatS / flatW, 4.0 / 4.8, 'flat roof is 4.0 m wide, not 4.8 m');
+  assert.ok(set.scope.some(x => /set in 0.4 m/.test(x)) && set.scope.some(x => /both cheeks/.test(x)), 'soakers down both cheeks');
+  const none = loft({ ...v, dormerSetIn: 0 }, opts);
+  near(none.totals.net, wall.totals.net, '0 = exactly as before');
+});
+
+test('loft: EPDM flat roof and a basic electrics spec', () => {
+  const opts = { property: { houseType: 'TERRACED', width: 5, length: 8 } };
+  const e = loft({ loftType: 'REAR_DORMER', roofFinish: 'EPDM' }, opts);
+  assert.ok(key(e, 'epdm_system') && !e.lines.some(l => l.rateKey === 'grp_system'));
+  assert.ok(e.scope.some(x => /EPDM rubber flat roof/.test(x)));
+  const std = loft({ loftType: 'REAR_DORMER', bedrooms: 1, ensuite: true, loftSpotlights: 4 }, opts);
+  const basic = loft({ loftType: 'REAR_DORMER', bedrooms: 1, ensuite: true, loftSpotlights: 4, electricSpec: 'BASIC' }, opts);
+  assert.ok(basic.totals.net < std.totals.net, 'basic is cheaper');
+  assert.ok(!basic.lines.some(l => /data_point|tv_point|shaver/.test(l.rateKey)), 'no TV, data or shaver points');
+});
+
 console.log(`\n${passed} takeoff tests passed`);

@@ -8,7 +8,7 @@ import { londonDate } from "@/app/lib/company-settings/defaults";
 export const dynamic = "force-dynamic";
 export default async function Operations({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   await requireCatalogueAdmin();
-  if (!managementEnabled()) return <main className="p-6"><h1 className="text-3xl font-black">Operations overview</h1><p className="mt-4">Project management is not enabled yet.</p></main>;
+  if (!managementEnabled()) return <main className="p-6"><h1 className="text-3xl font-black">Operations overview</h1><p className="mt-4">This older overview is switched off. Today's quotes, jobs and money are on the <a className="font-semibold underline" href="/dashboard">Dashboard</a> and in <a className="font-semibold underline" href="/dashboard/jobs">Jobs</a>.</p></main>;
   const query = await searchParams, page = Math.max(1, Math.min(10000, Number.parseInt(query.page ?? "1", 10) || 1));
   const data = await prisma.$transaction(async tx => {
     await tx.$executeRaw`SET TRANSACTION READ ONLY`;

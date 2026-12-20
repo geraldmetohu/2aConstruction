@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { listTeamMessages } from "@/app/lib/takeoff/team-messages";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
@@ -42,7 +43,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     stagePercent: Object.fromEntries(job.progress.stages.map(st => [st.stage, st.percent])) });
   // Site app: who signed the induction, requests from site, purchase orders.
   const d = db();
-  const [siteOn, inductions, requests, pos, suppliers] = await Promise.all([siteAppReady(d), listInductions(d, { quoteId: id }), listMaterialRequests(d, { quoteId: id }), listPurchaseOrders(d, id), supplierContacts(d)]);
+  const [siteOn, inductions, requests, pos, suppliers, teamMessages] = await Promise.all([siteAppReady(d), listInductions(d, { quoteId: id }), listMaterialRequests(d, { quoteId: id }), listPurchaseOrders(d, id), supplierContacts(d), listTeamMessages(d, id).catch(() => [])]);
   const rams = siteRams(job.docs, { siteAddress: job.quote.siteAddress, reference: job.quote.reference, company: job.company, accessNotes: job.job.accessNotes,
     manager: { name: job.portal.managerName || job.company.siteManager, phone: job.portal.managerPhone || job.company.siteManagerPhone } });
   return <JobWorkspace initialTab={tab} job={{
@@ -55,7 +56,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     },
     quoteId: id, reference: job.quote.reference, status: job.quote.status, clientName: job.quote.clientName, clientEmail: job.quote.clientEmail, siteAddress: job.quote.siteAddress,
     jobStatus: job.job.status, startDate: job.job.startDate ?? job.input.terms.startDate ?? "", contacts: job.job.clientContacts, accessNotes: job.job.accessNotes, phone: job.input.terms.clientPhone,
-    progress: job.progress, events: job.events.map(e => ({ ...e, createdAt: new Date(e.createdAt).toISOString() })),
+    teamMessages, progress: job.progress, events: job.events.map(e => ({ ...e, createdAt: new Date(e.createdAt).toISOString() })),
     photos: job.photos.map(p => ({ id: p.id, url: p.url, caption: p.caption, stage: p.stage, visibleToClient: p.visibleToClient, favourite: p.favourite, createdAt: new Date(p.createdAt).toISOString() })),
     documents: job.documents.map(d => ({ id: d.id, category: d.category, title: d.title, fileName: d.fileName, url: d.url, mimeType: d.mimeType, sizeBytes: d.sizeBytes, note: d.note, visibleToClient: d.visibleToClient, createdAt: new Date(d.createdAt).toISOString(), pinned: d.pinned, fromClient: d.uploadedByKind === "CLIENT" })),
     docsReady, docsOrderReady,

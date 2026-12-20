@@ -40,5 +40,5 @@ async function fallback(j: { quoteId: string; siteAddress: string; reference: st
   const mine = (await listCheckIns(d, { workerId, quoteId: j.quoteId, sinceDays: 2 })).filter(c => londonDay(c.at) === today);
   return { quoteId: j.quoteId, name: j.siteAddress || j.reference, reference: j.reference, status: j.status, inside: mine[mine.length - 1]?.kind === "IN",
     times: mine.map(c => `${c.kind === "IN" ? "In" : "Out"} ${new Date(c.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}`),
-    rams: { title: "", sections: [], hash: "" }, signed: true, steps: [], current: 0, snags: [], requests: [], diary: [], manager: { name: "", phone: "" } };
+    rams: { title: "", sections: [], hash: "" }, signed: true, steps: [], current: 0, snags: [], requests: [], diary: [], messages: [], manager: { name: "", phone: "" } };
 }

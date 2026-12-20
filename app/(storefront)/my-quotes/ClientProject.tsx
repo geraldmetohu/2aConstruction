@@ -24,6 +24,8 @@ export interface ClientProjectView {
   bank: { accountName: string; sortCode: string; accountNumber: string; bankName: string }; office: { phone: string; email: string; siteManager: string; siteManagerPhone: string };
   contacts: ClientContact[]; accessNotes: string; unread: number;
   portalOn: boolean; requestedStart: string | null; manager: { name: string; phone: string; email: string };
+  /** Who's working on the home (first name and trade) and who is on site now. */
+  crew?: { name: string; trade: string; onSite: boolean }[];
   invoices: { number: string; label: string; scheduleNo: number; issuedOn: string; dueOn: string; gross: number; balance: number }[];
   snags: SnagView[];
   /** Type of extension on this job (for the 3D build view), if any. */
@@ -365,6 +367,12 @@ function Contacts({ v }: { v: ClientProjectView }) {
           {p.phone && <a href={tel(p.phone)} aria-label={`Call ${p.name}`} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#f5b400] text-[#071a33] transition hover:scale-105"><Phone className="h-4 w-4" /></a>}
           {!p.phone && p.email && <a href={`mailto:${p.email}`} aria-label={`Email ${p.name}`} className="grid h-10 w-10 shrink-0 place-items-center rounded-full border"><Mail className="h-4 w-4" /></a>}
         </li>))}</ul>
+      {!!v.crew?.length && <div className="mt-4 border-t pt-4">
+        <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">Working on your home</p>
+        <ul className="mt-2 flex flex-wrap gap-2">{v.crew.map((c, i) => <li key={i} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${c.onSite ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200" : "bg-neutral-100 text-[#071a33]"}`}>
+          {c.onSite && <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />}{c.name}{c.trade ? <span className="font-normal text-neutral-500">· {c.trade}</span> : null}{c.onSite ? <span className="font-normal">· on site now</span> : null}</li>)}</ul>
+        <p className="mt-2 text-xs text-neutral-500">Questions about the work? Message us or call your project manager – we&apos;ll pass it on to the team.</p>
+      </div>}
     </section>
   );
 }

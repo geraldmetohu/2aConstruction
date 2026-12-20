@@ -99,7 +99,9 @@ export type OfficeEvent =
   | { kind: "QUOTE_SENT"; emailed: boolean; pdf?: Buffer | null }
   | { kind: "REVIEW"; rating: number; body: string }
   | { kind: "PROFESSIONAL"; role: string; name: string }
-  | { kind: "DOCUMENTS"; category: string; titles: string[] };
+  | { kind: "DOCUMENTS"; category: string; titles: string[] }
+  /** From a trade on site: a message (urgent ones are emailed straight away), a snag or a material request. */
+  | { kind: "TEAM"; from: string; what: "MESSAGE" | "SNAG" | "MATERIAL"; text: string; urgent?: boolean };
 
 /** Tell the office (CONTACT_TO / ADMIN_EMAILS) about something the client did that needs us. */
 export async function notifyOffice(db: Sql, quoteId: string, e: OfficeEvent) {
@@ -121,11 +123,15 @@ export async function notifyOffice(db: Sql, quoteId: string, e: OfficeEvent) {
         case "PROFESSIONAL": return { subject: `${e.role} added by ${c}: ${e.name}`, heading: `${q.clientName} added their ${e.role.toLowerCase()}`, paragraphs: [e.name, "Saved on the job and in Contacts & trades."], button: { label: "Open the job", url: `${job}?tab=client` } };
         case "DOCUMENTS": return { subject: `${e.titles.length} file${e.titles.length === 1 ? "" : "s"} uploaded by ${c}`, heading: `${q.clientName} uploaded ${e.titles.length === 1 ? "a file" : `${e.titles.length} files`} (${e.category})`, paragraphs: [clip(e.titles.join(", "), 800), "Pin, sort or file them under the right type on the job's Documents tab."], button: { label: "Open the documents", url: `${job}?tab=documents` } };
         case "REVIEW": return { subject: `New ${e.rating}★ review from ${c}`, heading: `${q.clientName} left a ${e.rating}-star review`, paragraphs: [`“${clip(e.body, 1500)}”`, "Approve it on the Reviews page to show it on the website."], button: { label: "Open Reviews", url: `${base()}/dashboard/reviews` } };
+        case "TEAM": return e.what === "MESSAGE"
+          ? { subject: `${e.urgent ? "URGENT – " : ""}Message from ${e.from} on site – ${c}`, heading: `${e.urgent ? "Urgent: " : ""}${e.from} sent a message from site`, paragraphs: [`“${clip(e.text, 1500)}”`, "Reply from the job's Team tab – they get it by email and in their app."], button: { label: "Reply", url: `${job}?tab=team` } }
+          : e.what === "SNAG" ? { subject: `Snag from site (${e.from}) – ${c}`, heading: `${e.from} added a snag`, paragraphs: [clip(e.text, 600)], button: { label: "Open the snagging list", url: `${job}?tab=snags` } }
+          : { subject: `Material request from site (${e.from}) – ${c}`, heading: `${e.from} needs something`, paragraphs: [clip(e.text, 600), "Order it or answer on the job's Materials tab."], button: { label: "Open the requests", url: `${job}?tab=materials` } };
         case "QUOTE_SENT": return { subject: `Quote sent: ${q.reference} – ${q.clientName}`, heading: `Quote ${q.reference} sent`, paragraphs: [`To ${q.clientName} (${q.clientEmail})${q.siteAddress ? ` for ${q.siteAddress.replace(/\n/g, ", ")}` : ""}.`, e.emailed ? "The client has been emailed the quotation (PDF attached here for your records)." : "The client email did NOT go out – send them the link to their client area, or the attached PDF."], button: { label: "Open the quote", url: `${base()}/dashboard/calculator?quote=${quoteId}` } };
       }
     })();
     // Client portal activity goes into the hourly digest (one email listing everything), not one email each.
-    if (e.kind !== "QUOTE_SENT") {
+    if (e.kind !== "QUOTE_SENT" && !(e.kind === "TEAM" && e.urgent)) {
       // Switched off on the Notifications page: no email at all (everything is still in the job page).
       if (!(await getNotifications(db)).portalDigest) return;
       const queued = await queueNotice(db, { quoteId, kind: e.kind, heading: m.heading, detail: m.paragraphs.join(" "), link: m.button.url, replyTo: e.kind === "MESSAGE" || e.kind === "ANSWER" ? q.clientEmail : "" }).catch(err => { console.error("[notify] digest queue", err); return false; });

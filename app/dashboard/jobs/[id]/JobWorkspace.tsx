@@ -16,9 +16,10 @@ import { docKinds } from "@/app/componets/takeoff/QuoteDocuments";
 import { SnagList, type SnagView } from "@/app/componets/takeoff/SnagList";
 import { ConfirmDelete } from "@/app/componets/dashboard/ConfirmDelete";
 import { deleteProjectAction, deleteRecordAction } from "../../delete-actions";
+import { unanswered, type TeamMessage } from "@/app/lib/takeoff/team-messages";
 import type { ActionRow, CheckInRow, ClientContact, ExpenseRow, JobEvent, JobStatus, PaymentRow, AssignmentRow } from "@/app/lib/takeoff/jobs-store";
 import {
-  addClientActionAction, addExpenseAction, addPhotosAction, adminCheckInAction, assignWorkerAction, postMessageAction, rateWorkerAction, recordPaymentAction, reviewPaymentAction,
+  addClientActionAction, addExpenseAction, addPhotosAction, adminCheckInAction, assignWorkerAction, postMessageAction, sendTeamMessageAction, rateWorkerAction, recordPaymentAction, reviewPaymentAction,
   addDocumentsAction, addSnagAction, issueInvoiceAction, resendInvoiceAction, saveClientInfoAction, setManagerAction, setSnagAction, setClientActionStatusAction, updateDocumentAction, reorderDocumentsAction, setOrderAction, setStageAction, setSupplyAction, updateJobAction, updatePhotoAction, voidExpenseAction, addExtraAction, removeExtraAction,
   setMaterialsAction, addExtraMaterialAction, removeExtraMaterialAction, setTaskAction,
   saveProfessionalAction, removeProfessionalAction, shareDocumentsAction, priceLibraryJobAction,
@@ -39,6 +40,8 @@ export interface JobView {
   site: SiteView;
   quoteId: string; reference: string; status: string; clientName: string; clientEmail: string; siteAddress: string; jobStatus: JobStatus; startDate: string; contacts: ClientContact[]; accessNotes: string; phone: string;
   progress: { stages: StageProgress[]; percent: number; behind: number };
+  /** Messages with the trades on this job (never seen by the client). */
+  teamMessages: TeamMessage[];
   events: Iso<JobEvent, "createdAt">[]; photos: { id: string; url: string; caption: string; stage: string; visibleToClient: boolean; favourite: boolean; createdAt: string }[];
   documents: { id: string; category: string; title: string; fileName: string; url: string; mimeType: string; sizeBytes: number; note: string; visibleToClient: boolean; createdAt: string; pinned?: boolean; fromClient?: boolean }[]; docsReady: boolean;
   /** Pinning, own order and client uploads are on (migration 20261201120000_document_order). */
@@ -749,6 +752,7 @@ function TeamTab({ j, act, busy }: P) {
           <button disabled={busy || !add.workerId || (add.payBasis === "JOB" && !(Number(add.agreedPrice) > 0))} onClick={async () => (await act(() => assignWorkerAction(j.quoteId, { workerId: add.workerId, trade: add.trade, payBasis: add.payBasis, dayRate: Number(add.dayRate) > 0 ? Number(add.dayRate) : null, agreedPrice: Number(add.agreedPrice) > 0 ? Number(add.agreedPrice) : null, active: true }), "Assigned.")) && setAdd({ workerId: "", trade: "", payBasis: "DAY", dayRate: "", agreedPrice: "" })} className={`${btn} justify-center bg-neutral-950 text-white`}>Assign</button>
         </div>
       </Card>
+      <TeamMessages j={j} act={act} busy={busy} />
       <InductionsCard site={j.site} team={j.team.map(t => ({ id: t.worker.id, name: t.worker.name }))} />
       <Card title="Check-ins">
         <div className="overflow-x-auto"><table className="w-full text-sm [&_td]:pr-3 [&_th]:pr-3"><thead className="text-left text-xs text-neutral-500"><tr><th>Date</th><th>Name</th><th>In</th><th>Out</th><th className="text-right">Hours</th><th className="text-right">Counts as</th></tr></thead>
@@ -766,6 +770,36 @@ function TeamTab({ j, act, busy }: P) {
         </div>
       </Card>
     </div>
+  );
+}
+
+/** Messages with the trades: everyone booked, or one person. They get it by email and in their app; replies come back here. */
+function TeamMessages({ j, act, busy }: P) {
+  const [to, setTo] = useState("");
+  const [text, setText] = useState("");
+  const waiting = unanswered(j.teamMessages);
+  const names = new Map(j.team.map(t => [t.worker.id, t.worker.name]));
+  const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+  return (
+    <Card title={`Messages with the team${waiting.length ? ` · ${waiting.length} waiting for a reply` : ""}`}>
+      <p className="mb-2 text-xs text-neutral-500">Questions and updates with the trades on this job. They get your message by email and in their app; the client never sees these.</p>
+      <div className="max-h-96 space-y-2 overflow-y-auto">
+        {j.teamMessages.map(m => <div key={m.id} className={`rounded-xl px-3 py-2 text-sm ${m.from === "OFFICE" ? "ml-8 bg-neutral-900 text-white" : `mr-8 ${m.urgent ? "bg-red-50 ring-1 ring-red-300" : "bg-amber-50"}`} ${waiting.some(w => w.id === m.id) ? "ring-2 ring-amber-400" : ""}`}>
+          <span className={`block text-[11px] ${m.from === "OFFICE" ? "text-neutral-300" : "text-neutral-500"}`}>{m.from === "OFFICE" ? `Office → ${m.to ? names.get(m.to) ?? "one person" : "everyone booked"}` : m.name}{m.urgent ? " · URGENT" : ""} · {when(m.at)}</span>
+          <span className="whitespace-pre-wrap">{m.text}</span>
+          {m.from === "WORKER" && m.workerId && <button type="button" className="ml-2 text-xs font-semibold text-amber-700 underline" onClick={() => setTo(m.workerId!)}>Reply</button>}
+        </div>)}
+        {!j.teamMessages.length && <p className="text-sm text-neutral-500">No messages yet.</p>}
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-[200px_1fr_auto]">
+        <select className={input} value={to} onChange={e => setTo(e.target.value)}>
+          <option value="">Everyone booked on this job</option>
+          {j.team.filter(t => t.assignment.active).map(t => <option key={t.worker.id} value={t.worker.id}>{t.worker.name}</option>)}
+        </select>
+        <textarea className={input} rows={2} value={text} onChange={e => setText(e.target.value)} placeholder="e.g. Skip swap Thursday 8am. / Client away Friday – key in the key safe, code from Gerald." />
+        <button disabled={busy || text.trim().length < 2} onClick={async () => (await act(() => sendTeamMessageAction(j.quoteId, { to: to || null, text }), "Sent.")) && setText("")} className={`${btn} justify-center bg-neutral-950 text-white`}>Send</button>
+      </div>
+    </Card>
   );
 }
 

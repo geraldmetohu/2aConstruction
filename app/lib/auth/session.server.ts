@@ -31,11 +31,15 @@ export interface SessionUser {
 export const currentAccount = cache(async (): Promise<(Account & { sessionId: string }) | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  try {
-    const d = db();
-    if (!(await authReady(d))) return null;
-    return await sessionAccount(d, token);
-  } catch { return null; }
+  // A brief database hiccup must not look like "signed out" – try once more before giving up.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const d = db();
+      if (!(await authReady(d))) return null;
+      return await sessionAccount(d, token);
+    } catch { if (attempt === 0) await new Promise(r => setTimeout(r, 300)); }
+  }
+  return null;
 });
 
 export const currentUser = cache(async (): Promise<SessionUser | null> => {

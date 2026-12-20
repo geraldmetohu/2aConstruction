@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Banknote, ChevronRight, Package, TrendingUp, TriangleAlert, Wallet } from "lucide-react";
-import { navSections } from "../componets/dashboard/nav-config";
+import { navSections, switchedOffTabs } from "../componets/dashboard/nav-config";
 import { companyOverview, jobsAvailable } from "../lib/takeoff/jobs.server";
 import { FinanceChart } from "./FinanceChart";
 import { setupChecklist } from "../lib/setup/checklist.server";
@@ -56,8 +56,9 @@ async function ActivityPanel() {
 }
 
 export default async function Dashboard() {
+  const off = switchedOffTabs();
   const sections = navSections.filter(s => s.title !== "Overview" || s.links.length > 1)
-    .map(s => ({ ...s, links: s.links.filter(l => l.href !== "/dashboard") }));
+    .map(s => ({ ...s, links: s.links.filter(l => l.href !== "/dashboard" && !off.includes(l.href)) })).filter(s => s.links.length > 0);
   return (
     <div className="space-y-8">
       <div>

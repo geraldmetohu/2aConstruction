@@ -1212,6 +1212,9 @@ model TakeoffJobAssignment {
   active      Boolean       @default(true)
   createdAt   DateTime      @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime      @default(now()) @db.Timestamptz(6)
+  /// What this person was last told (migration 20261220120000_team_updates)
+  notifiedPlan String       @default("")
+  notifiedDay  DateTime?    @db.Date
   @@unique([quoteId, workerId])
 }
 model TakeoffCheckIn {

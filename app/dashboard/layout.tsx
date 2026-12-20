@@ -8,6 +8,7 @@ import { CircleUser, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { CurrentPageTitle, DashboardSidebar, MobileDashboardNav } from "../componets/dashboard/DashboardNavigation";
+import { switchedOffTabs } from "../componets/dashboard/nav-config";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { getUser } = getAuthSession();
@@ -19,13 +20,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     return redirect("/");
   }
 
+  const hidden = switchedOffTabs();
   return (
     <div className="min-h-screen bg-neutral-50">
       <OfficeDigestTick />
-      <DashboardSidebar />
+      <DashboardSidebar hidden={hidden} />
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8 print:hidden">
-          <MobileDashboardNav />
+          <MobileDashboardNav hidden={hidden} />
           <CurrentPageTitle />
           <div className="ml-auto flex items-center gap-1">
             <NoticeCenter />

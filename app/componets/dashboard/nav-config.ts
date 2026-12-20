@@ -77,3 +77,15 @@ export const navSections: NavSection[] = [
   },
 ];
 
+
+/** Older tabs that are switched off in the hosting settings. They stay out of the menu until switched on;
+ *  nothing is deleted and the pages still explain where their work is done now. Server only (reads settings). */
+export function switchedOffTabs(env: Record<string, string | undefined> = process.env): string[] {
+  const off = (k: string) => env[k] !== "true";
+  return [
+    off("PROJECT_MANAGEMENT_ENABLED") && "/dashboard/operations",
+    off("QUOTE_BUILDER_ENABLED") && "/dashboard/quotes",
+    off("CATALOGUE_ADMIN_ENABLED") && "/dashboard/items",
+    off("PROJECT_CONVERSION_ENABLED") && "/dashboard/delivery-projects",
+  ].filter((h): h is string => !!h);
+}

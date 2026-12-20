@@ -11,7 +11,8 @@ import { firstName } from "../PortalParts";
 import { docCategoryLabel, listDocuments } from "@/app/lib/takeoff/job-documents";
 import { ClientDocuments, type ClientDocumentView } from "@/app/componets/takeoff/ClientDocuments";
 import { jobsAvailable, loadJob } from "@/app/lib/takeoff/jobs.server";
-import { unreadSince } from "@/app/lib/takeoff/jobs-store";
+import { getWorker, listAssignments, listCheckIns, unreadSince } from "@/app/lib/takeoff/jobs-store";
+import { londonDay } from "@/app/lib/takeoff/jobs";
 import { getReview, reviewsReady } from "@/app/lib/reviews/reviews";
 
 
@@ -75,7 +76,7 @@ export async function clientPortalView({ id, email, tab, givenName, adminPreview
   // Accepted: the client's project panel. Only client-safe data goes to the browser (no costs, margins or internal notes).
   const job = await loadJob(id, { forClient: true });
   if (!job) return quoteView;
-  const [reviewOn, review, professionals] = await Promise.all([reviewsReady(db), getReview(db, id), listProfessionals(db, id).catch(() => [])]);
+  const [reviewOn, review, professionals, crew] = await Promise.all([reviewsReady(db), getReview(db, id), listProfessionals(db, id).catch(() => []), clientCrew(db, id).catch(() => [])]);
   const c = job.company;
   return <ClientProject initialTab={tab} greetingName={greetingName} adminPreview={adminPreview} quoteView={<ClientQuote {...quoteProps} embedded adminPreview={adminPreview} />} v={{
     quoteId: id, reference: q.quote.reference, title: job.docs.title, siteAddress: q.quote.siteAddress, status: job.job.status, startDate: job.docs.start ?? null, finish: job.docs.finish ?? null,
@@ -91,11 +92,28 @@ export async function clientPortalView({ id, email, tab, givenName, adminPreview
     office: { phone: c.phone, email: c.email, siteManager: c.siteManager, siteManagerPhone: c.siteManagerPhone },
     contacts: job.job.clientContacts, accessNotes: job.job.accessNotes, unread,
     portalOn: job.portalOn, requestedStart: job.portal.requestedStart,
-    manager: { name: job.portal.managerName, phone: job.portal.managerPhone, email: job.portal.managerEmail },
+    manager: { name: job.portal.managerName, phone: job.portal.managerPhone, email: job.portal.managerEmail }, crew,
     invoices: job.invoices.map(i => { const r = job.money.rows.find(x => x.n === i.scheduleNo); return { number: i.number, label: i.label, scheduleNo: i.scheduleNo, issuedOn: i.issuedOn, dueOn: i.dueOn, gross: i.gross, balance: r ? r.balance : i.gross }; }),
     reviewOn, review: review ? { rating: review.rating, title: review.title, body: review.body, displayName: review.displayName, area: review.area, allowPublish: review.allowPublish, status: review.status, reply: review.reply } : null,
     professionals: professionals.map(p => ({ id: p.id, role: p.role, company: p.company, name: p.name, phone: p.phone, email: p.email, reference: p.reference, notes: p.notes })),
     contractGross: job.docs.price.gross,
     snags: job.snags.map(s => ({ id: s.id, title: s.title, detail: s.detail, location: s.location, photoUrl: s.photoUrl, status: s.status, raisedByKind: s.raisedByKind, doneByKind: s.doneByKind, doneAt: s.doneAt ? new Date(s.doneAt).toISOString() : null, createdAt: new Date(s.createdAt).toISOString() })),
   }} />;
+}
+
+/**
+ * Who's working on the client's home: first name and trade of everyone booked, and who is on site right now.
+ * No phone numbers or surnames – the client talks to the office and project manager, not to each trade.
+ */
+async function clientCrew(db: Parameters<typeof listAssignments>[0], quoteId: string) {
+  const [booked, checks] = await Promise.all([listAssignments(db, { quoteId, activeOnly: true }), listCheckIns(db, { quoteId, sinceDays: 1 })]);
+  const today = londonDay(new Date());
+  const out: { name: string; trade: string; onSite: boolean }[] = [];
+  for (const a of booked) {
+    const w = await getWorker(db, a.workerId);
+    if (!w || !w.active) continue;
+    const mine = checks.filter(c => c.workerId === a.workerId && londonDay(c.at) === today);
+    out.push({ name: w.name.trim().split(/\s+/)[0], trade: a.trade || w.trade || "", onSite: mine[mine.length - 1]?.kind === "IN" });
+  }
+  return out.sort((x, y) => Number(y.onSite) - Number(x.onSite));
 }

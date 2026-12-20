@@ -26,7 +26,8 @@ import { resolveTakeoffPrices } from "@/app/lib/takeoff/prices.server";
 import { smallJobById } from "@/app/lib/takeoff/small-jobs";
 import { roleForTrade, upsertContact } from "@/app/lib/contacts/auto-contact";
 import { BRAND } from "@/app/lib/brand";
-import { notifyBooked } from "@/app/lib/takeoff/trader-mail.server";
+import { emailTeamMessage, notifyBooked, notifyRemoved } from "@/app/lib/takeoff/trader-mail.server";
+import { postOfficeMessage } from "@/app/lib/takeoff/team-messages";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; message: string };
 const uuid = z.string().uuid();
@@ -164,6 +165,11 @@ export async function assignWorkerAction(quoteId: string, raw: unknown) {
     const id = uuid.parse(quoteId);
     const was = (await listAssignments(db(), { workerId: p.workerId, activeOnly: true })).some(a => a.quoteId === id);
     await assignWorker(db(), id, p.workerId, p, actor);
+    // Taken off the job: tell them, so nobody turns up who isn't expected.
+    if (!p.active && was) {
+      const r = await notifyRemoved(id, p.workerId).catch(e => { console.error("[removed email]", e); return { sent: false, reason: "Email failed." }; });
+      return { emailed: r.sent, emailNote: r.sent ? undefined : r.reason };
+    }
     // Newly booked: tell them (site, their stages and dates, where to look). Never blocks the booking.
     if (p.active && !was) {
       const r = await notifyBooked(id, p.workerId).catch(e => { console.error("[booked email]", e); return { sent: false, reason: "Email failed." }; });
@@ -455,4 +461,18 @@ export async function priceLibraryJobAction(quoteId: string, raw: unknown): Prom
     const summary = work.filter(l => l.kind === "LABOUR").map(l => l.description).filter((x, i, a) => a.indexOf(x) === i).slice(0, 6).join("; ");
     return { ok: true, net: r.totals.net, byUnit: priced("UNIT"), byDay: priced("DAY"), days: r.programme.workingDays, summary };
   } catch (e) { return fail(e); }
+}
+
+/** A message to the trades on a job (everyone booked, or one person): saved on the job and emailed to them. */
+export async function sendTeamMessageAction(quoteId: string, raw: unknown) {
+  return run(quoteId, async actor => {
+    const p = z.object({ to: uuid.nullable(), text: z.string().trim().min(2, "Write the message.").max(2000) }).parse(raw);
+    const id = uuid.parse(quoteId);
+    const booked = (await listAssignments(db(), { quoteId: id, activeOnly: true })).map(a => a.workerId);
+    if (p.to && !booked.includes(p.to)) throw new StoreError("That person isn't booked on this job any more.");
+    if (!booked.length) throw new StoreError("Nobody is booked on this job yet.");
+    await postOfficeMessage(db(), id, p.to, p.text, actor);
+    const r = await emailTeamMessage(id, p.to ? [p.to] : booked, p.text).catch(e => { console.error("[team email]", e); return { sent: 0, missing: [] as string[] }; });
+    return { emailed: r.sent > 0, emailNote: r.missing.length ? `Not emailed (no email saved): ${r.missing.join(", ")} – they'll see it in the app.` : undefined };
+  });
 }

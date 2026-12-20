@@ -9,6 +9,8 @@ import { addSnag, setSnagStatus } from "@/app/lib/takeoff/portal-store";
 import { addMaterialRequest, siteAppReady, signInduction } from "@/app/lib/takeoff/site-store";
 import { crewSite } from "@/app/lib/takeoff/crew.server";
 import { addNotice } from "@/app/lib/takeoff/price-run";
+import { notifyOffice } from "@/app/lib/takeoff/notify.server";
+import { postWorkerMessage } from "@/app/lib/takeoff/team-messages";
 
 type R = { ok: true } | { ok: false; message: string };
 const uuid = z.string().uuid();
@@ -78,6 +80,7 @@ export async function crewSnag(token: string, quoteId: string, raw: unknown): Pr
     const w = await who(token, id);
     const s = z.object({ title: z.string().trim().min(3, "Describe the snag.").max(200), location: z.string().trim().max(120).default("") }).parse(raw);
     await addSnag(db(), id, { title: s.title, detail: "", location: s.location, photoUrl: "" }, `crew:${w.name}`, "WORKER");
+    await notifyOffice(db(), id, { kind: "TEAM", from: w.name, what: "SNAG", text: `${s.title}${s.location ? ` (${s.location})` : ""}` });
     revalidatePath(`/dashboard/jobs/${id}`);
     return done(token, id);
   } catch (e) { return fail(e); }
@@ -102,10 +105,24 @@ export async function crewRequest(token: string, quoteId: string, raw: unknown):
     }).parse(raw);
     const site = await crewSite(id, w).catch(() => null);
     await addMaterialRequest(db(), id, r, { workerId: w.id, name: w.name, kind: "WORKER" }, site?.reference ?? "");
+    await notifyOffice(db(), id, { kind: "TEAM", from: w.name, what: "MATERIAL", text: `${r.quantity} ${r.unit} ${r.item}${r.neededBy ? ` – needed by ${r.neededBy}` : ""}${r.note ? `. ${r.note}` : ""}` });
     revalidatePath(`/dashboard/jobs/${id}`);
     return done(token, id);
   } catch (e) {
     if (e instanceof StoreError && /20261207120000/.test(e.message)) await addNotice(db(), { kind: "MATERIAL_REQUEST", title: "A material request from site couldn't be saved", body: "Run the database update 20261207120000_site_app." }).catch(() => undefined);
     return fail(e);
   }
+}
+
+/** A message to the office from site. Urgent ones are emailed to the office straight away; the rest go in the digest. */
+export async function crewMessage(token: string, quoteId: string, text: string, urgent: boolean): Promise<R> {
+  try {
+    const id = uuid.parse(quoteId);
+    const w = await who(token, id);
+    const msg = z.string().trim().min(2, "Write your message.").max(2000).parse(text);
+    await postWorkerMessage(db(), id, w, msg, !!urgent);
+    await notifyOffice(db(), id, { kind: "TEAM", from: w.name, what: "MESSAGE", text: msg, urgent: !!urgent });
+    revalidatePath(`/dashboard/jobs/${id}`);
+    return done(token, id);
+  } catch (e) { return fail(e); }
 }

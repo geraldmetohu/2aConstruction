@@ -9,6 +9,7 @@ import { workPlan } from "./work-plan";
 import { londonDay } from "./jobs";
 import { listDocuments } from "./job-documents";
 import { TRADER_DOC_CATEGORIES } from "./trader";
+import { listTeamMessages, type TeamMessage } from "./team-messages";
 
 export interface CrewStep { n: number; stage: string; label: string; start?: string; end?: string; status: "DONE" | "IN_PROGRESS" | "NOT_STARTED"; percent: number; tasks: string[]; done: string[]; before: string[]; trades?: string[] }
 /** More for a signed-in trader: what the work is, the drawings and the materials for their steps. Never prices. */
@@ -26,6 +27,8 @@ export interface CrewSite {
   snags: { id: string; title: string; location: string; status: "OPEN" | "DONE" }[];
   requests: { id: string; item: string; quantity: number; unit: string; neededBy: string | null; status: string; createdAt: string }[];
   diary: { id: string; message: string; at: string }[];
+  /** This person's conversation with the office on this job (never seen by the client). */
+  messages: TeamMessage[];
   manager: { name: string; phone: string };
 }
 
@@ -42,6 +45,7 @@ export async function crewSite(quoteId: string, worker: { id: string; name: stri
     hasSigned(d, quoteId, worker.id, rams.hash), listCheckIns(d, { quoteId, workerId: worker.id, sinceDays: 2 }),
     listMaterialRequests(d, { quoteId }), listEvents(d, quoteId, false, 200),
   ]);
+  const messages = await listTeamMessages(d, quoteId, worker.id).catch(() => [] as TeamMessage[]);
   const mine = checkIns.filter(c => londonDay(c.at) === today);
   const last = mine[mine.length - 1];
   const steps: CrewStep[] = plan.steps.map(s => ({ n: s.n, stage: s.stage, label: s.label, start: s.start, end: s.end, status: s.status, percent: s.percent, tasks: s.tasks, done: s.done, before: s.before, trades: s.trades.map(t => t.trade) }));
@@ -73,6 +77,7 @@ export async function crewSite(quoteId: string, worker: { id: string; name: stri
     requests: requests.filter(r => r.workerId === worker.id && (r.status === "OPEN" || r.status === "ORDERED" || londonDay(r.updatedAt) === today))
       .map(r => ({ id: r.id, item: r.item, quantity: r.quantity, unit: r.unit, neededBy: r.neededBy, status: r.status, createdAt: new Date(r.createdAt).toISOString() })),
     diary: events.filter(e => e.kind === "DIARY" && e.actor === actor && londonDay(e.createdAt) === today).map(e => ({ id: e.id, message: e.message, at: new Date(e.createdAt).toISOString() })),
+    messages: messages.slice(-60),
     manager,
   };
 }

@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronDown, Circle, ClipboardCheck, FileSignature, ListTodo, LogIn, LogOut, MapPin, NotebookPen, Package, Phone, ShieldAlert } from "lucide-react";
-import { crewCheckIn, crewDiary, crewRequest, crewSignInduction, crewSnag, crewSnagDone, crewTick } from "../actions";
+import { CheckCircle2, ChevronDown, Circle, ClipboardCheck, FileSignature, ListTodo, LogIn, LogOut, MapPin, MessageSquare, NotebookPen, Package, Phone, ShieldAlert } from "lucide-react";
+import { crewCheckIn, crewDiary, crewMessage, crewRequest, crewSignInduction, crewSnag, crewSnagDone, crewTick } from "../actions";
 import { PhotoQueue } from "./PhotoQueue";
 import { InstallHint } from "./InstallHint";
 import type { CrewSite } from "@/app/lib/takeoff/crew.server";
@@ -45,7 +45,7 @@ export function CrewCheckIn({ token, name, sites, embedded = false }: { token: s
 }
 
 type Act = (key: string, fn: () => Promise<Res>, okText: string) => Promise<boolean>;
-type Tab = "work" | "snags" | "materials" | "diary";
+type Tab = "work" | "snags" | "materials" | "office" | "diary";
 
 function Site({ s, token, busy, act }: { s: CrewSite; token: string; busy: string | null; act: Act }) {
   const [tab, setTab] = useState<Tab>("work");
@@ -57,7 +57,10 @@ function Site({ s, token, busy, act }: { s: CrewSite; token: string; busy: strin
   });
   const go = async (kind: "IN" | "OUT") => act(s.quoteId + kind, async () => crewCheckIn(token, s.quoteId, kind, await geo()), kind === "IN" ? `Checked in at ${s.name}. Have a safe day.` : `Checked out from ${s.name}. Thanks!`);
   const openSnags = s.snags.filter(x => x.status === "OPEN").length, openReq = s.requests.filter(r => r.status === "OPEN" || r.status === "ORDERED").length;
-  const tabs: [Tab, string, typeof ListTodo, number][] = [["work", "Work", ListTodo, 0], ["snags", "Snags", ClipboardCheck, openSnags], ["materials", "Need", Package, openReq], ["diary", "Diary", NotebookPen, 0]];
+  // New from the office: messages since this person last wrote.
+  const lastMine = [...s.messages].reverse().find(m => m.from === "WORKER")?.at ?? "";
+  const fromOffice = s.messages.filter(m => m.from === "OFFICE" && m.at > lastMine).length;
+  const tabs: [Tab, string, typeof ListTodo, number][] = [["work", "Work", ListTodo, 0], ["snags", "Snags", ClipboardCheck, openSnags], ["materials", "Need", Package, openReq], ["office", "Office", MessageSquare, fromOffice], ["diary", "Diary", NotebookPen, 0]];
   return (
     <section className="rounded-2xl bg-white/10 p-4">
       <p className="flex items-center gap-2 font-bold"><MapPin className="h-4 w-4 shrink-0 text-amber-400" />{s.name}</p>
@@ -72,12 +75,13 @@ function Site({ s, token, busy, act }: { s: CrewSite; token: string; busy: strin
       </div>
 
       {s.signed && (s.steps.length > 0 || s.snags.length > 0 || s.rams.sections.length > 0) && <>
-        <div className="mt-4 grid grid-cols-4 gap-1 rounded-xl bg-black/30 p-1 text-xs font-bold">
+        <div className="mt-4 grid grid-cols-5 gap-1 rounded-xl bg-black/30 p-1 text-xs font-bold">
           {tabs.map(([k, l, Icon, n]) => <button key={k} onClick={() => setTab(k)} className={`relative flex flex-col items-center gap-0.5 rounded-lg py-2 ${tab === k ? "bg-white text-neutral-950" : "text-neutral-300"}`}><Icon className="h-4 w-4" />{l}{n > 0 && <span className="absolute right-1 top-1 rounded-full bg-amber-400 px-1.5 text-[10px] text-neutral-950">{n}</span>}</button>)}
         </div>
         {tab === "work" && <Work s={s} token={token} busy={busy} act={act} />}
         {tab === "snags" && <Snags s={s} token={token} busy={busy} act={act} />}
         {tab === "materials" && <Need s={s} token={token} busy={busy} act={act} />}
+        {tab === "office" && <Office s={s} token={token} busy={busy} act={act} />}
         {tab === "diary" && <Diary s={s} token={token} busy={busy} act={act} />}
       </>}
     </section>
@@ -179,6 +183,28 @@ function Need({ s, token, busy, act }: { s: CrewSite; token: string; busy: strin
       </div>
       {s.requests.map(x => <p key={x.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm"><span>{x.quantity} {x.unit} {x.item}{x.neededBy && <span className="block text-[11px] text-neutral-400">by {ukDay(x.neededBy)}</span>}</span>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${x.status === "DELIVERED" ? "bg-emerald-500 text-neutral-950" : x.status === "ORDERED" ? "bg-sky-400 text-neutral-950" : "bg-white/20"}`}>{label[x.status] ?? x.status}</span></p>)}
+    </div>
+  );
+}
+
+/** Messages with the office about this job – both ways, never seen by the client. Urgent ones reach the office at once. */
+function Office({ s, token, busy, act }: { s: CrewSite; token: string; busy: string | null; act: Act }) {
+  const [text, setText] = useState("");
+  const [urgent, setUrgent] = useState(false);
+  const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+  return (
+    <div className="mt-3 space-y-2">
+      <p className="text-xs text-neutral-400">Questions and updates for the office. The client doesn&apos;t see these. For anything dangerous, call the site manager.</p>
+      <div className="max-h-80 space-y-2 overflow-y-auto">
+        {s.messages.map(m => <div key={m.id} className={`rounded-xl px-3 py-2 text-sm ${m.from === "WORKER" ? "ml-6 bg-amber-400/90 text-neutral-950" : "mr-6 bg-white/10"}`}>
+          <span className={`block text-[11px] ${m.from === "WORKER" ? "text-neutral-800" : "text-neutral-400"}`}>{m.from === "WORKER" ? "You" : `Office${m.to ? "" : " → everyone on this job"}`} · {when(m.at)}{m.urgent ? " · URGENT" : ""}</span>
+          <span className="whitespace-pre-wrap">{m.text}</span></div>)}
+        {!s.messages.length && <p className="text-sm text-neutral-400">No messages yet.</p>}
+      </div>
+      <textarea value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={2000} placeholder="e.g. Steel delivery not here yet – can you chase? / Found rot in two joists, photos sent." className={field} />
+      <label className="flex items-center gap-2 text-xs text-neutral-300"><input type="checkbox" checked={urgent} onChange={e => setUrgent(e.target.checked)} />Urgent – the office is emailed straight away</label>
+      <button disabled={!!busy || text.trim().length < 2} onClick={async () => { if ((await act("msg", () => crewMessage(token, s.quoteId, text, urgent), "Sent to the office."))) { setText(""); setUrgent(false); } }}
+        className="w-full rounded-xl bg-white py-2.5 text-sm font-black text-neutral-950 disabled:opacity-40">Send to the office</button>
     </div>
   );
 }

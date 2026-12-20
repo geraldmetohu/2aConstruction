@@ -16,11 +16,12 @@ export function currentPageName(pathname: string) {
 }
 
 /** The list of grouped links, used by both the desktop sidebar and the mobile drawer. */
-export function DashboardNavigation({ onNavigate }: { onNavigate?: () => void }) {
+export function DashboardNavigation({ onNavigate, hidden = [] }: { onNavigate?: () => void; hidden?: string[] }) {
   const pathname = usePathname();
+  const sections = navSections.map(s => ({ ...s, links: s.links.filter(l => !hidden.includes(l.href)) })).filter(s => s.links.length > 0);
   return (
     <nav aria-label="Dashboard" className="space-y-5">
-      {navSections.map(section => (
+      {sections.map(section => (
         <div key={section.title}>
           <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">{section.title}</p>
           <ul className="mt-1.5 space-y-0.5">
@@ -63,12 +64,12 @@ function ViewSite() {
 }
 
 /** Fixed left sidebar on desktop. */
-export function DashboardSidebar() {
+export function DashboardSidebar({ hidden = [] }: { hidden?: string[] }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-neutral-950 lg:flex">
       <div className="py-4"><Brand /></div>
       <div className="flex-1 overflow-y-auto px-3 pb-4">
-        <DashboardNavigation />
+        <DashboardNavigation hidden={hidden} />
       </div>
       <div className="border-t border-white/10 p-3"><ViewSite /></div>
     </aside>
@@ -76,7 +77,7 @@ export function DashboardSidebar() {
 }
 
 /** Menu button + slide-out drawer on mobile and tablet; closes after choosing a page. */
-export function MobileDashboardNav() {
+export function MobileDashboardNav({ hidden = [] }: { hidden?: string[] }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   useEffect(() => { setOpen(false); }, [pathname]);
@@ -88,7 +89,7 @@ export function MobileDashboardNav() {
       <SheetContent side="left" className="flex w-72 flex-col gap-0 border-none bg-neutral-950 p-0 text-white">
         <SheetTitle className="sr-only">Dashboard menu</SheetTitle>
         <div className="py-5"><Brand /></div>
-        <div className="flex-1 overflow-y-auto px-3 pb-4"><DashboardNavigation onNavigate={() => setOpen(false)} /></div>
+        <div className="flex-1 overflow-y-auto px-3 pb-4"><DashboardNavigation hidden={hidden} onNavigate={() => setOpen(false)} /></div>
         <div className="border-t border-white/10 p-3"><ViewSite /></div>
       </SheetContent>
     </Sheet>

@@ -2,7 +2,7 @@ import { defaultRateBook, isClientFinish, variantGroupOf, wastePercentFor, FORMU
 import { takeoffInputSchema, type RoomInput, type TakeoffInput } from "./schema";
 import { fieldVisible, readValues, type Field, type Values, type WorkPackage } from "./package";
 import { workPackages } from "./modules/index";
-import { roomFields, buildRoom, roomValues } from "./modules/rooms";
+import { roomFields, buildRoom, roomExtraJobs, roomValues } from "./modules/rooms";
 import { buildPrelims } from "./modules/prelims";
 import { phaseFromWork, placeLine, processOrder } from "./phases";
 import { smallJobById, smallJobPrefixes } from "./small-jobs";
@@ -277,6 +277,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     }
     collectChoices(pkg.fields, values, values, "package", pkg.id, pkg.label);
   }
+  const roomWork = new Map<string, Values>();
   // Each room is its own area; two rooms with the same name are kept apart ("Bedroom (2)").
   const usedNames = new Set(active.map(a => a.pkg.label));
   for (const original of input.rooms) {
@@ -286,6 +287,9 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     const room = name === original.name ? original : { ...original, name };
     const values = roomValues(room);
     buildRoom(makeCtx(room.name, "Rooms"), room, values);
+    // Walls taken down, openings and new partitions in this room: the job library's wall jobs, in the room.
+    for (const ej of roomExtraJobs(room, values)) { const def = smallJobById.get(ej.job); if (def) def.build(makeCtx(room.name, "Rooms"), readValues(def, ej.values)); }
+    roomWork.set(room.name, values);
     collectChoices(roomFields, values, { ...values, roomType: room.type }, "room", room.id, room.name);
   }
   // Jobs priced by hand for this project (a job price, plus materials when given).
@@ -300,6 +304,8 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
     const vals = readValues(def, sj.values);
     const size = def.fields.filter(f => (f.type === "number" || f.type === "int") && Number(f.default) > 0 && /^(length|area|count|width|height|steps|items|by|panels|doors|windows|rooms|points|units|lengths|radiators|sockets|lights)$/.test(f.key));
     if (size.some(f => !(Number(vals[f.key]) > 0))) { warnings.push(`${sj.title || def.label}: ${size.filter(f => !(Number(vals[f.key]) > 0)).map(f => f.label.toLowerCase()).join(", ")} is 0 – not priced.`); continue; }
+    const rv = roomWork.get(area);
+    if (rv) { const clash = roomOverlap(sj.job, rv); if (clash) warnings.push(`${sj.title || def.label} in ${area}: ${clash} is already priced in the room's own work – check it isn't counted twice.`); }
     def.build(makeCtx(area, prefixes.get(sj.id) ?? def.label), vals);
     if (lines.length === from) continue;
     if (sj.basis) for (let k = from; k < lines.length; k++) if (lines[k].kind === "LABOUR") lines[k].jobBasis = sj.basis;
@@ -486,6 +492,7 @@ export function calculateTakeoff(rawInput: unknown, prices: PriceTable = {}, rat
   const smallGroup = new Map<string, { dusty: boolean; outdoor: boolean; structural: boolean; count: number }>();
   for (const [area, f] of smallAreas) if (!groups.some(g => g.areas.has(area))) { groups.push({ area, prefix: area, active: [], rooms: [], areas: new Set([area]) }); smallGroup.set(area, f); }
   if (input.projectOrder.length && (input.rooms.length || smallGroup.size)) groups.sort((x, y) => setOrder(x.area) - setOrder(y.area));
+  mergeOnceOnly(lines, assumptions);
   if (!groups.length && lines.length) groups.push({ area: "Site set-up & safety", prefix: "Site", active: [], rooms: [], areas: new Set(lines.map(l => l.area)) });
   // Rooms and library jobs done next to a bigger project (loft, extension, conversion, basement, re-roof) share that
   // project's site set-up instead of adding a second one.
@@ -948,3 +955,47 @@ export function roundToWholeProducts(lines: TakeoffLine[], prices: PriceTable, r
 }
 
 const wholeWord = (unit: string, n: number) => unit === "each" || unit === "item" ? " whole" : ` whole ${n === 1 || unit.endsWith("s") ? unit : /(x|sh|ch)$/.test(unit) ? unit + "es" : unit + "s"}`;
+
+
+/** Library jobs that repeat what a room's own work already prices (warned, not removed – the user decides). */
+const OVERLAPS: [RegExp, (v: Values) => boolean, string][] = [
+  [/^(bathroom_strip|bathroom_refit|bathroom_parts|sanitary|shower_fit)$/, v => v.bathroomRefit === true, "bathroom work"],
+  [/^(kitchen_strip|kitchen_fit|worktop_replace|kitchen_doors|appliance_fit|kitchen_plumbing)$/, v => v.kitchenRefit === true, "kitchen work"],
+  [/^(strip_room)$/, v => v.strip !== "NONE" || v.bathroomRefit === true || v.kitchenRefit === true, "strip out"],
+  [/^(tile_remove)$/, v => Number(v.oldTiles) > 0 || (v.convertFrom !== "SAME" && v.convertFrom !== undefined), "tile removal"],
+  [/^(skim|replaster|board_skim|patch_plaster|artex_skim)$/, v => (v.walls ?? "NONE") !== "NONE" || (v.ceiling ?? "NONE") !== "NONE", "plastering"],
+  [/^(ceiling_replace|ceiling_overboard)$/, v => v.ceiling === "REPLACE" || v.ceiling === "OVERBOARD" || v.bpRemoveCeiling === true, "the ceiling"],
+  [/^(paint|hallway_paint)$/, v => v.paintWalls === true || v.paintCeiling === true, "painting"],
+  [/^(floor_lay|carpet_fit|tile_floor|floor_level|floor_ply_overlay)$/, v => (v.flooring ?? "NONE") !== "NONE", "flooring"],
+  [/^(elec_points|elec_downlights|elec_wall_lights|elec_swap|socket_move)$/, v => (v.electrics ?? "NONE") !== "NONE", "electrics"],
+  [/^(radiator_new|radiator_replace|radiator_hang)$/, v => Number(v.newRadiators) > 0, "radiators"],
+  [/^(door_internal|door_hang_only)$/, v => Number(v.newDoors) > 0, "doors"],
+  [/^(wall_remove|structural_opening|lintel_opening|doorway_new|stud_wall_build)$/, v => (v.openUp ?? "NONE") !== "NONE" || Number(v.newWall) > 0, "walls & openings"],
+];
+export function roomOverlap(job: string, v: Values): string | null {
+  for (const [re, on, what] of OVERLAPS) if (re.test(job) && on(v)) return what;
+  return null;
+}
+
+/** Actions done once however many jobs need them. Whole quote: one drain-down, test & refill for all the plumbing.
+ *  Each area (room / project): one bathroom or kitchen strip-out, one ceiling pull-down, one loft clearance, one kitchen plumbing first fix. */
+const ONCE_PER_QUOTE = new Set(["labour:plumb_test"]);
+const ONCE_PER_AREA = new Set(["labour:strip_bathroom", "labour:strip_kitchen", "labour:ceiling_pull_down", "labour:ceiling_joist_remove", "labour:strip_loft_clear", "labour:kitchen_plumbing", "labour:bathroom_first_fix", "labour:services_cap"]);
+export function mergeOnceOnly(lines: TakeoffLine[], assumptions: string[]) {
+  const keep = new Map<string, TakeoffLine>(), drop = new Set<TakeoffLine>(), shared: string[] = [];
+  for (const l of lines) {
+    if (l.excluded || l.customId) continue;
+    const k = ONCE_PER_QUOTE.has(l.rateKey) ? l.rateKey : ONCE_PER_AREA.has(l.rateKey) ? `${l.area}::${l.rateKey}` : "";
+    if (!k) continue;
+    const first = keep.get(k);
+    if (!first) { keep.set(k, l); continue; }
+    // Keep the bigger one (a whole ceiling beats part of one); the other is covered by it.
+    const [big, small] = l.quantity > first.quantity ? [l, first] : [first, l];
+    keep.set(k, big); drop.add(small);
+    big.formula = `${big.formula} · also covers ${small.area === big.area ? small.stage.split(" · ").pop() : small.area} (done once)`;
+    if (ONCE_PER_QUOTE.has(l.rateKey)) shared.push(small.area);
+  }
+  if (!drop.size) return;
+  for (let i = lines.length - 1; i >= 0; i--) if (drop.has(lines[i])) lines.splice(i, 1);
+  if (shared.length) { const t = "All the plumbing is drained down, tested and refilled once, not room by room."; if (!assumptions.includes(t)) assumptions.push(t); }
+}

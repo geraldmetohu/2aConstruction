@@ -302,10 +302,11 @@ export function electricUfh(ctx: Ctx, S: string, area: number, share = 0.8, labe
 }
 
 /** Radiators: radiator, valve pair, 15 mm flow & return (run × 2), 4 elbows, 2 tees, clips, drain-off, inhibitor top-up. */
-export function radiators(ctx: Ctx, S: string, count: number, run = 4) {
+export function radiators(ctx: Ctx, S: string, count: number, run = 4, radKey = "radiator") {
   if (count <= 0) return;
   const pipe = count * run * 2;
-  ctx.material(S, "radiator", count, `${count} radiators`);
+  // radKey "CLIENT": the client supplies the radiators, we fit and pipe them.
+  if (radKey !== "CLIENT") ctx.material(S, radKey, count, `${count} radiators`);
   ctx.material(S, "rad_valves", count, `${count} radiators × 1 pair`);
   ctx.material(S, "pipe_cu_15", Math.ceil(pipe * 1.1), `${count} × ${fmt(run)} m × 2 (flow & return) + 10%`, "Copper pipe 15 mm – heating");
   ctx.material(S, "elbow90_15_cu", count * 4, `${count} × 4`, "15 mm 90° elbows – heating");

@@ -26,7 +26,7 @@ const RULES: [RegExp, MaterialCategory][] = [
   [/^(fascia|soffit|gutter|downpipe|pipe_clip$|offset_bend|pipe_socket|pipe_shoe|over_fascia|polytop|foiled)/, "Rainwater & roofline"],
   [/^(pir|kingspan|celotex|acoustic_wool|rockwool|knauf|loft_|cavity_insulation|cavity_beads|insulation|multifoil|floor_insulation|edge_insulation|ewi_|vcl|foil_tape)/, "Insulation"],
   [/^(plasterboard|dab_|multifinish|bonding|hardwall|easifill|joint|angle_bead|stop_bead|scrim|pva|grit_primer|plastering|renovating_plaster|render|krend|monocouche|coving|partition_|acoustic_materials|fire_board|hardie|tanking|cavity_drain|dpc_cream)/, "Walls, plasterboard & plaster"],
-  [/^(window|door_|fire_door|patio_door|bifold|sliding|french|juliet|porch|garage_window|triple_glazing|intumescent|door_casing|door_lining)/, "Windows & doors"],
+  [/^(window|door_|fire_door|patio_door|bifold|sliding|french|juliet|porch|garage_window|triple_glazing|sealed_unit|intumescent|door_casing|door_lining)/, "Windows & doors"],
   [/^(skirting|architrave|staircase|stair_|newel|balustrade|winder|joinery|loft_ladder|window_board|sliding_door|sliding_track|hanging_rail|floating_shelf|oak_shelf|mfc|oak_mdf|edging|led_strip_kit|hardwax|gripfill)/, "Joinery & staircases"],
   [/^(floor_|underlay|threshold|latex|screed|resin_floor|flooring_|sub_board)/, "Floors"],
   [/^(tile_|wall_tile|splashback|grout|tile_adhesive)/, "Tiling"],

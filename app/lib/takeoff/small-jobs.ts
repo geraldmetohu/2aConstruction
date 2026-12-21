@@ -13,6 +13,9 @@ import {
   leadwork, radiators, skim, skirting, stripOut, tileOptions, tiles,
 } from "./modules/common";
 import { beamSizes } from "./ratebook";
+import { buildBathroomParts } from "./modules/bathroom";
+import { renderNewWall } from "./modules/external";
+import { bathroomPartFields } from "./modules/rooms";
 import { boilerPosition, boilerWhereOptions, condensateOptions, flueOptions } from "./modules/heating";
 import { brickPiers, chimneyFloorMakeGood, chimneySupport, chimneySupportFields, chimneySupportOptions, covering, roofAbutments, roofCoveringOptions, smallPitchedRoof, steelColumns } from "./modules/structure";
 
@@ -71,6 +74,9 @@ const tradeOptions: [string, string][] = [
   ["ELECTRICIAN", "Electrician"], ["PLUMBER", "Plumber"], ["ROOFER", "Roofer"], ["TILER", "Tiler"], ["DECORATOR", "Decorator"], ["GROUNDWORKER", "Groundworker"],
   ["KITCHEN_FITTER", "Kitchen fitter"], ["RENDERER", "Renderer"], ["LANDSCAPER", "Landscaper"], ["CLEANER", "Cleaner"],
 ];
+
+/** The bathroom-by-parts job starts as a typical small job: old floor tiles up, new tiled floor. Change any part. */
+const BATH_PART_START = { bpRemoveFloor: "TILES", bpFloor: "TILES" };
 
 // ---------------------------------------------------------------- Shared pieces
 /** Board only (no skim): sheets, screws, scrim, labour. */
@@ -554,6 +560,121 @@ const J: SmallJob[] = [
     description: "Units, worktops and appliances out, services capped.",
     fields: [cnt("count", "Kitchens", 1, 3), cnt("skips", "Skips", 1, 5)],
     build(ctx, v) { const c = n(v, "count"); ctx.labour("Strip-out", "strip_kitchen", c, `${c}`); spoil(ctx, "Strip-out", c * 3, "kitchen"); skipLine(ctx, "Waste", n(v, "skips")); } },
+  { id: "vaulted_ceiling", label: "Vault a ceiling – open the room up into the roof", group: "Ceilings & loft", dusty: true, structural: true,
+    keywords: "vaulted ceiling raise ceiling open up ceiling cathedral ceiling remove ceiling joists collar ties ridge beam higher ceiling",
+    description: "Take the flat ceiling down and open the room up to the roof slopes: collar ties or a steel ridge beam, insulation, boarding & skim, the gable ends plastered.",
+    fields: [m("length", "Room length (along the ridge)", 4, 15), m("width", "Room width (eaves to eaves)", 3.5, 10), { ...cnt("pitch", "Roof pitch (°)", 40, 60), unit: "°" },
+      pick("support", "Holding the roof once the ceiling joists go", [["COLLARS", "Raised collar ties (every other rafter)"], ["STEEL", "Steel ridge beam (engineer's design)"]]),
+      pick("insulation", "Insulation", [["FULL", "100 mm PIR between rafters + 52.5 mm insulated board under"], ["BETWEEN", "100 mm PIR between rafters, plasterboard under"], ["NONE", "None – plasterboard & skim only"]]),
+      yes("gables", "Plaster the gable-end walls above the old ceiling", true), cnt("roofWindows", "Roof windows (Velux)", 0, 6), cnt("lights", "Light points to move", 2, 12), yes("paint", "Decorate the new ceiling", true), cnt("skips", "Skips", 1, 4)],
+    build(ctx, v) {
+      const L = n(v, "length"), W = n(v, "width"), p = Math.min(60, Math.max(15, n(v, "pitch"))) * Math.PI / 180, A = qty2(L * W), As = qty2(A / Math.cos(p));
+      const ends = b(v, "gables") ? qty2(W * W / 4 * Math.tan(p)) : 0, X = "Strip out", C = "Roof structure", P = "Plastering";
+      ctx.labour(X, "ceiling_pull_down", A, `${fmt(L)} × ${fmt(W)} m`); ctx.labour(X, "ceiling_joist_remove", A, `${fmt(A)} m² ceiling joists`);
+      if (s(v, "support") === "STEEL") {
+        const len = qty2(L + 0.3);
+        ctx.material(C, "beam_203x133", len, `${fmt(L)} m + 0.3 m bearings`, "Steel ridge beam 203 × 133 UB (to the engineer's design)");
+        ctx.labour(C, "beam_pocket", 2, "2 bearings in the gables"); ctx.labour(C, "beam_bearing_set", 2, "2 padstones"); ctx.labour(C, "beam_propping", 2, "props while the beam goes in"); ctx.labour(C, "beam_fix", 1, "1 beam");
+        ctx.labour(C, "steel_fire_protect", len, `${fmt(len)} m`); ctx.assume("A steel ridge beam needs a structural engineer's design and calculations; the fee is listed separately if needed.");
+      } else {
+        const ties = ceil(L / 0.8) + 1;
+        ctx.material(C, "timber_47x150", qty2(ties * W * 0.6), `${ties} collars × ${fmt(W)} m × 0.6 (upper third)`, "Collar ties – C24 47 × 150"); ctx.material(C, "beam_bolts", ties * 2, `${ties} collars × 2`);
+        ctx.labour(C, "collar_tie_fit", ties, `${ties} collars (every other rafter, ${fmt(L)} m)`);
+      }
+      const ins = s(v, "insulation");
+      if (ins !== "NONE") { ctx.material(C, "pir_100", ceil(As * 1.05 / 2.88), `${fmt(As)} m² slopes + 5% ÷ 2.88 m²`, "PIR 100 mm – between rafters"); ctx.labour(C, "insulation_fit", As, `${fmt(As)} m² slopes`); }
+      if (ins === "FULL") { ctx.material(P, "pir_plasterboard_52", ceil(As * 1.05 / 2.88), `${fmt(As)} m² + 5% ÷ 2.88 m²`); ctx.labour(P, "plasterboard", As, `${fmt(As)} m² insulated board`); skim(ctx, P, As, "vaulted ceiling", { onBoard: true }); }
+      else boardAndSkim(ctx, P, As, "vaulted ceiling");
+      if (ends) bondAndSkim(ctx, P, ends, "gable ends above the old ceiling");
+      const rw = n(v, "roofWindows");
+      if (rw) { ctx.material(C, "roof_window", rw, `${rw}`); ctx.labour(C, "roof_window_trim", rw, `${rw}`); ctx.labour(C, "roof_window_fit", rw, `${rw}`); }
+      const lp = n(v, "lights"); if (lp) ctx.labour("Electrics", "elec_reposition", lp, `${lp} light points to the new ceiling`);
+      if (b(v, "paint")) paint(ctx, "Decoration", { label: "vaulted ceiling", ceilings: As, walls: ends, newPlaster: As + ends });
+      skipLine(ctx, "Waste", n(v, "skips"));
+      ctx.scope(`Vault the ceiling (${fmt(L)} × ${fmt(W)} m): take down the flat ceiling and ceiling joists, ${s(v, "support") === "STEEL" ? "fit a steel ridge beam to the engineer's design" : "fit raised collar ties to every other rafter"}, ${ins === "FULL" ? "insulate between and under the rafters" : ins === "BETWEEN" ? "insulate between the rafters" : "no insulation"}, board and skim the slopes (${fmt(As)} m²)${ends ? ` and plaster the gable ends (${fmt(ends)} m²)` : ""}${rw ? `, ${rw} roof window${rw > 1 ? "s" : ""}` : ""}${lp ? `, move ${lp} light points` : ""}.`, P);
+      ctx.assume("Vaulting a ceiling: Building Control approval is needed; the existing roof is assumed sound with rafters deep enough for the insulation shown.");
+    } },
+  { id: "raise_roof", label: "Raise the roof of a single-storey room / extension", group: "Roof", outdoor: true, structural: true,
+    keywords: "raise roof higher ceiling increase height single storey extension garage rear room build walls up new roof flat pitched",
+    description: "Take the old roof off, build the walls up, and put a new insulated roof on at the higher level; inside, the taller walls and new ceiling are plastered.",
+    fields: [m("length", "Room length (outside)", 4, 15), m("width", "Room width (outside)", 3, 10), m("raise", "Raise the walls by", 0.6, 3, "Extra wall height"), m("walls", "Walls to build up (free sides)", 10, 40, "Usually length + 2 × width; less where it backs onto the house"),
+      pick("old", "Existing roof", [["FLAT", "Flat roof"], ["PITCHED", "Pitched / lean-to tiled roof"]]),
+      pick("wallType", "New wall", [["BRICK", "Facing brick outer + thermal block inner"], ["RENDER", "Block outer, rendered + thermal block inner"]]),
+      pick("roof", "New roof", [["EPDM", "Flat – EPDM rubber"], ["GRP", "Flat – GRP fibreglass"], ["FELT", "Flat – torch-on felt"], ["PITCHED", "Lean-to / mono pitch – tiles"]]),
+      pick("covering", "Tiles", roofCoveringOptions, "CONCRETE"), cnt("roofWindows", "Rooflights / roof windows", 0, 6),
+      yes("inside", "Plaster the new wall height & new ceiling inside", true), yes("gutters", "New gutter & downpipe", true), cnt("skips", "Skips", 2, 6)],
+    build(ctx, v) {
+      const L = n(v, "length"), W = n(v, "width"), rise = n(v, "raise"), run = n(v, "walls"), A = qty2(L * W), X = "Roof strip-out", Wa = "Walls", R = "New roof";
+      ctx.labour(X, "roof_strip", A, `${fmt(A)} m² old roof covering`); ctx.labour(X, "strip_roof_structure", A, `${fmt(A)} m² old roof structure`);
+      const net = qty2(run * rise), brick = s(v, "wallType") === "BRICK";
+      if (brick) { ctx.material(Wa, "facing_brick", ceil(net * 60 * 1.05), `${fmt(run)} m × ${fmt(rise)} m = ${fmt(net)} m² × 60 + 5%`); ctx.labour(Wa, "facing_brickwork", net, "outer leaf"); }
+      else { ctx.material(Wa, "dense_block", ceil(net * 10 * 1.05), `${fmt(net)} m² × 10 + 5%`, "Dense blocks – outer leaf"); ctx.labour(Wa, "blockwork", net, "outer leaf"); renderNewWall(ctx, Wa, net, "SAND_CEMENT", "raised walls"); }
+      ctx.material(Wa, "thermal_block", ceil(net * 10 * 1.05), `${fmt(net)} m² × 10 + 5%`, "Thermal blocks – inner leaf"); ctx.labour(Wa, "blockwork", net, "inner leaf");
+      const mortar = net * (brick ? 0.04 : 0.02);
+      ctx.material(Wa, "mortar_cement", ceil(mortar * 12), `${fmt(mortar)} m³ × 12 bags`); ctx.material(Wa, "mortar_sand", qty2(mortar * 1.6), `${fmt(mortar)} m³ × 1.6 t`);
+      ctx.material(Wa, "wall_ties", ceil(net * 2.5 + 6), `${fmt(net)} m² × 2.5`); ctx.material(Wa, "cavity_insulation", ceil(net), `${fmt(net)} m²`);
+      ctx.material(Wa, "wall_plate", qty2(run * 1.05), `${fmt(run)} m + 5%`);
+      ctx.labour(Wa, "cavity_tray_fit", Math.min(L, run), `${fmt(Math.min(L, run))} m where the new roof meets the house`);
+      const roof = s(v, "roof");
+      if (roof === "PITCHED") {
+        const ra = qty2(A / Math.cos(15 * Math.PI / 180));
+        ctx.material(R, "roof_timber", ra, `${fmt(ra)} m² (15° lean-to)`); ctx.labour(R, "rafter_frame", ra, `${fmt(ra)} m²`);
+        ctx.material(R, "pir_100", ceil(ra * 1.05 / 2.88), `${fmt(ra)} m² + 5% ÷ 2.88`, "PIR 100 mm – between rafters"); ctx.labour(R, "insulation_fit", ra, `${fmt(ra)} m²`);
+        smallPitchedRoof(ctx, R, { area: ra, covering: s(v, "covering"), label: "raised lean-to roof" });
+      } else {
+        ctx.labour(R, "flat_roof_structure", A, `${fmt(A)} m² joists, firrings, deck & insulation`);
+        ctx.material(R, `${roof.toLowerCase()}_system`, ceil(A * 1.1), `${fmt(A)} m² + upstands`); ctx.labour(R, `${roof.toLowerCase()}_roof`, A, `${fmt(A)} m²`);
+        ctx.material(R, "roof_trims", qty2((L + 2 * W) * 1.05), `${fmt(L + 2 * W)} m edges + 5%`);
+      }
+      const rw = n(v, "roofWindows"); if (rw) { ctx.material(R, roof === "PITCHED" ? "roof_window" : "rooflight_800", rw, `${rw}`); ctx.labour(R, "roof_window_fit", rw, `${rw}`); }
+      if (b(v, "gutters")) { ctx.material(R, "gutter_halfround", ceil(L * 1.05 / 4), `${fmt(L)} m ÷ 4 m lengths`); ctx.material(R, "downpipe", 1, "1 downpipe"); ctx.labour(R, "gutter_fit", L, `${fmt(L)} m`); }
+      if (b(v, "inside")) { bondAndSkim(ctx, "Plastering", qty2(run * rise * 0.95), "raised walls inside"); boardAndSkim(ctx, "Plastering", A, "new ceiling"); paint(ctx, "Decoration", { label: "raised room", ceilings: A, walls: qty2(run * rise), newPlaster: A + run * rise }); }
+      ctx.material("Scaffold", "scaffold_area", ceil((run + 1.2) * 3.7), `${fmt(run)} m + returns × 3.7 m`);
+      skipLine(ctx, "Waste", n(v, "skips"));
+      ctx.scope(`Raise the roof (${fmt(L)} × ${fmt(W)} m): strip the old ${s(v, "old") === "FLAT" ? "flat" : "pitched"} roof and build the walls up ${fmt(rise)} m in ${brick ? "facing brick" : "rendered block"} with thermal blocks, an insulated cavity, new wall plates and a cavity tray where the walls meet the house.`, Wa);
+      ctx.scope(`New insulated ${roof === "PITCHED" ? "lean-to tiled roof on new rafters" : `flat roof (joists, firrings, deck & insulation) finished in ${roof === "EPDM" ? "EPDM rubber" : roof === "GRP" ? "GRP fibreglass" : "torch-on felt"} with edge trims`}${rw ? `, ${rw} roof light${rw > 1 ? "s" : ""}` : ""}${b(v, "gutters") ? ", new gutter & downpipe" : ""}.`, R);
+      if (b(v, "inside")) ctx.scope("Inside: bond & skim the taller walls, board & skim the new ceiling, then decorate.", "Plastering");
+      ctx.assume("Raising a roof usually needs planning permission and always Building Control; the walls and foundations below are assumed able to take the extra height (engineer to confirm).");
+    } },
+  { id: "elec_swap", label: "Change sockets, switches & light fittings (like for like)", group: "Electrics",
+    keywords: "change sockets faceplates switches replace light fittings chrome black screwless upgrade accessories same place no rewire",
+    description: "New faceplates and light fittings on the existing cables and boxes – nothing moved, no new circuits.",
+    fields: [cnt("sockets", "Double sockets", 6, 80), cnt("switches", "Light switches", 4, 60), cnt("spurs", "Fused spurs", 0, 30), cnt("lights", "Light fittings to change", 0, 60),
+      pick("finish", "Finish", [["socket_double", "White moulded"], ["socket_screwless", "Screwless flat white"], ["socket_chrome", "Brushed chrome"], ["socket_black", "Matt black"]]),
+      pick("fittings", "Light fittings", [["CLIENT", "Client supplies – we fit"], ["PENDANT", "We supply standard pendants"], ["DOWNLIGHT", "We supply LED downlights"]]), yes("cert", "Electrical certificate", true)],
+    build(ctx, v) {
+      const S = "Electrics", fin = s(v, "finish"), sw = fin === "socket_double" ? "light_switch" : fin.replace("socket_", "switch_");
+      const so = n(v, "sockets"), si = n(v, "switches"), sp = n(v, "spurs"), li = n(v, "lights"), acc = so + si + sp;
+      if (so) ctx.material(S, fin, so, `${so}`); if (si) ctx.material(S, sw, si, `${si}`); if (sp) ctx.material(S, "fused_spur", sp, `${sp}`);
+      if (acc) ctx.labour(S, "elec_accessory_swap", acc, `${acc} accessories`);
+      if (li) { if (s(v, "fittings") === "PENDANT") ctx.material(S, "pendant_fitting", li, `${li}`); if (s(v, "fittings") === "DOWNLIGHT") ctx.material(S, "downlight", li, `${li}`); ctx.labour(S, "light_fitting_swap", li, `${li}`); }
+      if (b(v, "cert")) ctx.labour(S, "elec_certificate", 1, "minor works certificate");
+    } },
+  { id: "glass_units", label: "Replace misted / broken window glass only", group: "Doors & windows",
+    keywords: "misted window glass sealed unit double glazing broken pane condensation between glass reglaze",
+    description: "New sealed glass units in the existing frames – frames, handles and trims stay.",
+    fields: [cnt("count", "Glass units (≈ 1 m² each)", 2, 60)],
+    build(ctx, v) { const c = n(v, "count"), S = "Window repairs"; ctx.material(S, "sealed_unit", c, `${c}`); ctx.labour(S, "sealed_unit_fit", c, `${c}`); ctx.assume("Sealed units are measured on site and made to order (about 1–2 weeks)."); } },
+  { id: "sash_overhaul", label: "Overhaul timber sash windows", group: "Doors & windows",
+    keywords: "sash window repair overhaul re-cord sash cords draught proof sticking sash rattling",
+    description: "Re-cord, ease, draught-proof and re-putty existing timber sashes.",
+    fields: [cnt("count", "Sash windows", 2, 30)],
+    build(ctx, v) { const c = n(v, "count"), S = "Window repairs"; ctx.material(S, "sash_kit", c, `${c}`); ctx.labour(S, "sash_overhaul", c, `${c}`); } },
+  { id: "bathroom_parts", label: "Bathroom – pick each part (take out / put in)", group: "Kitchens & bathrooms", dusty: true,
+    keywords: "bathroom refit partial floor only wall tiles only basin only shower only toilet bath swap make good retile shower room en-suite",
+    description: "Only what is ticked is priced: take out the bath, shower, basin, WC, wall tiles, floor or ceiling on their own, then put back whatever the client wants.",
+    fields: [m("length", "Room length", 2.4, 10), m("width", "Room width", 1.8, 10), HEIGHT, ...bathroomPartFields.map(f => ({ ...f, default: (BATH_PART_START as Record<string, Field["default"]>)[f.key] ?? f.default, when: (f.when ?? []).filter(c => !c.key || !["roomType", "bathroomRefit", "bathScope"].includes(c.key)) })),
+      pick("wallTileSize", "Wall tile size", tileOptions, "PORCELAIN_300x600"), pick("floorTileSize", "Floor tile size", tileOptions, "PORCELAIN_600x600"),
+      yes("ufh", "Electric underfloor heating", false), m("supplyRun", "Distance to nearest hot & cold supply (moved fittings)", 4, 25), m("soilRun", "Distance to soil stack (moved fittings)", 2, 15)],
+    build(ctx, v) {
+      const sx = (k: string) => s(v, k) as never;
+      buildBathroomParts(ctx, x => x, { length: n(v, "length"), width: n(v, "width"), height: n(v, "height"),
+        removeBath: b(v, "bpRemoveBath"), removeShower: b(v, "bpRemoveShower"), removeBasin: b(v, "bpRemoveBasin"), removeWc: b(v, "bpRemoveWc"), removeTowelRail: b(v, "bpRemoveTowelRail"),
+        removeWallTiles: sx("bpRemoveWallTiles"), removeWallTilesArea: n(v, "bpRemoveWallTilesArea"), removeFloor: sx("bpRemoveFloor"), removeCeiling: b(v, "bpRemoveCeiling"), wallsAfter: sx("bpWallsAfter"),
+        bath: sx("bpBath"), bathType: sx("bpBathType"), shower: sx("bpShower"), showerBy: sx("bpShowerBy"), basin: sx("bpBasin"), wc: sx("bpWc"), towelRail: sx("bpTowelRail"), positions: sx("bpPositions"),
+        wallTiling: sx("bpWallTiling"), wallTilingArea: n(v, "bpWallTilingArea"), floor: sx("bpFloor"), ceiling: sx("bpCeiling"), extractor: b(v, "bpExtractor"), ufh: b(v, "ufh"),
+        decorate: sx("bpDecorate"), paintWalls: n(v, "bpPaintWalls"), wallTileSize: s(v, "wallTileSize"), floorTileSize: s(v, "floorTileSize"), supplyRun: n(v, "supplyRun"), wasteRun: n(v, "soilRun") }, "Bathroom");
+    } },
   { id: "bathroom_strip", label: "Strip out a bathroom", group: "Strip-out", keywords: "remove bathroom strip bathroom rip out", dusty: true,
     description: "Suite, tiles and boxing out, services capped.",
     fields: [cnt("count", "Bathrooms", 1, 3), cnt("skips", "Skips", 1, 5)],
@@ -581,14 +702,31 @@ const J: SmallJob[] = [
     build(ctx, v) { const c = n(v, "count"), S = "Roof tiling"; ctx.material(S, s(v, "type"), c, `${c}`); ctx.material(S, "slate_nails", 1, "fixings"); ctx.labour(S, "roof_tile_replace", c, `${c}`); if (b(v, "access")) ctx.material("Scaffolding", "chimney_scaffold", 1, "roof access"); } },
   { id: "reroof", label: "Strip & re-tile a roof area", group: "Roof", keywords: "re roof retile new roof strip tiles membrane battens", outdoor: true,
     description: "Strip the covering, new membrane and battens, re-tile with new or matching tiles.",
-    fields: [m2("area", "Roof area", 40), pick("type", "Covering", [["CONCRETE", "Concrete interlocking tiles"], ["SLATE", "Natural slate"], ["PLAIN", "Clay plain tiles"]]), m("ridge", "Ridge length", 6, 50), cnt("skips", "Skips", 2, 10)],
+    fields: [m2("area", "Roof area", 40, 2000, "One slope only? Enter just that slope's area"), pick("type", "Covering", [["CONCRETE", "Concrete interlocking tiles"], ["SLATE", "Natural slate"], ["PLAIN", "Clay plain tiles"]]),
+      pick("battens", "Felt & battens", [["RENEW", "New membrane & battens"], ["KEEP", "Keep the existing felt & battens – tiles only"]]),
+      pick("ridgeWork", "Ridge", [["RENEW", "New ridge tiles"], ["REBED", "Re-bed the existing ridge"], ["KEEP", "Leave the ridge"]]), m("ridge", "Ridge length", 6, 50),
+      { ...pick("insulation", "Insulation at the rafters", [["NONE", "None"], ["BETWEEN", "100 mm PIR between the rafters"], ["OVER", "Warm roof: 120 mm PIR over the rafters + counter-battens"]]), when: [{ key: "battens", is: "RENEW" }] },
+      m("rafters", "Rafters to sister / replace", 0, 200, "Total length, e.g. 3 rafters × 4 m = 12 m"), cnt("skips", "Skips", 2, 10)],
     build(ctx, v) {
-      const a = qty2(n(v, "area")), t = s(v, "type"), S = "Roof tiling";
+      const a = qty2(n(v, "area")), t = s(v, "type"), S = "Roof tiling", keep = s(v, "battens") === "KEEP", rw = s(v, "ridgeWork") || "RENEW", ins = keep ? "NONE" : s(v, "insulation") || "NONE";
       const [key, per, lab] = t === "SLATE" ? ["slate_natural", 20, "roof_tiling_slate"] : t === "PLAIN" ? ["tile_clay_plain", 60, "roof_tiling_clay"] : ["tile_concrete", 10, "roof_tiling_concrete"];
       ctx.labour("Roof strip-out", "roof_strip", a, `${fmt(a)} m²`);
-      ctx.material(S, key, ceil(a * per * 1.05), `${fmt(a)} m² × ${per} a m² + 5% breakages`); ctx.material(S, "breather_membrane", ceil(a * 1.15), `${fmt(a)} m² + laps`); ctx.material(S, "batten_25x50", ceil(a * (t === "PLAIN" ? 10 : t === "SLATE" ? 5 : 3.2)), `${fmt(a)} m² × batten gauge`);
-      ctx.material(S, "slate_nails", ceil(a), `${fmt(a)} m²`); const r = n(v, "ridge"); if (r) ctx.material(S, "ridge_tile", ceil(r / 0.45), `${fmt(r)} m ÷ 0.45 m`);
-      ctx.labour(S, lab, a, `${fmt(a)} m²`); skipLine(ctx, "Waste", n(v, "skips"));
+      ctx.material(S, key, ceil(a * per * 1.05), `${fmt(a)} m² × ${per} a m² + 5% breakages`);
+      if (!keep) { ctx.material(S, "breather_membrane", ceil(a * 1.15), `${fmt(a)} m² + laps`); ctx.material(S, "batten_25x50", ceil(a * (t === "PLAIN" ? 10 : t === "SLATE" ? 5 : 3.2)), `${fmt(a)} m² × batten gauge`); }
+      ctx.material(S, "slate_nails", ceil(a), `${fmt(a)} m²`); const r = n(v, "ridge");
+      if (r && rw === "RENEW") ctx.material(S, "ridge_tile", ceil(r / 0.45), `${fmt(r)} m ÷ 0.45 m`);
+      if (r && rw === "REBED") ctx.labour(S, "ridge_rebed", r, `${fmt(r)} m – existing ridge re-bedded`);
+      const raft = n(v, "rafters");
+      if (raft) { ctx.material(S, "timber_47x150", qty2(raft * 1.1), `${fmt(raft)} m + 10%`, "Rafter repairs – C24 47 × 150"); ctx.labour(S, "rafter_repair", raft, `${fmt(raft)} m`); }
+      if (ins === "BETWEEN") { ctx.material(S, "pir_100", ceil(a * 1.05 / 2.88), `${fmt(a)} m² + 5% ÷ 2.88 m²`, "PIR 100 mm – between the rafters"); ctx.labour(S, "insulation_fit", a, `${fmt(a)} m² between rafters`); }
+      if (ins === "OVER") {
+        ctx.material(S, "pir_120", ceil(a * 1.05 / 2.88), `${fmt(a)} m² + 5% ÷ 2.88 m²`, "PIR 120 mm – over the rafters (warm roof)"); ctx.material(S, "insulation_fixings", ceil(a / 30), `${fmt(a)} m² ÷ 30 m² a box`);
+        ctx.material(S, "batten_25x50", ceil(a * 2.2), `${fmt(a)} m² × 2.2 m counter-battens`, "Counter-battens 25 × 50 over the insulation"); ctx.labour(S, "insulation_fit", a, `${fmt(a)} m² over rafters`);
+      }
+      if (keep) ctx.labour(S, lab, qty2(a * 0.8), `${fmt(a)} m² × 80% – tiles only, the existing felt & battens kept`, `${ctx.rates.labour[lab].name.replace(/^Felt, batten & /, "")} – onto the existing battens`);
+      else ctx.labour(S, lab, a, `${fmt(a)} m²`);
+      if (keep) ctx.assume("Tiles only: the existing felt and battens are re-used as they are; if they are found rotten or torn, renewing them is an extra.");
+      skipLine(ctx, "Waste", n(v, "skips"));
     } },
   { id: "flat_roof", label: "Re-cover a flat roof", group: "Roof", keywords: "flat roof felt epdm rubber grp fibreglass garage roof leak", outdoor: true,
     description: "Strip the old covering, new deck if needed, felt / EPDM / GRP with trims.",

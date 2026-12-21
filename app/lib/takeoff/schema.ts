@@ -235,11 +235,12 @@ export const quoteModeOptions = [
   ["ROOMS", "Room by room", "Add each room or hallway and its works one by one – refurbishments and single trades"],
   ["PROJECT", "A project", "Garage conversion, garden room, summer house, garden, render, roof, loft or extension"],
   ["TRADE", "One trade", "Electrician, plumber, painter, carpenter, flooring… only that trade's services"],
+  ["SMALL", "Small or custom job", "A repair, a few jobs from the library, or anything priced by hand – no rooms or house needed"],
 ] as const;
 export type QuoteMode = (typeof quoteModeOptions)[number][0];
 
 export const takeoffInputSchema = z.object({
-  mode: z.enum(["WHOLE_HOME", "ROOMS", "PROJECT", "TRADE"]).default("ROOMS"),
+  mode: z.enum(["WHOLE_HOME", "ROOMS", "PROJECT", "TRADE", "SMALL"]).default("ROOMS"),
   property: propertySchema,
   rooms: z.array(roomSchema).max(40).default([]),
   /** Whole-house projects keyed by package id (loft, extension, roofing). */

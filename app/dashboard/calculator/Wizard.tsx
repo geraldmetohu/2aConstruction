@@ -73,17 +73,18 @@ export function ClientCard({ client, input, onClient, onPostcode, onPhone, onEma
 
 /* ---------------------------------------------------------------- Quote type */
 
-const modeIcons: Record<QuoteMode, typeof House> = { WHOLE_HOME: House, ROOMS: LayoutList, PROJECT: Building2, TRADE: Wrench };
+const modeIcons: Record<QuoteMode, typeof House> = { WHOLE_HOME: House, ROOMS: LayoutList, PROJECT: Building2, TRADE: Wrench, SMALL: Hammer };
 
-export function ModePicker({ mode, onChange }: { mode: QuoteMode; onChange: (m: QuoteMode) => void }) {
+export function ModePicker({ mode, onChange, first = false }: { mode: QuoteMode | null; onChange: (m: QuoteMode) => void; first?: boolean }) {
   return (
-    <section className="space-y-3 rounded-xl border bg-white p-4">
-      <h2 className="flex items-center gap-2 font-bold text-[#0d3b72]"><span aria-hidden className="h-5 w-1.5 rounded-full bg-amber-500" />How do you want to quote?</h2>
-      <div className="grid gap-2 sm:grid-cols-2">
+    <section className={`space-y-3 rounded-xl border bg-white p-4 ${first ? "border-2 border-amber-400" : ""}`}>
+      <h2 className={`flex items-center gap-2 font-bold text-[#0d3b72] ${first ? "text-lg font-black" : ""}`}><span aria-hidden className="h-5 w-1.5 rounded-full bg-amber-500" />{first ? "What type of quote?" : "Type of quote"}</h2>
+      {first && <p className="-mt-1 text-xs text-neutral-600">Pick one to start – only the steps for that type are shown. You can still add rooms, a project or extra jobs later.</p>}
+      <div className={`grid gap-2 ${first ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3"}`}>
         {quoteModeOptions.map(([k, name, hint]) => {
           const Icon = modeIcons[k]; const on = mode === k;
           return (
-            <button key={k} onClick={() => onChange(k)} className={`flex gap-3 rounded-xl border p-3 text-left ${on ? "border-amber-500 bg-amber-50 ring-2 ring-amber-200" : "hover:border-neutral-400"}`}>
+            <button key={k} onClick={() => onChange(k)} className={`flex gap-3 rounded-xl border text-left ${first ? "p-4" : "p-3"} ${on ? "border-amber-500 bg-amber-50 ring-2 ring-amber-200" : "hover:border-neutral-400"}`}>
               <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${on ? "text-amber-600" : "text-neutral-500"}`} />
               <span><span className="block text-sm font-bold">{name}</span><span className="mt-0.5 block text-[11px] text-neutral-500">{hint}</span></span>
             </button>

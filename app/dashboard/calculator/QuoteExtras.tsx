@@ -18,7 +18,7 @@ const blankWording: TakeoffInput["wording"] = { intro: "", rows: {}, lines: {}, 
 export const roomGroupTrades: Record<string, Trade[]> = {
   "Strip out": ["LABOURER", "GENERAL_BUILDER"], Plastering: ["PLASTERER", "DRYLINER"], Painting: ["DECORATOR"], "Floor & joinery": ["CARPENTER", "TILER"],
   "Electrics & heating": ["ELECTRICIAN", "PLUMBER"], "Doors & windows": ["CARPENTER"], Kitchen: ["KITCHEN_FITTER", "PLUMBER", "ELECTRICIAN", "TILER"],
-  Bathroom: ["PLUMBER", "TILER", "ELECTRICIAN"], Plumbing: ["PLUMBER"],
+  Bathroom: ["PLUMBER", "TILER", "ELECTRICIAN"], "Bathroom – take out": ["PLUMBER", "TILER", "LABOURER", "GENERAL_BUILDER"], "Bathroom – put in": ["PLUMBER", "TILER", "ELECTRICIAN", "PLASTERER", "DECORATOR"], "Kitchen – take out": ["KITCHEN_FITTER", "LABOURER", "GENERAL_BUILDER"], "Kitchen – put in": ["KITCHEN_FITTER", "PLUMBER", "TILER", "DECORATOR"], Plumbing: ["PLUMBER"],
   // Project sections that belong to one family of trades (sizes and structure always stay visible).
   Electrics: ["ELECTRICIAN"], "Render system": ["RENDERER"], Preparation: ["RENDERER", "LABOURER", "GENERAL_BUILDER"], Finish: ["RENDERER", "DECORATOR"],
   "Clearance & trees": ["LANDSCAPER", "LABOURER"], Lawn: ["LANDSCAPER"], "Patio & paths": ["LANDSCAPER", "GROUNDWORKER"], Driveway: ["GROUNDWORKER", "LANDSCAPER"],

@@ -29,6 +29,7 @@ import { saveTakeoffQuote, sendTakeoffQuote, setQuoteSignerAction } from "./acti
 import { BEFORE_SIGNING, CLIENT_DOCS } from "@/app/lib/takeoff/doc-kinds";
 import { linkVisitQuoteAction } from "../site-visits/actions";
 import { JobLibrary } from "./JobLibrary";
+import { DescribeJob, FindAnything, StartGuide } from "./QuoteHelpers";
 import { CustomWork, fieldsForTrades, LoftRooms, TradeFilter, WordingEditor } from "./QuoteExtras";
 import { ClientCard, missingClientDetails, ModePicker, packageTrades, ProjectPicker, QuickStart, ReviewCard, ScaffoldCard, TradePicker, WholeHome } from "./Wizard";
 
@@ -98,6 +99,8 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
   const [input, setInput] = useState<TakeoffInput>(() => saved?.input ?? prefill?.input ?? fresh());
   const [client, setClient] = useState<Client>(saved?.client ?? prefill?.client ?? { name: "", email: "", address: "" });
   const [step, setStep] = useState<Step>(saved ? "review" : "start");
+  // A new, empty quote starts with the "What type of quote?" choice; nothing else is shown until one is picked.
+  const [typeChosen, setTypeChosen] = useState<boolean>(() => !!saved || !!prefill);
   // Phones: keep the current step visible in the swipeable step strip.
   const stepStrip = useRef<HTMLElement>(null);
   useEffect(() => { const el = stepStrip.current?.querySelector<HTMLElement>('[aria-current="step"]'); if (el && stepStrip.current && getComputedStyle(stepStrip.current).display !== "none") el.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }, [step]);
@@ -123,6 +126,8 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
       const p = takeoffInputSchema.safeParse(s?.input);
       if (p.success) setInput(p.data);
       if (s?.client) setClient(c => ({ ...c, ...s.client }));
+      // A draft with something in it carries on where it was; an empty one starts with the type choice.
+      if (p.success && (p.data.rooms.length || p.data.smallJobs.length || p.data.customItems.length || Object.values(p.data.packages).some(x => x?.enabled) || s?.client?.name)) setTypeChosen(true);
     } catch { /* optional */ }
   }, [saved, prefill]);
   useEffect(() => { if (!saved && !prefill) try { localStorage.setItem(STORAGE, JSON.stringify({ input, client })); } catch { /* ignore */ } }, [input, client, saved, prefill]);
@@ -230,16 +235,33 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
     floors: ["Floors", <LayoutList key="f" className="h-4 w-4" />, "What's included, rooms per floor"],
     rooms: [`Rooms (${input.rooms.length})`, <LayoutList key="r" className="h-4 w-4" />, mode === "TRADE" ? "Rooms / areas for this trade" : "Sizes and work in each room"],
     projects: [mode === "TRADE" ? "Services" : "Projects", <HardHat key="p" className="h-4 w-4" />, mode === "PROJECT" ? "The project's specification" : mode === "TRADE" ? "Projects this trade can do" : "Loft, extension, conversion, roof, render, garden…"],
-    extras: [`Small jobs & custom (${input.smallJobs.length + input.customItems.length})`, <Wrench key="e" className="h-4 w-4" />, "Any job from the library by its sizes, or priced by hand"],
-    site: ["Site & scaffold", <Settings2 key="si" className="h-4 w-4" />, "Scaffold, site costs, terms, margins"],
+    extras: [mode === "SMALL" ? `Jobs (${input.smallJobs.length + input.customItems.length})` : `Small jobs & custom (${input.smallJobs.length + input.customItems.length})`, <Wrench key="e" className="h-4 w-4" />, mode === "SMALL" ? "Pick jobs from the library by their sizes, or price anything by hand" : "Optional – extra jobs from the library, or priced by hand"],
+    site: ["Site & margins", <Settings2 key="si" className="h-4 w-4" />, "Optional – scaffold, site costs, terms, margins (set up for you)"],
     review: ["Review", <Eye key="rv" className="h-4 w-4" />, "Check items, confirm, save draft"],
     wording: ["Quote layout", <PenLine key="w" className="h-4 w-4" />, "Simple / normal / itemised"],
   };
-  const order: Step[] = mode === "WHOLE_HOME" ? ["start", "house", "floors", "rooms", "projects", "extras", "site", "review", "wording"]
+  // Only the steps for this type of quote, plus any part that already has something in it (a room added to a project quote…).
+  const hasRooms = input.rooms.length > 0, hasProjects = workPackages.some(p => input.packages[p.id]?.enabled);
+  const needsHouse = workPackages.some(p => input.packages[p.id]?.enabled && (p.usesProperty || ["loft", "roofing", "extension", "external", "windows", "exteriorPainting"].includes(p.id)));
+  const base: Step[] = !typeChosen ? ["start"]
+    : mode === "WHOLE_HOME" ? ["start", "house", "floors", "rooms", "projects", "extras", "site", "review", "wording"]
     : mode === "PROJECT" ? ["start", "projects", "house", "extras", "site", "review", "wording"]
     : mode === "TRADE" ? ["start", "rooms", "projects", "extras", "site", "review", "wording"]
-    : ["start", "house", "rooms", "projects", "extras", "site", "review", "wording"];
+    : mode === "SMALL" ? ["start", "extras", "site", "review", "wording"]
+    : ["start", "rooms", "extras", "site", "review", "wording"];
+  const CANON: Step[] = ["start", "house", "floors", "rooms", "projects", "extras", "site", "review", "wording"];
+  const wanted = new Set<Step>([...base, ...(typeChosen && hasRooms ? ["rooms" as Step] : []), ...(typeChosen && hasProjects ? ["projects" as Step] : []),
+    ...(typeChosen && (input.smallJobs.length + input.customItems.length > 0) ? ["extras" as Step] : []), ...(typeChosen && needsHouse ? ["house" as Step] : [])]);
+  if (mode === "PROJECT" && !needsHouse && !input.property.notes) wanted.delete("house");
+  const order: Step[] = CANON.filter(k => wanted.has(k));
   const steps: [Step, string, ReactNode, string][] = order.map((k, i) => [k, `${i + 1}. ${allSteps[k][0]}`, allSteps[k][1], allSteps[k][2]]);
+  // A ✓ on each step once it has something in it, so it's clear what's left.
+  const stepDone: Partial<Record<Step, boolean>> = {
+    start: !missing.length && !!client.name.trim(), house: !!input.property.postcode?.trim(), floors: input.rooms.length > 0,
+    rooms: input.rooms.length > 0, projects: workPackages.some(p => input.packages[p.id]?.enabled),
+    extras: input.smallJobs.length + input.customItems.length > 0, review: !!saved && !dirty,
+  };
+  const addLibraryJob = (job: string) => { update(i => ({ ...i, smallJobs: [...i.smallJobs, { id: `j${Date.now().toString(36)}`, job, area: "Small works", values: {} }] })); setStep("extras"); };
   const next = (from: Step) => { const k = order[order.indexOf(from) + 1]; return k ? <NextStep onClick={() => setStep(k)} label={`Next: ${allSteps[k][0].replace(/ \(\d+\)$/, "").toLowerCase()}`} /> : null; };
   const shownPackages = workPackages.filter(p => mode === "PROJECT" ? input.packages[p.id]?.enabled
     : mode === "TRADE" ? (input.packages[p.id]?.enabled || !input.trades.length || (packageTrades[p.id] ?? []).some(t => input.trades.includes(t))) : true);
@@ -298,7 +320,7 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
           )}
           {saved && <a href={`/dashboard/jobs/${saved.id}?tab=documents`} className={`${btn} border`} title="Plans, drawings and files – yours and the client's"><FolderOpen className="h-4 w-4" />Plans &amp; files</a>}
           {saved && <a href={`/dashboard/calculator/pdf?quote=${saved.id}`} target="_blank" rel="noopener noreferrer" className={`${btn} border`} title={dirty ? "PDF of the last saved version" : ""}><FileText className="h-4 w-4" />PDF</a>}
-          <button onClick={() => { if (!dirty || confirm("Start a new quote? Unsaved changes will be lost.")) { try { localStorage.removeItem(STORAGE); } catch { /* */ } router.push("/dashboard/calculator"); if (!saved) { setInput(fresh()); setClient({ name: "", email: "", address: "" }); setDirty(false); } } }} className={`${btn} border`}><RotateCcw className="h-4 w-4" />New</button>
+          <button onClick={() => { if (!dirty || confirm("Start a new quote? Unsaved changes will be lost.")) { try { localStorage.removeItem(STORAGE); } catch { /* */ } router.push("/dashboard/calculator"); if (!saved) { setInput(fresh()); setClient({ name: "", email: "", address: "" }); setDirty(false); setTypeChosen(false); setStep("start"); } } }} className={`${btn} border`}><RotateCcw className="h-4 w-4" />New</button>
         </div>
         {flash && <p className={`w-full rounded-lg px-3 py-2 text-sm ${flash.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800"}`}>{flash.text}</p>}
         {prefill && !saved && <p className="w-full rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Filled in from site visit <a href={`/dashboard/site-visits/${prefill.visitId}`} className="font-semibold underline">{prefill.reference}</a>: house, rooms, room works, projects, site set-up, and the finishes in each room&apos;s notes. Check the structure, steels, materials and measurements in each step before you send it.
@@ -312,29 +334,36 @@ export function TakeoffCalculator({ rates: todayRates, prices: todayPrices, lock
       <div className="grid gap-6 xl:grid-cols-12">
         {/* ---------- Steps ---------- */}
         <div className="min-w-0 space-y-4 xl:col-span-5 print:hidden">
+          {typeChosen && <FindAnything steps={steps.map(([k, name]) => [k, name] as [string, string])} onGo={k => setStep(k as Step)} onAddJob={addLibraryJob} />}
           {/* Phones: a swipeable strip of steps. Tablets and up: the step cards. */}
           <nav ref={stepStrip} aria-label="Steps" className="flex snap-x gap-2 overflow-x-auto pb-1 [scrollbar-width:none] sm:hidden">
             {steps.map(([k, name, icon]) => (
-              <button key={k} onClick={() => setStep(k)} aria-current={step === k ? "step" : undefined} className={`flex shrink-0 snap-start items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-bold ${step === k ? "border-amber-500 bg-amber-500 text-neutral-950" : "bg-white"}`}>{icon}{name}</button>
+              <button key={k} onClick={() => setStep(k)} aria-current={step === k ? "step" : undefined} className={`flex shrink-0 snap-start items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-bold ${step === k ? "border-amber-500 bg-amber-500 text-neutral-950" : "bg-white"}`}>{icon}{name}{stepDone[k] && <span aria-label="done" className="text-emerald-600">✓</span>}</button>
             ))}
           </nav>
           <nav className="hidden gap-2 sm:grid sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
             {steps.map(([k, name, icon, hint]) => (
               <button key={k} onClick={() => setStep(k)} className={`rounded-xl border p-3 text-left ${step === k ? "border-amber-500 bg-amber-50" : "bg-white hover:border-neutral-400"}`}>
-                <span className="flex items-center gap-2 text-sm font-bold">{icon}{name}</span><span className="mt-0.5 block text-[11px] text-neutral-500">{hint}</span>
+                <span className="flex items-center gap-2 text-sm font-bold">{icon}{name}{stepDone[k] && <span aria-label="done" className="ml-auto text-emerald-600">✓</span>}</span><span className="mt-0.5 block text-[11px] text-neutral-500">{hint}</span>
               </button>
             ))}
           </nav>
 
-          {step === "start" && <>
-            {!saved && <QuickStart input={input} onApply={(nextInput, go) => { update(() => nextInput); setStep(go); }} />}
-            <ModePicker mode={mode} onChange={m => update(i => ({ ...i, mode: m, ...(m !== "TRADE" && i.mode === "TRADE" ? { trades: [] } : {}) }))} />
+          {step === "start" && !typeChosen && <>
+            <ModePicker first mode={null} onChange={m => { update(i => ({ ...i, mode: m, ...(m !== "TRADE" && i.mode === "TRADE" ? { trades: [] } : {}) })); setTypeChosen(true); }} />
+          </>}
+          {step === "start" && typeChosen && <>
+            {!saved && <StartGuide done={{ client: !missing.length && !!client.name.trim(), work: hasRooms || hasProjects || input.smallJobs.length + input.customItems.length > 0, sizes: hasRooms || workPackages.some(p => input.packages[p.id]?.enabled && Object.keys(input.packages[p.id]?.values ?? {}).length > 0) || input.smallJobs.length + input.customItems.length > 0, saved: !!saved }} />}
             <ClientCard client={client} input={input} onClient={c => { setClient(c); setDirty(true); }}
               onPostcode={postcode => setProp({ postcode })} onPhone={clientPhone => setTerms({ clientPhone })}
               onEmail={v => { const prev = clientFormats[v.trim().toLowerCase()]; if (prev && !formatTouched) update(i => ({ ...i, terms: { ...i.terms, format: prev.format as TakeoffInput["terms"]["format"], groupBy: prev.groupBy as TakeoffInput["terms"]["groupBy"] } })); }}
               quotedBefore={clientFormats[client.email.trim().toLowerCase()] && !saved ? `Quoted before – using their last layout (${clientFormats[client.email.trim().toLowerCase()].format.toLowerCase()}).` : undefined} />
+            {!saved && <DescribeJob input={input} onApply={(nextInput, go) => { update(() => ({ ...nextInput, mode: input.mode })); setStep(go); }} />}
+            {!saved && mode !== "SMALL" && mode !== "TRADE" && <QuickStart input={input} onApply={(nextInput, go) => { update(() => nextInput); setStep(go); }} />}
             {mode === "PROJECT" && <ProjectPicker input={input} onPick={pickProject} />}
             {mode === "TRADE" && <TradePicker value={input.trades} rates={rates} onChange={trades => update(i => ({ ...i, trades }))} />}
+            <AddToQuote mode={mode} onGo={k => setStep(k)} />
+            <ModePicker mode={mode} onChange={m => update(i => ({ ...i, mode: m, ...(m !== "TRADE" && i.mode === "TRADE" ? { trades: [] } : {}) }))} />
             {missing.length > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Needed before saving: {missing.join(", ")}.</p>}
             {next("start")}
           </>}
@@ -706,7 +735,7 @@ function RoomCard({ room, index, count, onChange, onRemove, onDuplicate, onMove,
           <PackageFields pkg={(() => {
             const jobs = roomJobs(room.works);
             const groups = jobs && new Set(ROOM_JOBS.filter(j => jobs.includes(j.id)).flatMap(j => j.groups));
-            const fields = (trades.length ? fieldsForTrades(roomSpec.fields, trades) : roomSpec.fields).filter(f => !groups || groups.has(f.group ?? ""));
+            const fields = (trades.length ? fieldsForTrades(roomSpec.fields, trades) : roomSpec.fields).filter(f => !groups || groups.has(f.group ?? "") || f.group === "Conversion");
             return { ...roomSpec, fields };
           })()} values={{ ...roomTypeDefaults(room.type), ...room.works }} context={{ roomType: room.type }} onChange={works => onChange({ works: { ...room.works, ...works } })} inputClass={field} showClientChoice />
         </div>
@@ -1077,4 +1106,17 @@ function Stat({ label: l, value, sub }: { label: string; value: string; sub?: st
 }
 function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   return <><dt className={strong ? "border-t pt-1 font-bold" : "text-neutral-700"}>{k}</dt><dd className={`text-right ${strong ? "border-t pt-1 font-bold" : ""}`}>{v}</dd></>;
+}
+
+
+/** Bring another part into this quote at any time (its step then appears in the list). */
+function AddToQuote({ mode, onGo }: { mode: string; onGo: (s: Step) => void }) {
+  const items: [Step, string][] = ([["rooms", "Rooms"], ["projects", "A project (loft, extension, roof…)"], ["extras", "Jobs from the library or priced by hand"], ["house", "House details"]] as [Step, string][])
+    .filter(([k]) => !(mode === "SMALL" && k === "extras") && !(mode === "ROOMS" && k === "rooms") && !(mode === "PROJECT" && k === "projects"));
+  return (
+    <section className="rounded-xl border border-dashed bg-white p-3">
+      <p className="text-xs font-semibold text-neutral-600">Add to this quote (optional)</p>
+      <div className="mt-2 flex flex-wrap gap-2">{items.map(([k, label]) => <button key={k} onClick={() => onGo(k)} className="rounded-full border px-3 py-1.5 text-xs font-semibold hover:border-amber-500 hover:bg-amber-50">+ {label}</button>)}</div>
+    </section>
+  );
 }

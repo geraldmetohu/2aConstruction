@@ -1,7 +1,8 @@
 import type { Ctx } from "../engine";
 import type { Values, WorkPackage } from "../package";
 import type { RoomInput } from "../schema";
-import { roomValues } from "./rooms";
+import { bathRemovesNothing, changesRoom, roomValues } from "./rooms";
+import { kitchenRemovesNothing } from "./kitchen";
 import { newConsumerUnit } from "./common";
 
 const fmt1 = (n: number) => String(Math.round(n * 10) / 10);
@@ -38,7 +39,8 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   const internalBC = !!internal && (internal.values.stairs === "REPLACE" || internal.values.stairs === "REPLACE_WINDER");
   const structuralPkg = !!loft || !!(ext && ext.values.knockThrough === true) || demoStructural || !!basement;
   // A structural small job (an opening, a chimney breast) needs the engineer, but is sized by its days, not as a project.
-  const structural = structuralPkg || !!small?.structural;
+  const roomSteel = rooms.some(r => ["STEEL", "LINTEL"].includes(String(roomValues(r).openUp)));
+  const structural = structuralPkg || !!small?.structural || roomSteel;
   const roofOpen = (loft && loft.values.demolition === true) || (anyRoof && anyRoof.values.strip === true);
   // Weeks on site: the whole programme (work + extra time at the end) on a 5 or 6 day week.
   const weeks = Math.max(1, Math.ceil((plan?.planDays ?? workDays) / (plan?.daysPerWeek ?? 5)));
@@ -58,7 +60,7 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
   const bigProject = structuralPkg || !!anyRoof || !!has("conversion") || !!has("outbuilding") || !!has("extension") || insideDemo0;
   const size: "SMALL" | "MEDIUM" | "PROJECT" = bigProject || workDays > 10 ? "PROJECT" : workDays > 3 ? "MEDIUM" : "SMALL";
   // Dusty work: strip-out, plastering, ceilings, tiles off, chasing for cables, refits, anything structural.
-  const dustyRoom = (r: RoomInput) => { const v = roomValues(r); return v.strip !== "NONE" || (v.walls ?? "NONE") !== "NONE" || (v.ceiling ?? "NONE") !== "NONE" || v.kitchenRefit === true || v.bathroomRefit === true || (v.electrics ?? "NONE") !== "NONE" || Number(v.oldTiles) > 0; };
+  const dustyRoom = (r: RoomInput) => { const v = roomValues(r); return v.strip !== "NONE" || (v.walls ?? "NONE") !== "NONE" || (v.ceiling ?? "NONE") !== "NONE" || (v.kitchenRefit === true && !kitchenRemovesNothing(v)) || (v.bathroomRefit === true && !bathRemovesNothing(v)) || (v.electrics ?? "NONE") !== "NONE" || Number(v.oldTiles) > 0 || changesRoom(v); };
   const dustyRooms = rooms.filter(dustyRoom).length;
   const dusty = dustyRooms > 0 || insideDemo0 || structural || !!internal || !!has("conversion") || !!has("damp") || !!small?.dusty;
   const roomCount = Math.max(1, rooms.length || (internal ? 2 : small ? Math.min(small.count, 4) : 1));
@@ -73,9 +75,11 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     const p = ctx.input.property;
     const walls = has("external");
     // Elevations: chosen, else from the projects (roof / walls = front & rear, loft & extension = rear).
-    const auto: string[] = roof || (walls && walls.values.storeys !== "ONE") ? ["FRONT", "REAR"] : ["REAR"];
-    if ((roof || walls) && p.houseType === "DETACHED") auto.push("LEFT", "RIGHT");
-    else if ((roof || walls) && p.houseType === "SEMI_OR_END") auto.push("LEFT");
+    // One slope of a gable / hipped roof only (and no wall work): just that elevation.
+    const oneSlope = roof && !walls && ["GABLE", "HIP"].includes(String(roof.values.shape)) && ["FRONT", "REAR"].includes(String(roof.values.slopes)) ? String(roof.values.slopes) : "";
+    const auto: string[] = oneSlope ? [oneSlope] : roof || (walls && walls.values.storeys !== "ONE") ? ["FRONT", "REAR"] : ["REAR"];
+    if (!oneSlope && (roof || walls) && p.houseType === "DETACHED") auto.push("LEFT", "RIGHT");
+    else if (!oneSlope && (roof || walls) && p.houseType === "SEMI_OR_END") auto.push("LEFT");
     // Loft: a hip-to-gable needs the side (gable) elevation; re-tiling the front slope needs the front.
     const addShell = (e: string, front = false) => { if (!auto.includes(e)) { if (front) auto.unshift(e); else auto.push(e); } };
     if (loft && loft.values.loftType === "HIP_TO_GABLE") { addShell("LEFT"); if (Number(loft.values.gables) > 1) addShell("RIGHT"); }
@@ -102,7 +106,7 @@ export function buildPrelims(ctx: Ctx, workDays: number, active: { pkg: WorkPack
     }
   }
   // Rooms that make waste: strip out, kitchen/bathroom refits, new ceilings. Roughly one skip per two such rooms.
-  const wasteRooms = rooms.filter(r => { const v = roomValues(r); return v.strip !== "NONE" || v.kitchenRefit === true || v.bathroomRefit === true || v.ceiling === "REPLACE"; }).length;
+  const wasteRooms = rooms.filter(r => { const v = roomValues(r); return v.strip !== "NONE" || (v.kitchenRefit === true && !kitchenRemovesNothing(v)) || (v.bathroomRefit === true && !bathRemovesNothing(v)) || v.ceiling === "REPLACE" || changesRoom(v); }).length;
   const roomSkips = Math.ceil(wasteRooms / 2);
   const parts = [...active.filter(a => a.pkg.skips).map(a => `${a.pkg.short} ${a.pkg.skips!(a.values)}`), ...(roomSkips ? [`${wasteRooms} rooms with waste ÷ 2 = ${roomSkips}`] : [])];
   const skips = pr.autoSkips ? active.reduce((s, a) => s + (a.pkg.skips?.(a.values) ?? 0), 0) + roomSkips : first ? pr.skips : 0;

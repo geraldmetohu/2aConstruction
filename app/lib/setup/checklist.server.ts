@@ -27,11 +27,15 @@ export async function setupChecklist(): Promise<{ steps: SetupStep[]; done: numb
     count(db, `SELECT count(*)::int AS n FROM "TakeoffWorker" WHERE "active"`), count(db, `SELECT count(*)::int AS n FROM "TakeoffWorker" WHERE "active" AND "tokenHash" IS NOT NULL`),
     jobsReady(db).catch(() => false), tasksReady(db), portalReady(db).catch(() => false), materialsReady(db), priceRunsReady(db).catch(() => false), siteAppReady(db),
   ]);
+  // The newest updates: budget estimates (17 Dec), trade accounts (13 Dec) and team updates (20 Dec).
+  const latest = await count(db, `SELECT ((SELECT count(*) FROM information_schema.tables WHERE table_name = 'TakeoffEstimate')
+    + (SELECT count(*) FROM information_schema.columns WHERE table_name = 'TakeoffWorker' AND column_name = 'accountId')
+    + (SELECT count(*) FROM information_schema.columns WHERE table_name = 'TakeoffJobAssignment' AND column_name IN ('notifiedPlan', 'notifiedDay')))::int AS n`) === 4;
   const has = (...v: (string | undefined)[]) => v.every(x => !!x && x.trim().length > 0);
   const signed = (c?.signatories ?? []).filter(s => s.signatureUrl).length;
   const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map(x => x.trim()).filter(Boolean).length;
   const steps: SetupStep[] = [
-    { key: "db", group: "Running it", title: "Database up to date", why: "Every feature needs its tables. Run npx prisma migrate deploy after each update.", href: "/dashboard/setup", done: ready && jobs && tasks && portal && mats && runs && site,
+    { key: "db", group: "Running it", title: "Database up to date", why: "Every feature needs its tables. Run npx prisma migrate deploy after each update.", href: "/dashboard/setup", done: ready && jobs && tasks && portal && mats && runs && site && latest, detail: latest ? undefined : "The latest update isn't in the database yet – run npx prisma migrate deploy",
       detail: [!ready && "quotes", !jobs && "jobs", !portal && "client portal", !mats && "materials", !(tasks && runs) && "work plan & price runs", !site && "site app (20261207120000_site_app)"].filter(Boolean).join(", ") || undefined },
     { key: "company", group: "Company", title: "Company name, address, phone and email", why: "Printed on every quote, contract and invoice.", href: "/dashboard/company", done: !!c && has(c.name, c.address, c.phone, c.email) },
     { key: "logo", group: "Company", title: "Your logo", why: "Shown on quotes, invoices and purchase orders.", href: "/dashboard/company", done: !!c && has(c.logoUrl) },

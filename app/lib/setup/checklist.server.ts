@@ -35,8 +35,8 @@ export async function setupChecklist(): Promise<{ steps: SetupStep[]; done: numb
   const signed = (c?.signatories ?? []).filter(s => s.signatureUrl).length;
   const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map(x => x.trim()).filter(Boolean).length;
   const steps: SetupStep[] = [
-    { key: "db", group: "Running it", title: "Database up to date", why: "Every feature needs its tables. Run npx prisma migrate deploy after each update.", href: "/dashboard/setup", done: ready && jobs && tasks && portal && mats && runs && site && latest, detail: latest ? undefined : "The latest update isn't in the database yet – run npx prisma migrate deploy",
-      detail: [!ready && "quotes", !jobs && "jobs", !portal && "client portal", !mats && "materials", !(tasks && runs) && "work plan & price runs", !site && "site app (20261207120000_site_app)"].filter(Boolean).join(", ") || undefined },
+    { key: "db", group: "Running it", title: "Database up to date", why: "Every feature needs its tables. Run npx prisma migrate deploy after each update.", href: "/dashboard/setup", done: ready && jobs && tasks && portal && mats && runs && site && latest,
+      detail: [!ready && "quotes", !jobs && "jobs", !portal && "client portal", !mats && "materials", !(tasks && runs) && "work plan & price runs", !site && "site app (20261207120000_site_app)", !latest && "the latest update (estimates, trade accounts, team updates) – run npx prisma migrate deploy"].filter(Boolean).join(", ") || undefined },
     { key: "company", group: "Company", title: "Company name, address, phone and email", why: "Printed on every quote, contract and invoice.", href: "/dashboard/company", done: !!c && has(c.name, c.address, c.phone, c.email) },
     { key: "logo", group: "Company", title: "Your logo", why: "Shown on quotes, invoices and purchase orders.", href: "/dashboard/company", done: !!c && has(c.logoUrl) },
     { key: "bank", group: "Company", title: "Bank details for invoices", why: "So clients can pay each stage. Stored encrypted.", href: "/dashboard/company", done: !!c && has(c.accountName, c.sortCode, c.accountNumber) },

@@ -1,5 +1,6 @@
 "use server";
 import { getAuthSession } from "@/app/lib/auth/session.server";
+import { requireCatalogueAdmin } from "@/app/lib/catalogue/access";
 import { redirect } from "next/navigation";
 import { revalidateTag } from "next/cache";
 import { STOREFRONT_TAG } from "./lib/storefront-query";
@@ -27,11 +28,16 @@ type ClientPhaseInput = {
   images: string[];
 };
 
+/** The office only: the admins in the hosting settings and anyone made an admin on the Accounts page. */
+async function officeAdmin(): Promise<boolean> {
+  try { await requireCatalogueAdmin(); return true; } catch { return false; }
+}
+
 export async function CreateProject(prevState: unknown,formData: FormData) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (  !user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
 
@@ -64,7 +70,7 @@ export async function EditProject(prevState: any,formData: FormData ) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (!user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
     const submission = parseWithZod(formData, {
@@ -102,7 +108,7 @@ export async function DeleteProject(formData: FormData) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (  !user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
         // ✅ Get the productId safely
@@ -130,7 +136,7 @@ export async function CreateBeforeAfter(prevState: any, formData: FormData) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (  !user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
 
@@ -159,7 +165,7 @@ export async function DeleteBeforeAfter (formData: FormData) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (  !user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
 
@@ -194,7 +200,7 @@ export async function CreateContact(prevState: unknown,formData: FormData) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (  !user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
 
@@ -225,7 +231,7 @@ export async function EditContact(prevState: any,formData: FormData ) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (  !user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
     const submission = parseWithZod(formData, {
@@ -261,7 +267,7 @@ export async function DeleteContact(formData: FormData) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (  !user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
         // ✅ Get the productId safely
@@ -288,7 +294,7 @@ export async function CreateBanner(prevState: any, formData: FormData) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if (  !user ||  (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
 
@@ -318,7 +324,7 @@ export async function DeleteBanner (formData: FormData) {
     const { getUser} = getAuthSession();
     const user = await getUser();
 
-    if ( !user || (user.email !== "geraldmetohu@gmail.com" && user.email !== "hasanajaleksios@icloud.com" && user.email !== "ensisako11@gmail.com")){
+    if (!user || !(await officeAdmin())) {
         return redirect("/");
     }
 
@@ -767,6 +773,7 @@ function getAdminEmails() {
 
 
 export async function CreateHeroVideo(_: any, formData: FormData) {
+  if (!(await officeAdmin())) return redirect("/");
   const data = Object.fromEntries(formData) as Record<string, string>;
   const parsed = heroVideoSchema.safeParse(data);
   if (!parsed.success) {
@@ -775,7 +782,7 @@ export async function CreateHeroVideo(_: any, formData: FormData) {
 
   await prisma.heroVideo.create({ data: parsed.data });
   revalidateTag(STOREFRONT_TAG);
-  redirect("/dashboard/hero-videos");
+  redirect("/dashboard/hero");
 }
 
 
@@ -783,6 +790,7 @@ export async function CreateHeroVideo(_: any, formData: FormData) {
 
 
 export async function DeleteHeroVideo(formData: FormData) {
+  if (!(await officeAdmin())) return redirect("/");
   const id = formData.get("id") as string;
 
   const hero = await prisma.heroVideo.findUnique({
@@ -804,7 +812,7 @@ export async function DeleteHeroVideo(formData: FormData) {
     where: { id },
   });
   revalidateTag(STOREFRONT_TAG);
-  redirect("/dashboard/hero-videos");
+  redirect("/dashboard/hero");
 }
 
 export async function submitEstimator(formData: FormData) {

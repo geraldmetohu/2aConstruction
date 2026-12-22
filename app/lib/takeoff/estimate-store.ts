@@ -1,6 +1,6 @@
 // Budget estimates in the database (TakeoffEstimate), and the previous jobs offered as case studies. Pure SQL.
 import { StoreError, type Sql } from "./store";
-import { caseArea, estimateRef, estimateSchema, estimateTotals, linesFromCase, type EstimateInput } from "./estimates";
+import { caseArea, estimateRef, estimateSchema, estimateTotals, linesFromCase, scrubCaseText, type EstimateInput } from "./estimates";
 
 export interface EstimateRow {
   id: string; reference: string; status: "DRAFT" | "SENT" | "WITHDRAWN"; clientName: string; clientEmail: string; siteAddress: string; projectType: string;
@@ -87,11 +87,13 @@ export async function listCaseJobs(db: Sql): Promise<CaseJob[]> {
 
 /** A previous job as a case study: its stage prices (client-safe), length, scope summary and photos to choose from. */
 export async function caseDetails(db: Sql, quoteId: string, label: (stage: string, pkg?: string) => string) {
-  const [v] = await db.query<{ reference: string; siteAddress: string; customer: unknown; weeks: number | null; scope: string[] | null }>(`
-    SELECT q."reference", q."siteAddress", v."customer", (v."result" -> 'programme' ->> 'weeks')::float8 AS "weeks", v."customer" -> 'scope' AS "scope"
+  const [v] = await db.query<{ reference: string; siteAddress: string; clientName: string | null; customer: unknown; weeks: number | null; scope: string[] | null }>(`
+    SELECT q."reference", q."siteAddress", q."clientName", v."customer", (v."result" -> 'programme' ->> 'weeks')::float8 AS "weeks", v."customer" -> 'scope' AS "scope"
     FROM "TakeoffQuote" q JOIN "TakeoffQuoteVersion" v ON v."quoteId" = q."id" AND v."version" = q."publishedVersion" WHERE q."id" = $1::uuid AND q."status" = 'ACCEPTED'`, [quoteId]);
   if (!v) throw new StoreError("That job isn't available as a case study.");
   const photos = await db.query<{ url: string; caption: string; stage: string; favourite: boolean }>(
     `SELECT "url", "caption", "stage", "favourite" FROM "TakeoffJobPhoto" WHERE "quoteId" = $1::uuid AND NOT "hidden" ORDER BY "favourite" DESC, "createdAt" LIMIT 120`, [quoteId]).catch(() => []);
-  return { reference: v.reference, area: caseArea(v.siteAddress), weeks: v.weeks, lines: linesFromCase(v.customer, label), scope: (Array.isArray(v.scope) ? v.scope : []).slice(0, 8), photos };
+  const who = v.clientName ?? "";
+  return { reference: v.reference, area: caseArea(v.siteAddress), weeks: v.weeks, lines: linesFromCase(v.customer, label, who),
+    scope: (Array.isArray(v.scope) ? v.scope : []).slice(0, 8).map(x => scrubCaseText(String(x), who)), photos };
 }

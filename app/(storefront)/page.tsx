@@ -32,6 +32,8 @@ export default function IndexPage() {
 
   return (
     <>
+      {/* The page's main heading for search engines and screen readers; the hero shows the same message visually. */}
+      <h1 className="sr-only">2A Construction – builders in London, North London and the South East: house extensions, loft conversions, refurbishments and roofing</h1>
       <Hero/>
       {/* SAFE CONTRACTOR – TRUST SECTION */}
       <TrustSection />

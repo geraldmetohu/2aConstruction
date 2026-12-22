@@ -249,11 +249,11 @@ function FileGallery({ fieldKey, urls }: { fieldKey: string; urls: string[] }) {
           >
             {image ? (
               <div className="h-36 bg-neutral-100">
-                <img src={url} alt={fileName} className="h-full w-full object-cover" />
+                <img src={url} alt={fileName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
               </div>
             ) : video ? (
               <div className="h-36 bg-neutral-950">
-                <video src={url} className="h-full w-full object-cover" controls preload="metadata" />
+                <video src={url} className="h-full w-full object-cover" controls preload="none" />
               </div>
             ) : (
               <div className="flex h-36 flex-col items-center justify-center gap-3 bg-gradient-to-br from-neutral-100 to-white px-4 text-center">

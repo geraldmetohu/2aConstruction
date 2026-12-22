@@ -349,7 +349,7 @@ export default function HeroClient({
                 <div className="mt-7 flex w-full flex-col items-center text-center">
                   {/* TITLE */}
                   {active.title && (
-                    <h1
+                    <h2
                       className="max-w-3xl text-3xl font-semibold tracking-[-0.02em] text-white drop-shadow-[0_3px_12px_rgba(0,0,0,0.45)] sm:text-4xl md:text-5xl lg:text-6xl"
                       style={{
                         fontFamily:
@@ -357,7 +357,7 @@ export default function HeroClient({
                       }}
                     >
                       {active.title}
-                    </h1>
+                    </h2>
                   )}
 
                   {/* SUBTITLE */}

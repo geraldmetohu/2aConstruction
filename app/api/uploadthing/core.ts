@@ -55,8 +55,6 @@ function onComplete({
   metadata: { userId: string };
   file: any;
 }) {
-  console.log("Upload complete for:", metadata.userId);
-  console.log("File URL:", file?.url ?? file?.ufsUrl);
 
   return {
     uploadedBy: metadata.userId,

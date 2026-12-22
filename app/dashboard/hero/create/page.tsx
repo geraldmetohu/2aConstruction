@@ -40,7 +40,7 @@ export default function CreateHeroVideoPage() {
     <form id={form.id} onSubmit={form.onSubmit} action={action} className="space-y-6">
       <div className="flex items-center gap-4">
         <Button asChild variant="outline" size="icon">
-          <Link href="/dashboard/hero-videos">
+          <Link href="/dashboard/hero">
             <ChevronLeft className="h-4 w-4" />
           </Link>
         </Button>

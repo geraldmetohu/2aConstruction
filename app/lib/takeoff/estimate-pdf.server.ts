@@ -81,13 +81,17 @@ export async function renderEstimatePdf(company: CompanyProfile, e: EstimateInpu
   e.lines.forEach((l, i) => {
     doc.font("Body").fontSize(9.5);
     const noteH = l.note ? doc.heightOfString(l.note, { width: W - 150, lineGap: 1.5 }) : 0;
-    room(noteH + 34);
+    // The title can run to two lines: measure it so the description starts below it, not on top of it.
+    doc.font("Bold").fontSize(10.5);
+    const labelH = doc.heightOfString(l.label, { width: W - 150 });
+    room(noteH + labelH + 22);
     const y = doc.y;
     doc.circle(L + 9, y + 7, 9).fill("#fdf0c4");
     doc.font("Bold").fontSize(9).fillColor(ink).text(String(i + 1), L, y + 2.5, { width: 18, align: "center" });
-    doc.font("Bold").fontSize(10.5).fillColor(ink).text(l.label, L + 26, y, { width: W - 150 });
     doc.font("Bold").fontSize(10.5).fillColor(ink).text(gbp(l.net), L + W - 110, y, { width: 110, align: "right" });
-    if (l.note) doc.font("Body").fontSize(9.5).fillColor("#444444").text(l.note, L + 26, doc.y + 1, { width: W - 150, lineGap: 1.5 });
+    doc.font("Bold").fontSize(10.5).fillColor(ink).text(l.label, L + 26, y, { width: W - 150 });
+    if (l.note) doc.font("Body").fontSize(9.5).fillColor("#444444").text(l.note, L + 26, y + labelH + 1, { width: W - 150, lineGap: 1.5 });
+    else doc.y = y + labelH;
     doc.moveDown(0.7);
   });
   room(70);

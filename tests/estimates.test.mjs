@@ -138,4 +138,13 @@ await test('withdraw hides it from the client but keeps it; it can no longer be 
   assert.equal((await es.listEstimates(db)).length, 2);
 });
 
+test('case-study wording never carries the previous client\'s name, contact details or "0 items"', () => {
+  const { scrubCaseText, linesFromCase } = load('app/lib/takeoff/estimates.ts');
+  assert.equal(scrubCaseText('Exact position confirmed on site with Cara before work starts.', 'Cara Goodbody'), 'Exact position confirmed on site with the client before work starts.');
+  assert.equal(scrubCaseText('Hang 0 FD30 fire doors with closers to the protected stair; fit skirting (33.93 m²).', ''), 'Fit skirting (33.93 m²).');
+  assert.ok(!/07903|@/.test(scrubCaseText('Call Cara on 07903 095967 or cara@example.com.', 'Cara Goodbody')));
+  const lines = linesFromCase({ sections: [{ stage: 'Odd stage', net: 100 }], scopeItems: [{ stage: 'Odd stage', text: 'Agreed with Cara Goodbody on site.' }] }, s => s, 'Cara Goodbody');
+  assert.ok(!/Cara|Goodbody/.test(JSON.stringify(lines)));
+});
+
 console.log(`\n${passed} passed`);

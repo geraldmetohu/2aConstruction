@@ -15,7 +15,7 @@ export default async function DeleteHeroVideoRoute(props: { params: Promise<{ id
         </CardHeader>
         <CardFooter className="flex w-full justify-between">
           <Button variant="secondary" asChild>
-            <Link href="/dashboard/hero-videos">Cancel</Link>
+            <Link href="/dashboard/hero">Cancel</Link>
           </Button>
           <form action={DeleteHeroVideo}>
             <input type="hidden" name="id" value={params.id} />

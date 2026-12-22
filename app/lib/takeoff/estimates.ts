@@ -87,7 +87,23 @@ export function defaultSections(type: string, conservation = false): EstimateInp
  * thing to a homeowner (e.g. steels + beam preparation) are joined, each with the standard "what & why" wording.
  * Stages with no standard wording keep their own name and the job's scope notes.
  */
-export function linesFromCase(customer: unknown, label: (stage: string, pkg?: string) => string): EstimateLine[] {
+/**
+ * A previous client's job is shown to someone else, so its wording is cleaned first: the case-study client's name (full and
+ * first name) becomes "the client", emails and phone numbers are removed, and leftovers about zero items ("hang 0 fire doors") go.
+ */
+export function scrubCaseText(text: string, clientName = ""): string {
+  let t = text;
+  const parts = clientName.trim().split(/\s+/).filter(w => w.length > 1);
+  const names = [clientName.trim(), ...parts].filter(n => n.length > 1).sort((a, b) => b.length - a.length);
+  for (const n of names) t = t.replace(new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}('s)?\\b`, "gi"), (_m, s) => s ? "the client's" : "the client");
+  t = t.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "").replace(/(\+44\s?|\b0)\d[\d\s]{8,12}\d\b/g, "");
+  t = t.replace(/(^|[.;]\s*|,\s*|\s+(?:and|or)\s+)(hang|fit|supply|install|lay|add|build|form|move|fix)\s+0\s[^.;,]*(?=[.;,]|$)([.;]?)/gi, (_m, pre: string, _v: string, end: string) => /and|or/i.test(pre) ? end : pre);
+  for (let i = 0; i < 2; i++) t = t.replace(/\b(on|at|via|or|and)\s+(?=(?:on|at|via|or|and)\b|[.,;]|$)/gi, "");
+  t = t.replace(/\s+([.;,])/g, "$1").replace(/([.;]){2,}/g, "$1").replace(/\s{2,}/g, " ").trim().replace(/^[;,.]\s*/, "");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+export function linesFromCase(customer: unknown, label: (stage: string, pkg?: string) => string, clientName = ""): EstimateLine[] {
   const c = (customer ?? {}) as { sections?: { stage: string; package?: string; net: number }[]; scopeItems?: { stage: string; text: string }[] };
   const out: EstimateLine[] = [];
   for (const sec of (c.sections ?? []).filter(x => x.net > 0)) {
@@ -95,8 +111,8 @@ export function linesFromCase(customer: unknown, label: (stage: string, pkg?: st
     const title = std?.title ?? name;
     const same = out.find(l => l.label === title);
     if (same) { same.net = r2(same.net + sec.net); continue; }
-    out.push({ label: title, net: r2(sec.net),
-      note: std?.text ?? (c.scopeItems ?? []).filter(x => x.stage === sec.stage).slice(0, 2).map(x => x.text).join(" ").slice(0, 1500) });
+    out.push({ label: scrubCaseText(title, clientName), net: r2(sec.net),
+      note: std?.text ?? scrubCaseText((c.scopeItems ?? []).filter(x => x.stage === sec.stage).slice(0, 2).map(x => x.text).join(" "), clientName).slice(0, 1500) });
   }
   return out;
 }
